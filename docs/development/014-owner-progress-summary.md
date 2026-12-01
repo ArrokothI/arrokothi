@@ -8,9 +8,8 @@ payload C `848b1957ae9e598bb256712c07a3cc22c39fbaf7`. Its review 04 is recorded 
 [integrated](work/K1.4-candidate/integration-01.md) at `e0064da4` (PR #71); its owner closure is not recorded. K1.4 is [integrated](work/K1.4/integration-01.md) at `eb8472e5` (PR #67); its owner
 closure is not recorded. TOOLS-02 ranges 2–4 are [integrated](work/TOOLS-02/integration-02.md) at `3475d5d6`
 (PR #64). K1.3's [integration](work/K1.3/integration-01.md) is recorded at `71f9b048` (PR #62); its owner closure
-remains pending. The benchmark's `codex/e1-kernel-acceptance-capture` head inspected was
-`8de04779d279dba82cf834d419e465d2b677ef46`, unchanged since 2026-09-13. Its E1 ledger still records
-`BLOCKED_EXTERNAL` and no gate result. The [status ledger](007-work-packets.md) and linked records own acceptance,
+remains pending. On 2026-12-01 the benchmark's E1 is accepted and integrated at benchmark main `7f6df7b`, and
+K1.4-gate is released. The [status ledger](007-work-packets.md) and linked records own acceptance,
 integration and release.
 
 | Area | Current position |
@@ -32,8 +31,8 @@ integration and release.
 | K1.3 | Independently accepted at H `47c0b7f1`; cleanup complete; integrated at `71f9b048` (PR #62); owner closure pending; no successor released |
 | K1.4 | Independently accepted at H `e307943d` (K14-1 to K14-6); its round 6 documentation correction is accepted at H `64c505bf` (review 06). Integrated at `eb8472e5` (PR #67; [receipt](work/K1.4/integration-01.md)); owner closure not recorded |
 | K1.4-candidate | Independently accepted at H `a734d03a` (review 04). Integrated at `e0064da4` (PR #71; [receipt](work/K1.4-candidate/integration-01.md)); owner closure not recorded. A real-Kernel candidate for the K0 fixture, so the benchmark's E1 can capture one |
-| K1.4-gate | Planned, not released. Its dependency on K1.4-candidate's integration is met; it still depends on the benchmark owner's E1 release that pins the candidate |
-| K1 / E1 | Open; benchmark E1 is BLOCKED_EXTERNAL with NO_RESULT at the inspected revision; supported-entry fixture confirmation remains pending |
+| K1.4-gate | Released 2026-12-01 ([release 01](work/K1.4-gate/release-01.md)), not started. It cites and reruns the benchmark's accepted E1; no Kernel code |
+| K1 / E1 | Benchmark E1 accepted (review 09) and integrated at benchmark main `7f6df7b`: 12 in-scope schedules PASS, 3 declared exclusions REFUSED against `e0064da4`. The K1 gate itself is K1.4-gate's |
 
 ## What has been achieved
 
