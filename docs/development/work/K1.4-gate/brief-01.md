@@ -80,3 +80,12 @@ If it holds, K1.4-gate is accepted and the K1 milestone row in 007 can close.
    - **Cleanup:** GPT-6, using Prompt C.
 5. **017 entry.** *Recommended:* add it (KG-4). A reader of the K1 gate should find E1's
    cooperative-operator and timing limits without leaving this repository.
+
+**Owner answer (2026-12-01), verbatim:** to the five recommendations above, "Accept all
+(Recommended)". [Release 01](release-01.md) releases the packet. All five recommendations stand as
+written:
+- the gate cites and reruns the benchmark's E1;
+- K1.4-gate does not trigger the `evidence.md` rewrite;
+- there is no design note;
+- GPT-6 implements, a fresh Claude Opus 5.5 at high effort reviews, and GPT-6 does the cleanup;
+- 017 gains the E1-limits entry.
