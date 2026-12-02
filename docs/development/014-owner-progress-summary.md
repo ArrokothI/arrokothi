@@ -32,6 +32,7 @@ integration and release.
 | K1.4 | Independently accepted at H `e307943d` (K14-1 to K14-6); its round 6 documentation correction is accepted at H `64c505bf` (review 06). Integrated at `eb8472e5` (PR #67; [receipt](work/K1.4/integration-01.md)); owner closure not recorded |
 | K1.4-candidate | Independently accepted at H `a734d03a` (review 04). Integrated at `e0064da4` (PR #71; [receipt](work/K1.4-candidate/integration-01.md)); owner closure not recorded. A real-Kernel candidate for the K0 fixture, so the benchmark's E1 can capture one |
 | K1.4-gate | Released 2026-12-01 ([release 01](work/K1.4-gate/release-01.md)), not started. It cites and reruns the benchmark's accepted E1; no Kernel code |
+| K2.1 | Released 2026-12-01 ([release 01](work/K2.1/release-01.md)), effective after K1.4-gate's integration; not started. Atomic Effect intents; design note and design check first |
 | K1 / E1 | Benchmark E1 accepted (review 09) and integrated at benchmark main `7f6df7b`: 12 in-scope schedules PASS, 3 declared exclusions REFUSED against `e0064da4`. The K1 gate itself is K1.4-gate's |
 
 ## What has been achieved

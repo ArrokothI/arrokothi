@@ -130,3 +130,14 @@ apart from the intent it serves. This is the first K2 packet and the first seman
    - GPT-6 does the cleanup.
 
    *Alternative:* GPT-6 implements, accepting the risk that a filter block stops the build partway.
+
+**Owner answer (2026-12-01), verbatim:** to the six recommendations above, "Accept all".
+[Release 01](release-01.md) releases the packet. All six recommendations stand as written:
+- dispatch sits behind an admission hook. Its only K2.1 implementation is a named test admission,
+  and the public entry and SDK keep refusing Effects until K2.2;
+- only the operation-invoking family is supported;
+- a wait on an Effect is accepted and bound, and until K2.3 it ends only by deadline or cancellation;
+- the lifecycle is design note, design check, build, review and cleanup;
+- the benchmark is not asked to re-capture E1;
+- a fresh Claude Opus 5.5 at high effort implements. GPT-6 does the design check, is the reviewer of
+  record with a fresh Claude code witness, and does the cleanup.
