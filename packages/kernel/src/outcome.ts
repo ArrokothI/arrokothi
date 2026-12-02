@@ -841,9 +841,9 @@ function captureNext(observed: unknown, deadlineSupported: boolean, effectKeys: 
  *
  * Fields are observed in a fixed order, each once. Value roots carry bounded details and exact
  * suffix counts (DEC-7); DEC-5 composes them with envelope issues into one bounded refusal.
- * `deadlineSupported` says whether the coordinator has a clock: without one a wait deadline is refused.
+ * `deadlineSupported` says whether the coordinator has a clock: without one a wait deadline is refused. An omitted `effectMode` is K1 mode.
  */
-export function captureOutcome(envelope: object, emissionLimit: number, deadlineSupported: boolean, effectMode: EffectCaptureMode | null): OutcomeCapture {
+export function captureOutcome(envelope: object, emissionLimit: number, deadlineSupported: boolean, effectMode: EffectCaptureMode | null = null): OutcomeCapture {
   const issues: LocatedIssue[] = [];
 
   const epochField = observeField(envelope, "writerEpoch", "writerEpoch", issues);
