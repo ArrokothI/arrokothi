@@ -106,7 +106,11 @@ import { isDeepStrictEqual } from "node:util";
 import ts from "typescript";
 import type { ExecutionView, RefusalRecord } from "../../src/index.ts";
 
-export type Control = "recoverExecution" | "reportProtocolFailure" | "requestTakeover" | "submitOutcome";
+/**
+ * K2.1 adds `attemptEffect`, the facade's dispatcher, which is swept with its own complete decisions
+ * (`attemptDecisions`) and is not part of the exit inventory, whose methods are the four below.
+ */
+export type Control = "recoverExecution" | "reportProtocolFailure" | "requestTakeover" | "submitOutcome" | "attemptEffect";
 export const CONTROLS: readonly Control[] = ["recoverExecution", "reportProtocolFailure", "requestTakeover", "submitOutcome"];
 
 /** A zone stack frame: `file` relative to `packages/kernel/src/`. */
@@ -128,7 +132,33 @@ export interface State {
   readonly nextRefusal: number;
   readonly nextAcceptance: number | string;
   readonly setupGrant: string;
+  /** K2.1: an Effect-mode scenario's Effects observation; `null` for a K1-mode coordinator. */
+  readonly effects: EffectsState | null;
 }
+
+/**
+ * K2.1 (design 02 § 1): what an Effect-mode run shows of its Effects, observed before the K1 probes
+ * except `probe`, which runs last: the facade's Effects view and pending list, the admission and adapter
+ * calls made so far (setup included), and, for each Effect ID the scenario names, what `attemptEffect`
+ * answers then, with the admission and adapter calls that probe made.
+ */
+export interface EffectsState {
+  readonly view: { readonly intents: readonly unknown[]; readonly bindings: readonly unknown[]; readonly attempts: readonly AttemptRow[] };
+  readonly pending: readonly unknown[];
+  readonly calls: { readonly decided: number; readonly invoked: number };
+  readonly probe: readonly { readonly answer: unknown; readonly decided: number; readonly invoked: number }[];
+}
+
+export interface AttemptRow {
+  readonly attemptId: string;
+  readonly effectId: string;
+  readonly handoff: string;
+  readonly failure: string | null;
+  readonly [field: string]: unknown;
+}
+
+/** The text an action attempt's failure keeps when its reason is not a primitive string (`effect-dispatch.ts`). */
+export const ADAPTER_FALLBACK = "Action adapter failed";
 
 export type Returned =
   | { readonly kind: "threw"; readonly operation: number | null; readonly error?: string }
@@ -182,6 +212,8 @@ export interface Context {
    * refusal is recorded with one losing-proposal record carrying these coordinates and that refusal.
    */
   readonly losing: { readonly activationId: string; readonly writerEpoch: number; readonly baseProgressRevision: number } | null;
+  /** K2.1: an `attemptEffect` scenario's declared answer, `attempted` or a refusal reason; otherwise `null`. */
+  readonly attemptAnswer: string | null;
 }
 
 export type Verdict =
@@ -428,7 +460,12 @@ const withRefusal = (base: State, refusal: RefusalRecord, losing: Context["losin
   nextRefusal: base.nextRefusal + 1,
   nextAcceptance: base.nextAcceptance,
   setupGrant: base.setupGrant,
+  effects: base.effects,
 });
+
+/** K2.1: a state with part of its Effects observation replaced. */
+const withEffects = (state: State, patch: Partial<EffectsState>): State =>
+  state.effects === null ? state : { ...state, effects: { ...state.effects, ...patch } };
 
 /** The view's mailbox with its derived lists recomputed from the entries' dispositions. */
 const withMailbox = (state: State, mailbox: ExecutionView["mailbox"]): State => {
@@ -455,6 +492,17 @@ export const CHECKS = {
   nextRefusal: (expected: Observation, observed: Observation): boolean => expected.state.nextRefusal === observed.state.nextRefusal,
   nextAcceptance: (expected: Observation, observed: Observation): boolean => expected.state.nextAcceptance === observed.state.nextAcceptance,
   setupGrant: (expected: Observation, observed: Observation): boolean => expected.state.setupGrant === observed.state.setupGrant,
+  // K2.1 (design 02 § 1): the Effects observation, part by part.
+  effectsView: (expected: Observation, observed: Observation): boolean => isDeepStrictEqual(expected.state.effects?.view ?? null, observed.state.effects?.view ?? null),
+  pendingSet: (expected: Observation, observed: Observation): boolean => isDeepStrictEqual(expected.state.effects?.pending ?? null, observed.state.effects?.pending ?? null),
+  attemptProbe: (expected: Observation, observed: Observation): boolean => isDeepStrictEqual(expected.state.effects?.probe ?? null, observed.state.effects?.probe ?? null),
+  noSendDuringCall: (expected: Observation, observed: Observation): boolean => isDeepStrictEqual(expected.state.effects?.calls ?? null, observed.state.effects?.calls ?? null),
+  attemptAnswer: (context: Context): boolean => {
+    const returned = context.reference.returned;
+    if (returned.kind !== "ok" || context.attemptAnswer === null) return false;
+    const answer = returned.value as { attempted: boolean; reason?: string };
+    return context.attemptAnswer === "attempted" ? answer.attempted === true : answer.attempted === false && answer.reason === context.attemptAnswer;
+  },
   // A recorded refusal occupies the next position of this Execution.
   refusalPosition: (refusal: RefusalRecord, base: State): boolean => refusal.position === base.nextRefusal,
   refusalExecution: (refusal: RefusalRecord, executionId: string): boolean => refusal.executionId === executionId,
@@ -589,7 +637,8 @@ export const CHECKS = {
 /** All four parts equal. */
 function decided(expected: Observation, observed: Observation): boolean {
   return CHECKS.returned(expected, observed) && CHECKS.view(expected, observed) && CHECKS.nextRefusal(expected, observed) &&
-    CHECKS.nextAcceptance(expected, observed) && CHECKS.setupGrant(expected, observed);
+    CHECKS.nextAcceptance(expected, observed) && CHECKS.setupGrant(expected, observed) &&
+    CHECKS.effectsView(expected, observed) && CHECKS.pendingSet(expected, observed) && CHECKS.attemptProbe(expected, observed) && CHECKS.noSendDuringCall(expected, observed);
 }
 
 /** Which of the four parts differ, for a violation's detail. */
@@ -603,6 +652,15 @@ export function differing(expected: Observation, observed: Observation): string 
   if (expected.state.nextRefusal !== observed.state.nextRefusal) parts.push(`next refusal position (${observed.state.nextRefusal}, expected ${expected.state.nextRefusal})`);
   if (expected.state.nextAcceptance !== observed.state.nextAcceptance) parts.push(`next acceptance (${observed.state.nextAcceptance}, expected ${expected.state.nextAcceptance})`);
   if (expected.state.setupGrant !== observed.state.setupGrant) parts.push(`setup grant (${observed.state.setupGrant}, expected ${expected.state.setupGrant})`);
+  const effects = (part: keyof EffectsState): void => {
+    const left = expected.state.effects?.[part] ?? null;
+    const right = observed.state.effects?.[part] ?? null;
+    if (!isDeepStrictEqual(left, right)) parts.push(`Effects ${part} (${JSON.stringify(right).slice(0, 200)}, expected ${JSON.stringify(left).slice(0, 200)})`);
+  };
+  effects("view");
+  effects("pending");
+  effects("calls");
+  effects("probe");
   return parts.length === 0 ? "none" : parts.join("; ");
 }
 
@@ -667,7 +725,16 @@ export function outcomeLadder(context: Context): { readonly step: OutcomeStep; r
         break;
       case "acceptedOutcomes":
         // From here a proposal for this Activation is a replay or a conflict, whatever else has landed.
-        elements.push((current) => ({ ...current, setupGrant: s1.setupGrant }));
+        // K2.1 (design 02 § 1): the one insert installs every intent and binding with the replay record,
+        // and while the exchange stays open the dispatcher answers each of them `not_committed`.
+        elements.push((current) =>
+          withEffects(
+            { ...current, setupGrant: s1.setupGrant },
+            s1.effects === null
+              ? {}
+              : { view: s1.effects.view, probe: s1.effects.probe.map(() => ({ answer: { attempted: false, reason: "not_committed" }, decided: 0, invoked: 0 })) },
+          ),
+        );
         break;
       case "receipts":
         elements.push((current) => withView(current, { receipts: s1.view.receipts.slice(0, s0.view.receipts.length + 1) }));
@@ -697,12 +764,13 @@ export function outcomeLadder(context: Context): { readonly step: OutcomeStep; r
         elements.push((current) => withView(current, { waitEndedReadiness: s1.view.waitEndedReadiness }));
         break;
       case "activation":
+        // K2.1: resolving the exchange is what makes the Outcome's intents dispatchable.
         elements.push((current) =>
-          withView(current, {
+          withEffects(withView(current, {
             activation: s1.view.activation,
             recoveryHolds: s1.view.recoveryHolds,
             mailbox: current.view.mailbox.map((entry, index) => ({ ...entry, reserved: s1.view.mailbox[index]?.reserved ?? entry.reserved })),
-          }),
+          }), s1.effects === null ? {} : { pending: s1.effects.pending, probe: s1.effects.probe }),
         );
         break;
       case "state":
@@ -785,6 +853,7 @@ const receiptOnly = (context: Context): State =>
 
 /** Judges one run. The caller formats the location into the message. */
 export function classify(context: Context, model: SourceModel, attempt: Attempt, ladder = outcomeLadder(context)): Verdict {
+  if (context.control === "attemptEffect") return classifyAttempt(context, attempt);
   const observed = attempt.observation;
   if (attempt.k > context.n) {
     if (!CHECKS.quietRepeat(attempt)) return fail("a fault fired past the reference count");
@@ -863,10 +932,90 @@ export function classify(context: Context, model: SourceModel, attempt: Attempt,
   return fail("accepted with an answer or state other than the uninjected decision or the declared alternate", differing(context.reference, observed));
 }
 
+/**
+ * K2.1 (design 02 § 5): the complete decisions an `attemptEffect` run may leave when a fault fires at one
+ * of its intercepted operations, from the no-call state `s0` and the uninjected decision. The attempt is
+ * recorded before the adapter runs, the first report wins, a throw from the adapter or while building its
+ * request is a `failed` report, an admission that throws withholds, and nothing is ever attempted twice:
+ *
+ * - the uninjected decision: the fault was contained without changing it (in a re-entrant inner call);
+ * - `unknown_effect`, `s0`: the fault made the key unreadable (`observeOwn` contains it);
+ * - threw, `s0`: the fault came before the admission callback;
+ * - `withheld`, `s0`: the fault was the admission call itself, which fails closed;
+ * - threw or `withheld`, `s0` with the admission's call: the fault came after the callback ran (or inside
+ *   it) and before the attempt was recorded;
+ * - threw, the row `pending` and the adapter not invoked: after the record, before the adapter;
+ * - attempted with `failed`, the row failed with the fixed reason, the adapter not invoked: building the
+ *   request faulted inside the adapter call's guard;
+ * - attempted with `failed`, the adapter invoked: the adapter's report faulted;
+ * - threw, the row `pending` and the adapter invoked: the fault came while recording the adapter's own
+ *   failure, so no report is recorded and nothing is retried;
+ * - threw with the uninjected state: the fault came after the attempt completed.
+ */
+export function attemptDecisions(context: Context, k: number): [string, Observation][] {
+  const s0 = context.s0;
+  const reference = context.reference.state;
+  const out: [string, Observation][] = [
+    ["a contained fault: the uninjected decision", context.reference],
+    ["the key could not be read: unknown_effect, nothing recorded", { returned: { kind: "ok", value: { attempted: false, reason: "unknown_effect" } }, state: s0 }],
+    ["threw before the admission: the no-call state", { returned: threw(k), state: s0 }],
+  ];
+  const before = s0.effects;
+  const after = reference.effects;
+  if (before === null || after === null) return out;
+  const withheld: Returned = { kind: "ok", value: { attempted: false, reason: "withheld" } };
+  out.push(["the admission call faulted: withheld, nothing recorded", { returned: withheld, state: s0 }]);
+  const admittedCalls = { decided: before.calls.decided + 1, invoked: before.calls.invoked };
+  if (after.calls.decided === before.calls.decided + 1) {
+    const admitted = withEffects(s0, { calls: admittedCalls });
+    out.push(["threw after the admission, before the attempt was recorded", { returned: threw(k), state: admitted }]);
+    out.push(["the admission callback faulted inside: withheld, nothing recorded", { returned: withheld, state: admitted }]);
+  }
+  const row = after.view.attempts.length === before.view.attempts.length + 1 ? after.view.attempts.at(-1) : undefined;
+  if (row !== undefined) {
+    const recorded = (handoff: string, failure: string | null, invoked: number): State =>
+      withEffects(s0, {
+        view: { ...before.view, attempts: [...before.view.attempts, { ...row, handoff, failure }] },
+        pending: after.pending,
+        calls: { decided: admittedCalls.decided, invoked: before.calls.invoked + invoked },
+        probe: after.probe,
+      });
+    const failed: Returned = { kind: "ok", value: { attempted: true, attemptId: row.attemptId, handoff: "failed" } };
+    out.push(["threw after the attempt was recorded, before the adapter", { returned: threw(k), state: recorded("pending", null, 0) }]);
+    out.push(["building the request faulted: failed, adapter not invoked", { returned: failed, state: recorded("failed", ADAPTER_FALLBACK, 0) }]);
+    out.push(["the adapter's report faulted: failed", { returned: failed, state: recorded("failed", ADAPTER_FALLBACK, after.calls.invoked - before.calls.invoked) }]);
+    out.push(["recording the adapter's failure faulted: threw, the row pending", { returned: threw(k), state: recorded("pending", null, after.calls.invoked - before.calls.invoked) }]);
+    out.push(["threw after the attempt completed", { returned: threw(k), state: reference }]);
+  }
+  return out;
+}
+
+function classifyAttempt(context: Context, attempt: Attempt): Verdict {
+  const observed = attempt.observation;
+  if (attempt.k > context.n) {
+    if (!CHECKS.quietRepeat(attempt)) return fail("a fault fired past the reference count");
+    return decided(context.reference, observed) ? pass("completed") : fail("the call without a fault reached a different decision than the reference run", differing(context.reference, observed));
+  }
+  if (!CHECKS.fired(attempt)) return fail(`the fault did not fire (the call made ${attempt.counted} operations)`);
+  if (!CHECKS.sameOperation(attempt, context.labels[attempt.k - 1])) {
+    return fail(`this run's operation ${attempt.k} was ${attempt.fault?.label}, not the reference run's ${context.labels[attempt.k - 1]}`);
+  }
+  for (const [kind, expected] of attemptDecisions(context, attempt.k)) {
+    if (decided(expected, observed)) return pass(kind);
+  }
+  return fail("the attempt left a state no complete decision explains", differing(context.reference, observed));
+}
+
 /** Checks the reference decision itself, once per scenario. Returns violations. */
 export function checkContext(context: Context, model: SourceModel): string[] {
   const violations: string[] = [];
   const expect = context.expect;
+  if (context.control === "attemptEffect") {
+    if (!CHECKS.referenceKind(context) || !CHECKS.attemptAnswer(context)) {
+      violations.push(`the uninjected attempt did not answer ${context.attemptAnswer}: ${JSON.stringify(context.reference.returned).slice(0, 300)}`);
+    }
+    return violations;
+  }
   if (!CHECKS.referenceKind(context)) {
     violations.push(`the uninjected call did not take its declared exit (${typeof expect === "object" ? `refused ${expect.refused}` : expect}): ${JSON.stringify(context.reference.returned).slice(0, 300)}`);
     return violations;

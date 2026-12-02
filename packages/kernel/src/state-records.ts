@@ -8,6 +8,7 @@
  */
 
 import type { Activation, SubmissionGrant } from "./driver.ts";
+import type { ActionAttemptId, AttemptHandoff, EffectId } from "./effect-dispatch.ts";
 import type { CreationRequestId, InputId, Receipt } from "./identity.ts";
 import type { CancellationView, EmissionView, LosingOutcomeView, MailboxDisposition, RecoveryHistoryRecord, TerminalResultView } from "./inspection.ts";
 import type { ExecutionState } from "./lifecycle.ts";
@@ -56,6 +57,19 @@ export interface DeliveryAttempt {
    */
   readonly activationId: string;
   readonly writerEpoch: number;
+}
+
+/**
+ * K2.1: one physical attempt of a committed intent. Only `handoff` and `failure` change, once, from
+ * `"pending"`, by that attempt's own first report.
+ */
+export interface ActionAttempt {
+  readonly attemptId: ActionAttemptId;
+  readonly effectId: EffectId;
+  readonly ordinal: number;
+  readonly admittedBy: string;
+  handoff: AttemptHandoff;
+  failure: string | null;
 }
 
 /** The unresolved exchange: its current attempt, its pinned batch, its delivery log and its holds. */
@@ -173,6 +187,8 @@ export interface ExecutionRecord {
    * exact-retry index (CX-6) and, in insertion order, the retained losing records.
    */
   readonly losingIndex: Map<string, LosingOutcomeView>;
+  /** K2.1: physical attempts, in recording order. Intents live in `acceptedOutcomes`. */
+  readonly actionAttempts: ActionAttempt[];
   /** The number of plans applied to this Execution: the basis a plan names. In no view or answer. */
   version: number;
 }

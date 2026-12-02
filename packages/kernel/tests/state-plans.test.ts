@@ -472,6 +472,13 @@ describe("CR1-2: the owner's views alias nothing it holds", () => {
         activationEventAt: () => execution.activationEventAt(1),
         retiredWait: () => execution.retiredWait(1),
         losingRefusal: () => execution.losingRefusal("no-such-key"),
+        // K2.1: intent and attempt lookups and the Effects view (frozen data, primitives, fresh lists).
+        intent: () => execution.intent("no-such-effect"),
+        committed: () => execution.committed(Object.freeze({ activationId: first.activationId }) as never),
+        attempted: () => execution.attempted("no-such-effect"),
+        attemptHandoff: () => execution.attemptHandoff("no-such-attempt"),
+        pendingIntents: () => execution.pendingIntents(),
+        effectsView: () => execution.effectsView(),
       },
       ExchangeReader: {},
       EntryReader: {},

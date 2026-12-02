@@ -16,9 +16,11 @@
  * out-of-band cancellation (`cancelExecution`, and the Execution deadline set at creation) with the
  * CX-6 fence for losing Outcomes and an optional Driver cancellation request.
  *
- * **It is not a working Kernel yet.** Effects are K2's; the legacy bridge, the SDK host entry and the
- * E1 gate are K1.4's. An Outcome proposing an Effect is refused whole, and a surface a later packet
- * owns refuses by name rather than answering with a no-op. The boundary this package is held to is recorded in
+ * **It is not a working Kernel yet.** K2.1 adds Effect intents only behind an internal test factory
+ * (`test-admission.ts`), which this entry does not export: a coordinator built here refuses an Outcome
+ * proposing an Effect whole until K2.2 supplies production admission. The legacy bridge, the SDK host
+ * entry and the E1 gate are K1.4's. A surface a later packet owns refuses by name rather than answering
+ * with a no-op. The boundary this package is held to is recorded in
  * `docs/development/kernel-ownership.md` and enforced by
  * `tests/conformance/architecture/kernel-landing-zone.test.ts`: nothing here may import
  * `@arrokothi/core`, any provider or Runtime integration, or the SDK. External reach is `node:`

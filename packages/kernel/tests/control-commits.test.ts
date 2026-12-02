@@ -85,7 +85,7 @@ const PLANNERS: readonly (readonly [string, PlannerShape])[] = [
   ["#refuseLosing", "suffix"],
   ["#refusal", "suffix"],
   ["#deliver", "delivery"],
-  ["settle", "final"],
+  ["settle", "final"], ["#recordAttempt", "suffix"], ["reportAttempt", "final"], // K2.1: an attempt's record and its first report
 ];
 
 /** Each plan kind's owner arm. */
@@ -102,7 +102,7 @@ const ARMS: Readonly<Record<string, string>> = {
   expiry: "#applyExpiry",
   timer_discard: "#applyTimerDiscard",
   cancellation: "#applyCancellation",
-  losing_outcome: "#applyLosingOutcome",
+  losing_outcome: "#applyLosingOutcome", action_attempt: "#applyActionAttempt", action_report: "#applyActionReport",
 };
 
 const CREATED = "{authorityContext+basis+creationIdentity+creationRequestId+definitionRevision+executionDeadline+executionId+initial+progressCodec+receipt+runtimeContractRevision+scope}";
@@ -189,7 +189,7 @@ const COMMITS: Readonly<Record<string, readonly string[]>> = {
     "write activation ← next.activation",
     "write state ← next.state",
   ],
-  "#applyLosingOutcome": ["write version ← basis", "append refusals ← refusal", "write nextRefusalPosition ← refusal", "insert losingIndex ← losing"],
+  "#applyLosingOutcome": ["write version ← basis", "append refusals ← refusal", "write nextRefusalPosition ← refusal", "insert losingIndex ← losing"], "#applyActionAttempt": ["write version ← basis", "append actionAttempts ← {admittedBy+attemptId+effectId+ordinal}"], "#applyActionReport": ["write version ← basis", "write handoff ← handoff", "write failure ← failure"],
 };
 
 /**
@@ -222,7 +222,7 @@ const ARM_WRITERS: Readonly<Record<string, readonly string[]>> = {
   receipt: ["#applyTakeover"],
   deliveries: ["#applyDelivery"],
   status: ["#applySettlement"],
-  failure: ["#applySettlement"],
+  failure: ["#applyActionReport", "#applySettlement"], actionAttempts: ["#applyActionAttempt"], handoff: ["#applyActionReport"],
   registrations: ["#applyOutcome"],
   wait: ["#applyCancellation", "#applyExpiry", "#applyInput", "#applyOutcome"],
   readiness: ["#applyCancellation", "#applyDispatch", "#applyExpiry", "#applyInput", "#applyOutcome"],
@@ -231,7 +231,7 @@ const ARM_WRITERS: Readonly<Record<string, readonly string[]>> = {
   cancellation: ["#applyCancellation"],
   losingIndex: ["#applyLosingOutcome"],
   version: [
-    "#applyCancellation",
+    "#applyActionAttempt", "#applyActionReport", "#applyCancellation",
     "#applyControl",
     "#applyDelivery",
     "#applyDispatch",

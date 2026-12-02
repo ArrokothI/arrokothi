@@ -21,8 +21,10 @@
  */
 
 import type * as KernelModule from "../../src/index.ts";
+import type * as TestAdmissionModule from "../../src/test-admission.ts";
+import type * as EffectDispatchModule from "../../src/effect-dispatch.ts";
 import type * as HarnessModule from "../harness.ts";
-import type { Control, Expect, State } from "./fault-oracle.ts";
+import type { Control, EffectsState, Expect, State } from "./fault-oracle.ts";
 
 type Kernel = InstanceType<typeof KernelModule.ExecutionCoordinator>;
 
@@ -34,6 +36,12 @@ export interface Env {
   readonly open: { readonly activationId: string; readonly writerEpoch: number; readonly baseProgressRevision: number };
   /** The answer of an Outcome the setup accepted, for the exact replay. */
   setupAnswer: unknown;
+  /** K2.1: the Effect-mode facade, or `null` for a K1-mode coordinator. */
+  readonly effects: TestAdmissionModule.EffectTestFacade | null;
+  /** K2.1: the admission and adapter calls so far. */
+  readonly counts: { decided: number; invoked: number };
+  /** K2.1: an exchange a setup dispatched after the setup exchange, when a scenario needs one. */
+  later: { readonly activationId: string; readonly writerEpoch: number; readonly baseProgressRevision: number } | null;
 }
 
 export type Call = () => { ok: boolean; value?: unknown; error?: unknown };
@@ -59,6 +67,16 @@ export interface Scenario {
   readonly clock?: number | "throws";
   /** K1.3, CX-6: the call is a well-formed proposal for the setup exchange that loses to a cancellation, indexed with its coordinates. */
   readonly losing?: true;
+  /**
+   * K2.1: an Effect-mode coordinator from the internal test factory, with a counting test admission
+   * (`admit`, `deny`, or `reenter`: it asks for the same Effect again, then admits) and a counting adapter
+   * (`handoff`, or `throw`).
+   */
+  readonly effectMode?: { readonly limit?: number; readonly admission?: "admit" | "deny" | "reenter"; readonly adapter?: "handoff" | "throw" };
+  /** K2.1: proposal keys of the setup exchange whose Effect IDs the attempt probe tries, last. */
+  readonly probe?: readonly string[];
+  /** K2.1: an `attemptEffect` scenario's declared answer: `attempted` or the refusal reason. */
+  readonly answer?: string;
 }
 
 /** Suspends the sweep around the Driver's safety callback. */
@@ -69,7 +87,12 @@ export interface Hooks {
 
 const refused = (classification: string): Expect => ({ refused: classification });
 
-export function faultKit(kernel: typeof KernelModule, harness: typeof HarnessModule, hooks: Hooks) {
+export interface EffectModules {
+  readonly testAdmission: typeof TestAdmissionModule;
+  readonly dispatch: typeof EffectDispatchModule;
+}
+
+export function faultKit(kernel: typeof KernelModule, harness: typeof HarnessModule, hooks: Hooks, effectModules: EffectModules) {
   const { ExecutionCoordinator } = kernel;
   // Fixtures are encoded before the swept call: fault injection measures the core only.
   const bytes = (value: unknown): Uint8Array => value instanceof Uint8Array ? value : harness.jsonBytes(value);
@@ -149,6 +172,32 @@ export function faultKit(kernel: typeof KernelModule, harness: typeof HarnessMod
     if (control === "recoverExecution") return () => env.kernel.recoverExecution(who, env.executionId, { activationId, available: MISSING_DEFINITION });
     if (control === "reportProtocolFailure") return () => env.kernel.reportProtocolFailure(who, env.executionId, { activationId, writerEpoch: 1, diagnostic: "x" });
     return () => env.kernel.requestTakeover(who, env.executionId, { activationId, writerEpoch: 1 });
+  };
+
+  // -- K2.1 Effect mode ------------------------------------------------------------------------
+  const eff = (proposalKey: string): Record<string, unknown> => ({ proposalKey, family: "operation", operation: "publish_report", operationRevision: "2", input: bytes({ ref: proposalKey }) });
+  const effectIdOf = (env: Env, key: string): string => effectModules.dispatch.effectIdOf(env.executionId, env.open.activationId, key);
+  const facade = (env: Env): TestAdmissionModule.EffectTestFacade => {
+    if (env.effects === null) throw new Error("not an Effect-mode scenario");
+    return env.effects;
+  };
+  /** Accepts the setup exchange's Outcome proposing `keys`. */
+  const proposeInSetup = (...keys: string[]) => (env: Env): void => answerOutcome(env, { effects: keys.map(eff) });
+  const attemptCall = (key: string) => (env: Env): Call => {
+    const request = { executionId: env.executionId, effectId: effectIdOf(env, key) };
+    return () => ({ ok: true, value: facade(env).attemptEffect(request) });
+  };
+  /** Accepts an Outcome proposing `p0` for the setup exchange, then dispatches the next exchange. */
+  const intentThenNext = (env: Env): void => {
+    proposeInSetup("p0")(env);
+    env.later = harness.accepted(env.kernel.dispatch(env.who, env.executionId, { bound: 1 }));
+  };
+  const completeLater = (env: Env): Call => {
+    const exchange = env.later;
+    if (exchange === null) throw new Error("no later exchange");
+    const envelope = { ...outcome(env, { next: { step: "complete", result: { done: true } } }), activationId: exchange.activationId, writerEpoch: exchange.writerEpoch, baseProgressRevision: exchange.baseProgressRevision };
+    const presented = harness.submissionFor(env.driver, exchange.activationId);
+    return () => env.kernel.submitOutcome(env.who, envelope, presented);
   };
 
   const UNNAMED = "record === null → return err(this.#refusal(\"unknown_destination\"";
@@ -246,6 +295,25 @@ export function faultKit(kernel: typeof KernelModule, harness: typeof HarnessMod
     { name: "outcome: refused, losing to an accepted cancellation (CX-6, indexed)", control: "submitOutcome", expect: refused("cancellation_terminal_conflict"), exit: ["submitOutcome", "this.#refuseLosing(record, activationId, capture.outcome)"], setup: cancel, losing: true, call: submit() },
     { name: "outcome: refused, losing to an accepted cancellation, identity unusable", control: "submitOutcome", expect: refused("cancellation_terminal_conflict"), exit: ["submitOutcome", "this.#refusal(\"cancellation_terminal_conflict\""], setup: cancel, call: submit({ activationId: 42 }) },
     { name: "outcome: refused, the clock gave no usable reading for a deadline", control: "submitOutcome", expect: refused("clock_unavailable"), exit: ["submitOutcome", "registers a wait whose deadline must be compared with the clock"], setup: nothing, clock: "throws", call: submit({ next: { step: "await", wait: { subscriptions: [{ subscriptionClass: "s" }], deadline: 10 } } }) },
+
+    // -- K2.1 Effect mode, Outcome acceptance (design 02 § 1): intents iff the replay insert; nothing dispatchable before the exchange resolves --
+    { name: "K2.1 accept: continue with two Effects", control: "submitOutcome", expect: "accepted", exit: ["submitOutcome", "return ok(this.#accept("], setup: nothing, effectMode: {}, probe: ["p0", "p1"], call: submit({ effects: [eff("p0"), eff("p1")] }) },
+    { name: "K2.1 accept: await bound to an Effect, the wait live", control: "submitOutcome", expect: "accepted", exit: ["submitOutcome", "return ok(this.#accept("], setup: nothing, effectMode: {}, probe: ["p0"], clock: 0, call: submit({ effects: [eff("p0")], next: { step: "await", wait: { dependencies: [{ effect: "p0" }], deadline: 10 } } }) },
+    { name: "K2.1 accept: await bound to an Effect, retired at registration", control: "submitOutcome", expect: "accepted", exit: ["submitOutcome", "return ok(this.#accept("], setup: eligibleInput, effectMode: {}, probe: ["p0"], call: submit({ effects: [eff("p0")], next: { step: "await", wait: { dependencies: [{ effect: "p0" }], subscriptions: [{ subscriptionClass: "s" }] } } }) },
+    { name: "K2.1 refuse: more Effects than the declared limit", control: "submitOutcome", expect: refused("capacity_exhausted"), exit: ["submitOutcome", "`the Outcome for Activation ${diagnosticIdentity(activationId)} proposes"], setup: nothing, effectMode: { limit: 1 }, probe: ["p0", "p1"], call: submit({ effects: [eff("p0"), eff("p1")] }) },
+    { name: "K2.1 refuse: more Effects than the declared limit, identity unusable", control: "submitOutcome", expect: refused("capacity_exhausted"), exit: ["submitOutcome", `${UNUSABLE} the Outcome proposes`], setup: nothing, effectMode: { limit: 1 }, call: submit({ activationId: 42, effects: [eff("p0"), eff("p1")] }) },
+    { name: "K2.1 refuse: complete while an intent exists", control: "submitOutcome", expect: refused("malformed_envelope"), exit: ["submitOutcome", "its complete step is refused whole"], setup: intentThenNext, effectMode: {}, probe: ["p0"], call: completeLater },
+    { name: "K2.1 refuse: a malformed Effect", control: "submitOutcome", expect: refused("malformed_envelope"), exit: ["submitOutcome", `${USABLE} refused whole`], setup: nothing, effectMode: {}, probe: ["p0", "p1"], call: submit({ effects: [eff("p0"), { ...eff("p1"), operation: undefined }] }) },
+    { name: "K2.1 refuse: no grant, with a repeated proposal key", control: "submitOutcome", expect: refused("unauthorized_submission"), exit: ["submitOutcome", `${USABLE} presents no submission authority`], setup: nothing, effectMode: {}, probe: ["p0"], call: submit({ effects: [eff("p0"), eff("p0")] }, true) },
+
+    // -- K2.1 Effect mode, the dispatcher (design 02 § 5): its own complete decisions (fault-oracle.ts, attemptDecisions) --
+    { name: "K2.1 attempt: admitted and handed off", control: "attemptEffect", expect: "accepted", answer: "attempted", exit: ["#attemptEffect", "attempted"], setup: proposeInSetup("p0"), effectMode: {}, probe: ["p0"], call: attemptCall("p0") },
+    { name: "K2.1 attempt: the adapter throws", control: "attemptEffect", expect: "accepted", answer: "attempted", exit: ["#attemptEffect", "attempted"], setup: proposeInSetup("p0"), effectMode: { adapter: "throw" }, probe: ["p0"], call: attemptCall("p0") },
+    { name: "K2.1 attempt: the admission reenters the same Effect", control: "attemptEffect", expect: "accepted", answer: "attempted", exit: ["#attemptEffect", "attempted"], setup: proposeInSetup("p0"), effectMode: { admission: "reenter" }, probe: ["p0"], call: attemptCall("p0") },
+    { name: "K2.1 attempt: withheld by the admission", control: "attemptEffect", expect: "accepted", answer: "withheld", exit: ["#attemptEffect", "withheld"], setup: proposeInSetup("p0"), effectMode: { admission: "deny" }, probe: ["p0"], call: attemptCall("p0") },
+    { name: "K2.1 attempt: already attempted", control: "attemptEffect", expect: "accepted", answer: "already_attempted", exit: ["#attemptEffect", "already_attempted"], setup: (env) => { proposeInSetup("p0")(env); facade(env).attemptEffect({ executionId: env.executionId, effectId: effectIdOf(env, "p0") }); }, effectMode: {}, probe: ["p0"], call: attemptCall("p0") },
+    { name: "K2.1 attempt: an unknown Effect", control: "attemptEffect", expect: "accepted", answer: "unknown_effect", exit: ["#attemptEffect", "unknown_effect"], setup: proposeInSetup("p0"), effectMode: {}, probe: ["p0"], call: attemptCall("nope") },
+    { name: "K2.1 attempt: the Execution ended", control: "attemptEffect", expect: "accepted", answer: "execution_ended", exit: ["#attemptEffect", "execution_ended"], setup: (env) => { proposeInSetup("p0")(env); cancel(env); }, effectMode: {}, probe: ["p0"], call: attemptCall("p0") },
   ];
 
   /**
@@ -257,18 +325,43 @@ export function faultKit(kernel: typeof KernelModule, harness: typeof HarnessMod
     const driver = scenario.unsafeDriver === true ? (harness.unsafeDriver() as unknown as ReturnType<typeof harness.recordingDriver>) : harness.recordingDriver();
     const reading = scenario.clock;
     const clock = reading === undefined ? undefined : { now: (): number => { if (reading === "throws") throw new Error("clock unavailable"); return reading; } };
-    const coordinator = new ExecutionCoordinator({
+    const options = {
       driver,
       ...(scenario.emissionsPerOutcome === undefined ? {} : { emissionsPerOutcome: scenario.emissionsPerOutcome }),
       ...(clock === undefined ? {} : { clock }),
-    });
+    };
+    const counts = { decided: 0, invoked: 0 };
+    let effects: TestAdmissionModule.EffectTestFacade | null = null;
+    let coordinator: Kernel;
+    const mode = scenario.effectMode;
+    if (mode === undefined) coordinator = new ExecutionCoordinator(options);
+    else {
+      // Counting test admission and adapter, with no built-in call of their own outside the Kernel's.
+      const admission = effectModules.testAdmission.declareTestAdmission("k21.sweep", (view) => {
+        counts.decided += 1;
+        if (mode.admission === "deny") return "deny";
+        if (mode.admission === "reenter" && effects !== null) effects.attemptEffect({ executionId: view.executionId, effectId: view.effectId });
+        return "admit";
+      });
+      const adapter = {
+        invoke(_request: unknown, report: { handedOff(): void }): undefined {
+          counts.invoked += 1;
+          if (mode.adapter === "throw") throw new Error("adapter failed");
+          report.handedOff();
+          return undefined;
+        },
+      };
+      const made = effectModules.testAdmission.createTestEffectCoordinator(options, { admission, adapter, ...(mode.limit === undefined ? {} : { effectsPerOutcome: mode.limit }) });
+      coordinator = made.coordinator;
+      effects = made.effects;
+    }
     const who = harness.caller("fault", "tenant-a");
     const { executionId } = harness.accepted(coordinator.createExecution(who, create()));
     const open = harness.accepted(coordinator.dispatch(who, executionId, { bound: 1 }));
     if (scenario.bare !== true) {
       harness.accepted(coordinator.submitInput(who, { destination: executionId, requestKey: "outside-batch", kind: "update", payload: bytes({ newer: true }) }));
     }
-    const env: Env = { kernel: coordinator, driver, who, executionId, open, setupAnswer: null };
+    const env: Env = { kernel: coordinator, driver, who, executionId, open, setupAnswer: null, effects, counts, later: null };
     scenario.setup(env);
     const decide = scenario.callback;
     if (decide !== undefined && hook) {
@@ -293,8 +386,13 @@ export function faultKit(kernel: typeof KernelModule, harness: typeof HarnessMod
    * grant the Driver received at setup can still do (a `continue` Outcome for the setup exchange at its
    * first epoch, presented with that grant), since no grant is in the view either.
    */
-  const observe = (env: Env, setupGrant: KernelModule.SubmissionGrant | undefined): State => {
+  const observe = (env: Env, setupGrant: KernelModule.SubmissionGrant | undefined, probeKeys: readonly string[] = []): State => {
     const view = harness.accepted(env.kernel.inspect(env.who, env.executionId));
+    const facadeOf = env.effects;
+    const effectsBefore =
+      facadeOf === null
+        ? null
+        : { view: harness.accepted(facadeOf.inspectEffects(env.who, env.executionId)) as unknown as EffectsState["view"], pending: facadeOf.pendingEffects(), calls: { ...env.counts } };
     const refusal = env.kernel.submitInput(env.who, { destination: env.executionId, requestKey: "probe-refusal", kind: 42 as never, payload: bytes(null) });
     if (refusal.ok) throw new Error("the refusal probe was accepted");
     const acceptance = ownerRefused(() => env.kernel.submitInput(env.who, { destination: env.executionId, requestKey: "probe-acceptance", kind: "probe", payload: bytes(null) }));
@@ -303,11 +401,23 @@ export function faultKit(kernel: typeof KernelModule, harness: typeof HarnessMod
       const answer = ownerRefused(() => env.kernel.submitOutcome(env.who, outcome(env, { progress: { probe: true } }), setupGrant));
       grantAnswer = typeof answer === "string" ? answer : answer.ok ? `accepted at ${answer.value.receipt.position}` : answer.error.classification;
     }
+    // K2.1: the attempt probe runs last, so it changes nothing the probes above see.
+    let effectsState: EffectsState | null = null;
+    if (facadeOf !== null && effectsBefore !== null) {
+      const probe: { answer: unknown; decided: number; invoked: number }[] = [];
+      for (const key of probeKeys) {
+        const before = { ...env.counts };
+        const answer = facadeOf.attemptEffect({ executionId: env.executionId, effectId: effectIdOf(env, key) });
+        probe.push({ answer, decided: env.counts.decided - before.decided, invoked: env.counts.invoked - before.invoked });
+      }
+      effectsState = { ...effectsBefore, probe };
+    }
     return {
       view,
       nextRefusal: refusal.error.position,
       nextAcceptance: typeof acceptance === "string" ? acceptance : acceptance.ok ? acceptance.value.receipt.position : acceptance.error.classification,
       setupGrant: grantAnswer,
+      effects: effectsState,
     };
   };
 
@@ -336,7 +446,7 @@ export function faultKit(kernel: typeof KernelModule, harness: typeof HarnessMod
     if (decide === undefined) throw new Error(`${scenario.name} has no safety callback`);
     (env.driver as { isSafeToReplace?: () => boolean }).isSafeToReplace = () => true;
     decide(env);
-    return observe(env, setupGrantOf(env));
+    return observe(env, setupGrantOf(env), scenario.probe);
   };
 
   /** The refusal a request naming no visible Execution receives, from a clean call. */

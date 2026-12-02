@@ -19,6 +19,7 @@
  */
 
 import type { Activation, SubmissionGrant } from "./driver.ts";
+import type { ActionAttemptId, EffectBinding, EffectId, EffectIntentRecord } from "./effect-dispatch.ts";
 import type { CreationRequestId, InputId, Receipt } from "./identity.ts";
 import type {
   CancellationView,
@@ -394,6 +395,13 @@ export interface AcceptedOutcome {
   readonly identity: string;
   /** Frozen; everything a replay returns except the `replayed` flag. */
   readonly decision: Omit<OutcomeAccepted, "replayed">;
+  /**
+   * K2.1: the intents this Outcome created and their provisional wait bindings, frozen. Retained here,
+   * so the one replay-index insert of the Outcome commit installs them with the replay record; empty in
+   * K1 mode and for an Outcome that proposed no Effect.
+   */
+  readonly intents: readonly EffectIntentRecord[];
+  readonly bindings: readonly EffectBinding[];
 }
 
 /** One accepted Outcome (OA-4), whole. */
@@ -514,6 +522,31 @@ export interface LosingOutcomePlan {
   readonly refusal: RefusalRecord;
 }
 
+/**
+ * K2.1: one physical attempt of a committed intent, admitted by the test admission and recorded before
+ * the adapter is invoked. It consumes no acceptance position and mints no receipt (owner choice 01, decision 9).
+ */
+export interface ActionAttemptPlan {
+  readonly kind: "action_attempt";
+  readonly executionId: string;
+  readonly basis: number;
+  readonly attemptId: ActionAttemptId;
+  readonly effectId: EffectId;
+  readonly ordinal: number;
+  readonly admittedBy: string;
+}
+
+/** K2.1: the first report on one attempt, which settles that exact row and nothing else. */
+export interface ActionReportPlan {
+  readonly kind: "action_report";
+  readonly executionId: string;
+  readonly basis: number;
+  readonly attemptId: ActionAttemptId;
+  readonly effectId: EffectId;
+  readonly handoff: "handed_off" | "failed";
+  readonly failure: string | null;
+}
+
 /** One recorded refusal of a request that named a visible Execution; the refusal is also its answer. */
 export interface RefusalPlan {
   readonly kind: "refusal";
@@ -552,7 +585,9 @@ export type Plan =
   | ExpiryPlan
   | TimerDiscardPlan
   | CancellationPlan
-  | LosingOutcomePlan;
+  | LosingOutcomePlan
+  | ActionAttemptPlan
+  | ActionReportPlan;
 
 type AssertTrue<T extends true> = T;
 /** Compile-time proof that no plan variant holds a function anywhere (CR1-1). */

@@ -35,7 +35,7 @@ The losing reserved [batch](../concepts/core.md#batch-reservation-and-acknowledg
 
 An Outcome proposing completion must propose no new [Effects](../concepts/actions.md#effect). Required owned actions and [children](../concepts/operations.md#child-and-ownership) must have known dispositions, with their relevant results accounted for in previously acknowledged Events or this batch — unless responsibility was explicitly transferred or abandoned under policy. Approved but undispatched work is still pending. Acknowledging an unknown-action Event is not settlement and cannot discharge it.
 
-A child failure can be accounted for without implying application success; the Runtime decides that meaning. Arbitrary detachment may be refused until a durable recipient of responsibility is defined. K1 has no Effects, but still enforces the rule at acceptance.
+A child failure can be accounted for without implying application success; the Runtime decides that meaning. Arbitrary detachment may be refused until a durable recipient of responsibility is defined. A profile that supports no Effects still enforces the rule at acceptance.
 
 Failure/cancellation may proceed with unknown external work. Keep its evidence and application reconciliation/supervision owner. Late trusted [settlements](../concepts/actions.md#settlement-and-reconciliation) update their original action records without reopening the Execution or replacing its terminal result. Physical termination, child cancellation, compensation and cleanup follow separately declared policies; logical cancellation cannot promise that they all succeeded.
 

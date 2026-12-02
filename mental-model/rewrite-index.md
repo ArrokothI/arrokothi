@@ -203,7 +203,7 @@ owner pages' own scope statements and correct whichever is wrong, in the same co
 | ID-1–ID-9 identities, receipts, takeover | `concepts/core.md`, `concepts/identity.md`, `mechanisms/execution-cycle.md#retry-versus-takeover` | WS §2; ID-3 corrected in round 1 (`work/K0.1/implementation-02.md`) |
 | B-1–B-8, CL-1–CL-3, W-1–W-9 waits, clocks, batch | B, W and CL-3 (when the wait deadline is read): `mechanisms/waits.md`, which also keeps CL-2's timeout-versus-later-result race. CL-1 and CL-2's meaning of an expiry: `concepts/operations.md#three-clocks`, `concepts/core.md#timeout-event` | WS §3–§5; reconstruction in round 9 (`review-08.md`, `implementation-09.md`); satisfiability correction round 9/10 (`review-09.md`) |
 | CX-1–CX-6 cancellation and terminal obligations | `mechanisms/lifecycle.md#cancellation-order`, `#completion-is-an-accounting-check` | WS §6; CX-6 added round 11/12 (`review-11.md`, `implementation-12.md`) |
-| OA-1–OA-6 Outcome acceptance; EF-1/EF-2 K1 refusal | `mechanisms/execution-cycle.md#outcome-acceptance` | WS §7–§8 |
+| OA-1–OA-6 Outcome acceptance and Effect intents (K2.1); EF-1/EF-2 refusal where Effects are unsupported | `mechanisms/execution-cycle.md#outcome-acceptance` | WS §7–§8; `work/K2.1/design-01.md`, `design-02.md` |
 | EF-3/EF-4 four action dimensions | `concepts/actions.md#settlement-and-reconciliation`, `mechanisms/actions.md` | WS §8 |
 | PC-1–PC-5 progress forms and compatibility | `concepts/state.md#progress`, `#checkpoint-and-locator`, `mechanisms/recovery.md` | WS §9 |
 | LP-1–LP-3 local vs remote policy ordering | `mechanisms/authority.md#order-revocation-against-admission` | WS §10 |

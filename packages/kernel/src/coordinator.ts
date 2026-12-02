@@ -38,7 +38,12 @@
  * - `cancelExecution`: one cancellation decision, shared with the Execution deadline's expiry, then a
  *   request to the Driver.
  *
- * Effects are K2's and are refused whole.
+ * K2.1 adds Effect intents, only for a coordinator the internal test factory (`test-admission.ts`)
+ * switches into Effect mode; every coordinator the public entry builds stays in K1 mode and refuses an
+ * Effect whole, as before. In Effect mode an accepted Outcome's intents and their provisional wait
+ * bindings are retained in its replay record, so the commit's one replay-index insert installs them; a
+ * host-pumped dispatcher on the internal facade attempts a committed intent once, behind the named test
+ * admission, recording the attempt before the adapter runs (designs 01 and 02 of `work/K2.1/`).
  *
  * ## What this coordinator is not
  *
@@ -102,6 +107,23 @@
 
 import type { Activation, ActivationEvent, CancellationRequest, DeliverySettlement, ExecutionDriver, SubmissionGrant } from "./driver.ts";
 import {
+  ADAPTER_FAILURE_FALLBACK,
+  admissionViewOf,
+  attemptIdOf,
+  effectIdOf,
+  isDeclaredTestAdmission,
+  requestOf,
+  type ActionAttemptId,
+  type ActionReport,
+  type EffectAttemptAnswer,
+  type EffectBinding,
+  type EffectId,
+  type EffectIntentRecord,
+  type EffectKey,
+  type EffectsView,
+  type TestAdmission,
+} from "./effect-dispatch.ts";
+import {
   acceptActivationIdentity,
   acceptIdentityText,
   appendIssue,
@@ -123,6 +145,8 @@ import {
   explainOutcomeIssues,
   listed,
   type CapturedOutcome,
+  type EffectCaptureMode,
+  type EffectReference,
   type OutcomeEnvelope,
   type ProtocolFailureReport,
   type RecoveryRequest,
@@ -147,6 +171,7 @@ import {
   holdsOf,
   QUEUED,
   type AcceptedOutcome,
+  type ActionAttemptPlan,
   type CancellationDecision,
   type CancellationPlan,
   type ControlPlan,
@@ -246,6 +271,7 @@ const PrimordialReflectApply = Reflect.apply;
 const PrimordialRangeError = RangeError;
 /** `Error` for an invariant no reachable state breaks, from load time. */
 const PrimordialError = Error;
+
 
 // -- Requests and accepted answers -------------------------------------------
 
@@ -411,6 +437,76 @@ const settle = (
   const failure = status === "failed" ? describeDeliveryFailure(reason) : null;
   state.apply(PrimordialObjectFreeze({ kind: "settlement", executionId, basis, activationId, attempt, status, failure }));
 };
+
+/**
+ * K2.1: settles one action attempt from its first report: `handedOff()`, `failed(reason)`, or a throwing
+ * `invoke`, which is an implicit failure. The capability names its exact attempt, so a report can settle
+ * only that row, never another Effect's pending attempt, even after the Execution ended (design 02 § 6).
+ * Bounding the reason invokes nothing; a report whose plan cannot be built changes nothing.
+ */
+const reportAttempt = (
+  state: KernelState,
+  executionId: string,
+  effectId: EffectId,
+  attemptId: ActionAttemptId,
+  handoff: "handed_off" | "failed",
+  reason: unknown,
+): void => {
+  const basis = (state.find(executionId) as ExecutionReader).version;
+  if ((state.find(executionId) as ExecutionReader).attemptHandoff(attemptId) !== "pending") return;
+  const failure = handoff === "failed" ? boundDiagnostic(reason, ADAPTER_FAILURE_FALLBACK) : null;
+  state.apply(PrimordialObjectFreeze({ kind: "action_report", executionId, basis, attemptId, effectId, handoff, failure }));
+};
+
+/** A trusted adapter as installation reads it: `invoke` is resolved on its own chain (`hostMember`). */
+interface AdapterHolder {
+  readonly invoke?: unknown;
+}
+
+/** K2.1: a coordinator's Effect mode, installed once by the internal test factory. */
+interface EffectMode {
+  readonly admission: TestAdmission;
+  readonly adapter: AdapterHolder;
+  /** The adapter's `invoke`, resolved on its own chain at installation. */
+  readonly invoke: (...args: never[]) => unknown;
+  readonly limit: number;
+  /** Effects whose admission callback is running (design 02 § 5): a call guard, not accepted state. */
+  readonly guard: AdmissionGuard;
+}
+
+/**
+ * One running admission callback, linked to the one it runs inside. The guard is pushed and popped by
+ * plain writes only, so no intercepted built-in can fault between them and leave it set: it is cleared
+ * on every exit (design 02 § 5).
+ */
+interface AdmissionFrame {
+  readonly key: string;
+  readonly previous: AdmissionFrame | null;
+}
+
+interface AdmissionGuard {
+  top: AdmissionFrame | null;
+}
+
+/** K2.1: what the internal test factory reaches the coordinator's private Effect machinery through. */
+export interface EffectAccess {
+  readonly install: (coordinator: ExecutionCoordinator, admission: TestAdmission, adapter: AdapterHolder, limit: number) => void;
+  readonly inspect: (coordinator: ExecutionCoordinator, caller: AuthenticatedCaller, executionId: string) => Result<EffectsView, RefusalRecord>;
+  readonly pending: (coordinator: ExecutionCoordinator) => EffectKey[];
+  readonly attempt: (coordinator: ExecutionCoordinator, key: EffectKey) => EffectAttemptAnswer;
+}
+
+let effectAccess: EffectAccess | null = null;
+
+/** K2.1: the internal installer and facade access. `index.ts` does not re-export it. */
+export const effectModeAccess = (): EffectAccess => {
+  if (effectAccess === null) throw new PrimordialError("Effect mode access is not initialized");
+  return effectAccess;
+};
+
+const NO_INTENTS: readonly EffectIntentRecord[] = PrimordialObjectFreeze([] as EffectIntentRecord[]);
+const NO_BINDINGS: readonly EffectBinding[] = PrimordialObjectFreeze([] as EffectBinding[]);
+const UNKNOWN_EFFECT: EffectAttemptAnswer = PrimordialObjectFreeze({ attempted: false as const, reason: "unknown_effect" as const });
 
 /**
  * K1.2-DEC-14: whether the caller holds control power over `scope`.
@@ -896,6 +992,22 @@ export class ExecutionCoordinator {
   readonly #clock: ClockHolder | null;
   /** Every Execution record: read through readers, changed only by `apply` (COORD-REFACTOR-01). */
   readonly #state = new KernelState();
+  /** K2.1: `null` is K1 mode, the only mode the public constructor makes. */
+  #effects: EffectMode | null = null;
+
+  // K2.1: the private Effect machinery is reached only through this accessor, which `index.ts` does not
+  // re-export; it adds no prototype or static property (owner choice 01, decision 4).
+  static {
+    effectAccess = PrimordialObjectFreeze({
+      install: (coordinator: ExecutionCoordinator, admission: TestAdmission, adapter: AdapterHolder, limit: number): void => {
+        coordinator.#installEffects(admission, adapter, limit);
+      },
+      inspect: (coordinator: ExecutionCoordinator, caller: AuthenticatedCaller, executionId: string): Result<EffectsView, RefusalRecord> =>
+        coordinator.#inspectEffects(caller, executionId),
+      pending: (coordinator: ExecutionCoordinator): EffectKey[] => coordinator.#pendingEffects(),
+      attempt: (coordinator: ExecutionCoordinator, key: EffectKey): EffectAttemptAnswer => coordinator.#attemptEffect(key),
+    });
+  }
   // K11-R12-ID-01: there is deliberately no coordinator-wide acceptance counter, execution
   // counter or event counter here. A single mutable sequence shared across Executions, callers
   // and boundaries turns one principal's own receipt into an oracle for decisions taken in
@@ -1538,7 +1650,11 @@ export class ExecutionCoordinator {
     // authority (DEC-10); it may compute content diagnostics, but on a refusal reached before
     // submission authority succeeds they neither decide the refusal nor are returned or retained
     // (K12-R13-DOC-01).
-    const capture = captureOutcome(envelope as object, this.#emissionsPerOutcome, this.#clock !== null);
+    const effects = this.#effects;
+    // K2.1: a fresh holder capture writes the Effect over-capacity into (Effect mode only).
+    const effectCapture: EffectCaptureMode | null = effects === null ? null : { limit: effects.limit, overCapacity: null };
+    const capture = captureOutcome(envelope as object, this.#emissionsPerOutcome, this.#clock !== null, effectCapture);
+    const effectsOverCapacity = effectCapture === null ? null : effectCapture.overCapacity;
     // W-2 step 3's one accepted-time observation (CL-3), read only for a complete `await` whose wait has
     // a deadline, and read here: after capture, before the replay lookup and every state check, so a
     // clock that reenters the coordinator is ordered before this decision like a caller getter
@@ -1713,6 +1829,24 @@ export class ExecutionCoordinator {
         ),
       );
     }
+    if (effectsOverCapacity !== null) {
+      if (identityUsable) {
+        return err(
+          this.#refusal(
+            "capacity_exhausted",
+            `the Outcome for Activation ${diagnosticIdentity(activationId)} proposes ${effectsOverCapacity.count} Effects, above the declared limit of ${effectsOverCapacity.limit} per Outcome; nothing of it was accepted`,
+            record,
+          ),
+        );
+      }
+      return err(
+        this.#refusal(
+          "capacity_exhausted",
+          `The proposal's Activation identity was not usable; the Outcome proposes ${effectsOverCapacity.count} Effects, above the declared limit of ${effectsOverCapacity.limit} per Outcome; nothing of it was accepted`,
+          record,
+        ),
+      );
+    }
     // Canonical step 3 content group (decision-02): a missing, malformed or unobservable
     // Activation identity is a content issue, reported together with every other content issue in
     // one `malformed_envelope`. The content group's existing internal order (the Emission-capacity
@@ -1734,6 +1868,20 @@ export class ExecutionCoordinator {
         ),
       );
     }
+    // K2.1, owner choice 01 decision 7: in Effect mode `complete` is refused while any intent exists.
+    // Nothing in K2.1 can give an intent a known disposition, so lifecycle's completion accounting check
+    // finds every one outstanding. Temporary: K2.3 replaces it with the disposition check.
+    if (effects !== null && capture.outcome.next.step === "complete" && record.intentCount > 0) {
+      const obligation: LocatedIssue[] = [];
+      appendIssue(obligation, {
+        path: "next",
+        code: "completion_obligations_outstanding",
+        message: `this Execution owns ${record.intentCount} accepted Effect intents with no known disposition; complete is refused`,
+      });
+      return err(
+        this.#refusal("malformed_envelope", `Outcome for Activation ${diagnosticIdentity(activationId)}: its complete step is refused whole: ${explainOutcomeIssues(obligation)}`, record),
+      );
+    }
     // W-2 step 3 is reached only when no queued Event outside the batch is eligible (step 2 wins the
     // tie); only then does the reading matter, and an unusable one refuses the whole Outcome.
     if (
@@ -1751,10 +1899,12 @@ export class ExecutionCoordinator {
       );
     }
     // Completion accounting (`lifecycle.md#completion-is-an-accounting-check`, WS CX-3) is part of
-    // this validation. Its first half - a `complete` proposes no new Effect - is the EF-2 refusal
-    // above, and any other obligation-bearing field is refused as unknown. Its second half - every
-    // owned action and child has a known disposition - has nothing to find here: no obligation kind
-    // exists before K2, so no record can be outstanding. K2.3 adds the check over real records.
+    // this validation. Its first half - a `complete` proposes no new Effect - is CX-3's own rule: K1
+    // mode refuses every Effect earlier (EF-1/EF-2), and Effect mode refuses `terminal_step_proposes_effects`
+    // in capture. Its second half - every owned action and child has a known disposition - is the
+    // Effect-mode `completion_obligations_outstanding` refusal above, conservatively for any intent
+    // (owner choice 01, decision 7); K1 mode holds no obligation record. K2.3 replaces it with the
+    // disposition check.
     return ok(this.#accept(record, intent, capture.outcome, caller, reading, basis));
   }
 
@@ -2529,10 +2679,53 @@ export class ExecutionCoordinator {
       );
     }
 
+    // K2.1: the intents and their provisional bindings are decision records too, built from the capture
+    // and Kernel identities only. They are retained in the replay record, so the commit's one replay-index
+    // insert installs them with it and adds no statement to the commit (design 02 § 1, § 2).
+    let intents: readonly EffectIntentRecord[] = NO_INTENTS;
+    let bindings: readonly EffectBinding[] = NO_BINDINGS;
+    if (outcome.effects.length > 0) {
+      const built: EffectIntentRecord[] = [];
+      for (let index = 0; index < outcome.effects.length; index += 1) {
+        const effect = readAt(outcome.effects, index) as CapturedOutcome["effects"][number];
+        appendOwn(
+          built,
+          PrimordialObjectFreeze({
+            effectId: effectIdOf(record.executionId, activationId, effect.proposalKey),
+            proposalKey: effect.proposalKey,
+            activationId,
+            family: "operation" as const,
+            operation: effect.operation,
+            operationRevision: effect.operationRevision,
+            input: effect.input.value,
+            receipt,
+          }),
+        );
+      }
+      intents = PrimordialObjectFreeze(built);
+      if (outcome.next.step === "await") {
+        const references = outcome.next.wait.effectReferences;
+        const bound: EffectBinding[] = [];
+        for (let index = 0; index < references.length; index += 1) {
+          const reference = readAt(references, index) as EffectReference;
+          appendOwn(
+            bound,
+            PrimordialObjectFreeze({
+              generation: registrations,
+              dependencyIndex: reference.dependencyIndex,
+              proposalKey: reference.proposalKey,
+              effectId: effectIdOf(record.executionId, activationId, reference.proposalKey),
+            }),
+          );
+        }
+        bindings = PrimordialObjectFreeze(bound);
+      }
+    }
+
     // The replay index entry is itself a retained decision record (OA-2: the exact replay answers
     // from it; K1.2-DEC-12 retains accepted-Outcome records): frozen here with the other decision
     // records, so the owner only inserts the prebuilt wrapper.
-    const stored: AcceptedOutcome = PrimordialObjectFreeze({ identity: outcome.identity, decision, content: outcome });
+    const stored: AcceptedOutcome = PrimordialObjectFreeze({ identity: outcome.identity, decision, content: outcome, intents, bindings });
 
     const answer = { ...decision, replayed: false };
     const plan: OutcomePlan = PrimordialObjectFreeze({
@@ -2700,6 +2893,138 @@ export class ExecutionCoordinator {
     const plan: RefusalPlan = PrimordialObjectFreeze({ kind: "refusal", executionId: record.executionId, basis, refusal });
     this.#state.apply(plan);
     return refusal;
+  }
+
+  // -- K2.1 Effect mode: reached only through `effectModeAccess` ---------------------------------
+
+  /** Installs Effect mode once, from the internal test factory's validated configuration. */
+  #installEffects(admission: TestAdmission, adapter: AdapterHolder, limit: number): void {
+    if (this.#effects !== null) throw new PrimordialRangeError("Effect mode is already installed on this coordinator");
+    if (!isDeclaredTestAdmission(admission)) throw new PrimordialRangeError("Effect mode accepts only an admission made by declareTestAdmission");
+    if (!PrimordialNumberIsInteger(limit) || limit < 1) throw new PrimordialRangeError("effectsPerOutcome must be an integer of at least 1");
+    const invoke = adapter !== null && typeof adapter === "object" ? hostMember(adapter, "invoke") : undefined;
+    if (typeof invoke !== "function") throw new PrimordialRangeError("adapter must be an object whose own chain supplies a callable invoke()");
+    this.#effects = PrimordialObjectFreeze({ admission, adapter, invoke: invoke as (...args: never[]) => unknown, limit, guard: { top: null } });
+  }
+
+  /** The caller's view of one Execution's intents, bindings and attempts, scoped exactly like `inspect`. */
+  #inspectEffects(caller: AuthenticatedCaller, executionId: string): Result<EffectsView, RefusalRecord> {
+    const record = this.#visible(caller, executionId);
+    if (record === null) return err(this.#refusal("unknown_destination", UNKNOWN_DESTINATION_REASON, null));
+    return ok(record.effectsView());
+  }
+
+  /**
+   * The committed intents no attempt has claimed, in Execution creation order and then acceptance order.
+   * A host entry like `pendingTimers`: it takes no caller.
+   */
+  #pendingEffects(): EffectKey[] {
+    const pending: EffectKey[] = [];
+    const ids = this.#state.executionIds();
+    for (let index = 0; index < ids.length; index += 1) {
+      const record = this.#state.find(readAt(ids, index) as string) as ExecutionReader;
+      const effectIds = record.pendingIntents();
+      for (let position = 0; position < effectIds.length; position += 1) {
+        appendOwn(pending, PrimordialObjectFreeze({ executionId: record.executionId, effectId: readAt(effectIds, position) as string }));
+      }
+    }
+    return pending;
+  }
+
+  /** The first reason one Effect cannot be attempted now, in design 02 § 5's order, or `null`. */
+  #attemptBlocked(executionId: string, effectId: string): EffectAttemptAnswer | null {
+    const record = this.#state.find(executionId);
+    if (record === null) return UNKNOWN_EFFECT;
+    const intent = record.intent(effectId);
+    if (intent === null) return UNKNOWN_EFFECT;
+    if (isTerminal(record.state)) return PrimordialObjectFreeze({ attempted: false as const, reason: "execution_ended" as const });
+    if (!record.committed(intent)) return PrimordialObjectFreeze({ attempted: false as const, reason: "not_committed" as const });
+    if (record.attempted(effectId)) return PrimordialObjectFreeze({ attempted: false as const, reason: "already_attempted" as const });
+    return null;
+  }
+
+  /**
+   * Attempts one committed intent once (design 02 § 5). The key is observed once, own fields only. Every
+   * answer before the attempt row records nothing. The admission callback runs under a per-Effect
+   * in-flight guard (`AdmissionGuard`), cleared on every exit, so a same-Effect re-entry answers `admission_in_progress`
+   * without running the callback; only an exact `"admit"` proceeds, and the checks are repeated after the
+   * callback (K1.2-DEC-19). The row is applied before the adapter runs.
+   */
+  #attemptEffect(key: EffectKey): EffectAttemptAnswer {
+    const mode = this.#effects as EffectMode;
+    const executionSeen = observeOwn(key, "executionId");
+    const effectSeen = observeOwn(key, "effectId");
+    const executionId: unknown = executionSeen.observed;
+    const effectId: unknown = effectSeen.observed;
+    if (executionSeen.threw || effectSeen.threw || typeof executionId !== "string" || typeof effectId !== "string") return UNKNOWN_EFFECT;
+    const blocked = this.#attemptBlocked(executionId, effectId);
+    if (blocked !== null) return blocked;
+    const guardKey = packIdentity([executionId, effectId]);
+    for (let frame = mode.guard.top; frame !== null; frame = frame.previous) {
+      if (frame.key === guardKey) return PrimordialObjectFreeze({ attempted: false as const, reason: "admission_in_progress" as const });
+    }
+    const view = admissionViewOf(executionId, (this.#state.find(executionId) as ExecutionReader).intent(effectId) as EffectIntentRecord);
+    let decision: unknown;
+    const frame: AdmissionFrame = { key: guardKey, previous: mode.guard.top };
+    mode.guard.top = frame;
+    try {
+      decision = PrimordialReflectApply(mode.admission.decide, undefined, [view]);
+    } catch {
+      decision = undefined;
+    } finally {
+      mode.guard.top = frame.previous;
+    }
+    if (decision !== "admit") return PrimordialObjectFreeze({ attempted: false as const, reason: "withheld" as const });
+    const recorded = this.#recordAttempt(mode, executionId, effectId);
+    if (!recorded.attempted) return recorded;
+    return PrimordialObjectFreeze({ attempted: true as const, attemptId: recorded.attemptId, handoff: (this.#state.find(executionId) as ExecutionReader).attemptHandoff(recorded.attemptId) ?? "pending" });
+  }
+
+  /**
+   * After the admission callback admitted: re-establishes every check (K1.2-DEC-19), records the attempt
+   * and only then hands the exact request to the adapter. A check that now fails records nothing.
+   */
+  #recordAttempt(mode: EffectMode, executionId: string, effectId: string): EffectAttemptAnswer {
+    const basis = (this.#state.find(executionId) as ExecutionReader).version;
+    const recheck = this.#attemptBlocked(executionId, effectId);
+    if (recheck !== null) return recheck;
+    const intent = (this.#state.find(executionId) as ExecutionReader).intent(effectId) as EffectIntentRecord;
+    const attemptId = attemptIdOf(intent.effectId, 1);
+    const plan: ActionAttemptPlan = PrimordialObjectFreeze({
+      kind: "action_attempt",
+      executionId,
+      basis,
+      attemptId,
+      effectId: intent.effectId,
+      ordinal: 1,
+      admittedBy: mode.admission.name,
+    });
+    const answer: EffectAttemptAnswer = PrimordialObjectFreeze({ attempted: true as const, attemptId, handoff: "pending" as const });
+    this.#state.apply(plan);
+    this.#invokeAdapter(mode, executionId, intent, attemptId);
+    return answer;
+  }
+
+  /**
+   * Hands one recorded attempt's exact request to the adapter with a fresh capability bound to that
+   * attempt, like `#deliver`. The return value is never read; a synchronous throw is an implicit failure.
+   */
+  #invokeAdapter(mode: EffectMode, executionId: string, intent: EffectIntentRecord, attemptId: ActionAttemptId): void {
+    const state = this.#state;
+    const effectId = intent.effectId;
+    const report: ActionReport = PrimordialObjectFreeze({
+      handedOff(): void {
+        reportAttempt(state, executionId, effectId, attemptId, "handed_off", null);
+      },
+      failed(reason: unknown): void {
+        reportAttempt(state, executionId, effectId, attemptId, "failed", reason);
+      },
+    });
+    try {
+      PrimordialReflectApply(mode.invoke, mode.adapter, [requestOf(executionId, intent, attemptId), report]);
+    } catch (error) {
+      reportAttempt(state, executionId, effectId, attemptId, "failed", error);
+    }
   }
 
   /**

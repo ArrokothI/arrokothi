@@ -29,6 +29,7 @@ import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { OPERATIONAL_MUTATIONS } from "./zone-inventory.ts";
 
 export const SOURCE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 const REPOSITORY_ROOT = resolve(SOURCE_ROOT, "../../..");
@@ -183,6 +184,10 @@ const PERMITTED_KINDS: ReadonlySet<ts.SyntaxKind> = new Set([
   K.ImportDeclaration, K.ImportClause, K.NamedImports, K.ImportSpecifier, K.ExportDeclaration, K.NamedExports, K.ExportSpecifier,
   K.VariableStatement, K.VariableDeclarationList, K.VariableDeclaration, K.FunctionDeclaration, K.ClassDeclaration, K.HeritageClause,
   K.Constructor, K.MethodDeclaration, K.PropertyDeclaration, K.Parameter,
+  // K2.1: the coordinator's one static initialization block, which hands the internal test factory an
+  // accessor to its private Effect machinery without adding a prototype or static property (owner
+  // choice 01, decision 4). Its body is analysed like any other zone code.
+  K.ClassStaticBlockDeclaration,
   // Read-only getters (COORD-REFACTOR-01): the effect analysis follows a getter-backed read into the
   // getter's body. Setters stay outside the zone.
   K.GetAccessor,
@@ -771,6 +776,9 @@ export const PRIMORDIAL_EFFECTS: ReadonlyMap<string, { readonly mutates?: 0 | "t
     ["Set.prototype.has", { returns: "none" }],
     ["Set.prototype.add", { mutates: "this", returns: "receiver" }],
     ["Set.prototype.delete", { mutates: "this", returns: "none" }],
+    // K2.1: the test-admission brand (effect-dispatch.ts).
+    ["WeakSet.prototype.has", { returns: "none" }],
+    ["WeakSet.prototype.add", { mutates: "this", returns: "receiver" }],
     // `node:util` types predicates and `JSON.isRawJSON`: they read an object's engine kind and return a boolean (K1.1-correction-03).
     ["UtilTypes.isProxy", { returns: "none" }],
     ["UtilTypes.isMap", { returns: "none" }],
@@ -792,6 +800,7 @@ export const PRIMORDIAL_EFFECTS: ReadonlyMap<string, { readonly mutates?: 0 | "t
     ["UtilTypes.isExternal", { returns: "none" }],
     ["PrimordialJSONWithRawJSON.isRawJSON", { returns: "none" }],
     ["Map", { returns: "fresh" }],
+    ["WeakSet", { returns: "fresh" }],
     ["Set", { returns: "fresh" }],
     ["Array", { returns: "fresh" }],
     ["Error", { returns: "fresh" }],
@@ -1383,13 +1392,13 @@ export const isApplyCall = (checker: ts.TypeChecker, node: ts.Node): node is ts.
   ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "apply" && typeNameOf(checker, node.expression.expression) === "KernelState";
 
 /** Calls that hand a decision on to another planner, which applies it. */
-const DELEGATIONS: ReadonlySet<string> = new Set(["this.#accept", "this.#deliver"]);
+const DELEGATIONS: ReadonlySet<string> = new Set(["this.#accept", "this.#deliver", "this.#recordAttempt"]);
 
 /**
  * The post-commit Driver calls a planner may make after its hand-over, before it returns: delivery,
  * and K1.3's cancellation request (owner choice 01). Each runs after the decision is recorded.
  */
-const POST_COMMIT_CALLS: ReadonlySet<string> = new Set(["this.#deliver", "this.#requestCancellation"]);
+const POST_COMMIT_CALLS: ReadonlySet<string> = new Set(["this.#deliver", "this.#requestCancellation", "this.#invokeAdapter"]);
 
 /**
  * The refusal recorders: `#refusal`, and K1.3's `#refuseLosing`, which records a CX-6 losing proposal's
@@ -2214,9 +2223,10 @@ export function mutationsOutsideHandOver(zone: Zone, analysis: EffectAnalysis, f
       const found = analysis.nodeEffects(node, fn);
       if (found.foreign || !reachesState(zone.checker, found.mutated) || insideRefusalExit(node, fn)) return;
       if (isApplyCall(zone.checker, node)) return;
+      if (OPERATIONAL_MUTATIONS.has(`${ownerName(node)}: ${spelling(node).slice(0, 100)}`)) return;
       if (ts.isCallExpression(node)) {
         const callee = calleeText(node);
-        if (DELEGATIONS.has(callee) || REFUSAL_RECORDERS.has(callee) || REFUSAL_HELPERS.has(callee) || callee === "settle") return;
+        if (DELEGATIONS.has(callee) || REFUSAL_RECORDERS.has(callee) || REFUSAL_HELPERS.has(callee) || callee === "settle" || callee === "reportAttempt") return;
       }
       out.push(`${ownerName(node)}: changes accepted state outside a hand-over: ${spelling(node).slice(0, 100)}`);
     });

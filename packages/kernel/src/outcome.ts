@@ -25,8 +25,15 @@
  * EF-1 forbids accepting an Outcome minus the Effect it proposed. The same reasoning covers any field
  * this binding does not know: accepting the rest of the proposal would drop that field without a
  * trace. Unknown own fields on the envelope, on `next`, on an Emission and anywhere in a wait are
- * therefore refused, not ignored (K1.2-DEC-1). An Effect list is never read beyond its length: any
- * Effect is refused whole before K2.
+ * therefore refused, not ignored (K1.2-DEC-1). In K1 mode, the mode of every coordinator the public
+ * entry builds, an Effect list is never read beyond its length: any Effect refuses the whole Outcome.
+ *
+ * ## Effect mode (K2.1)
+ *
+ * Only a coordinator made by the internal test factory captures Effects (`captureEffects`): the
+ * operation-invoking family, each element's own fields once, its input as one value root, keys unique.
+ * A dependency alternative of that Outcome's wait may then be exactly `{ effect: <proposal key> }`,
+ * captured as an inert slot plus a reference the coordinator binds to the Effect ID (design 02 § 2).
  *
  * ## The wait
  *
@@ -109,7 +116,7 @@ export interface OutcomeEnvelope {
   readonly progress: Uint8Array;
   /** Absent and empty mean the same thing. */
   readonly emissions?: readonly EmissionProposal[];
-  /** Must be absent or empty before K2: any Effect refuses the whole Outcome (EF-2). */
+  /** In K1 mode, the public entry's only mode, absent or empty: any Effect refuses the whole Outcome (EF-1/EF-2). */
   readonly effects?: readonly unknown[];
   readonly next: OutcomeNext;
 }
@@ -133,6 +140,12 @@ const AWAIT_FIELDS: readonly string[] = PrimordialObjectFreeze(["step", "wait"])
 const WAIT_FIELDS: readonly string[] = PrimordialObjectFreeze(["dependencies", "subscriptions", "deadline"]);
 const ALTERNATIVE_FIELDS: readonly string[] = PrimordialObjectFreeze(["eventIdentity", "kinds", "correlation"]);
 const SUBSCRIPTION_FIELDS: readonly string[] = PrimordialObjectFreeze(["subscriptionClass"]);
+/** Effect mode: the fields one Effect proposal may own (design 01 § The proposal). */
+const EFFECT_FIELDS: readonly string[] = PrimordialObjectFreeze(["proposalKey", "family", "operation", "operationRevision", "input"]);
+/** Effect mode: an alternative is either a W-1 selector or exactly one same-Outcome Effect reference. */
+const EFFECT_ALTERNATIVE_FIELDS: readonly string[] = PrimordialObjectFreeze(["eventIdentity", "kinds", "correlation", "effect"]);
+/** Effect families communication owns; K2.1 refuses them by name (owner decision 2). */
+const COMMUNICATION_FAMILIES: readonly string[] = PrimordialObjectFreeze(["human_input", "child", "message"]);
 
 /**
  * The declared operational bound on one wait: selector strings across all its lists.
@@ -150,6 +163,9 @@ export const WAIT_SELECTOR_LIMIT = 256;
  */
 const UNKNOWN_FIELD_REPORT_LIMIT = 8;
 
+/** Effect mode's accepted stand-in for a same-Outcome Effect reference: no W-1 field, so no Event matches it. */
+const INERT_ALTERNATIVE: AcceptedAlternative = PrimordialObjectFreeze({ eventIdentity: null, kinds: null, correlation: null });
+
 // -- What one reading produces ----------------------------------------------
 
 export interface CapturedEmission {
@@ -157,9 +173,37 @@ export interface CapturedEmission {
   readonly value: CanonicalValue;
 }
 
+/** One same-Outcome Effect reference in a wait: the inert slot's index and the key it names. */
+export interface EffectReference {
+  readonly dependencyIndex: number;
+  readonly proposalKey: string;
+}
+
 /** An accepted wait plus its injective packing, which joins the Outcome's content identity. */
 export interface CapturedWait extends AcceptedWait {
   readonly identity: string;
+  /** Effect mode's references, each standing for an inert slot in `dependencies`; empty in K1 mode. */
+  readonly effectReferences: readonly EffectReference[];
+}
+
+/** One captured Effect proposal of the operation-invoking family (Effect mode only). */
+export interface CapturedEffect {
+  readonly proposalKey: string;
+  readonly family: "operation";
+  readonly operation: string;
+  readonly operationRevision: string;
+  readonly input: CanonicalValue;
+}
+
+/**
+ * How a coordinator in Effect mode captures Effects; `null` is K1 mode. The coordinator builds it fresh
+ * for each submission, and capture writes `overCapacity` when the Effect count exceeds `limit` (no Effect
+ * is then read), so `OutcomeCapture` itself keeps K1's shape.
+ */
+export interface EffectCaptureMode {
+  /** The declared most Effects one Outcome may carry. */
+  readonly limit: number;
+  overCapacity: { readonly count: number; readonly limit: number } | null;
 }
 
 export type CapturedNext =
@@ -174,6 +218,8 @@ export interface CapturedOutcome {
   readonly baseProgressRevision: number;
   readonly progress: CanonicalValue;
   readonly emissions: readonly CapturedEmission[];
+  /** Effect mode's proposals, in proposed order; always empty in K1 mode. */
+  readonly effects: readonly CapturedEffect[];
   readonly next: CapturedNext;
   /** The injective packing of every content part; equal identity means an exact duplicate. */
   readonly identity: string;
@@ -386,6 +432,97 @@ function refuseEffects(observed: unknown, issues: LocatedIssue[]): void {
   }
 }
 
+/**
+ * Effect mode: reads each proposal once, own fields only (design 01 § The proposal).
+ *
+ * The list's length is checked against the declared limit before any element is read. Each element
+ * names its `family`: `operation` is captured, the three families communication owns are refused by
+ * name, anything else is an unsupported form. The three texts are identity text and `input` is one
+ * value root, captured and measured on its own. A repeated proposal key is a duplicate.
+ */
+function captureEffects(
+  observed: unknown,
+  limit: number,
+  issues: LocatedIssue[],
+): { readonly effects: CapturedEffect[]; readonly overCapacity: { count: number; limit: number } | null } {
+  const effects: CapturedEffect[] = [];
+  if (observed === undefined) return { effects, overCapacity: null };
+  if (!isListLike(observed)) {
+    appendIssue(issues, { path: "effects", code: "unsupported_form", message: "expected a list of Effect proposals" });
+    return { effects, overCapacity: null };
+  }
+  const count = observeLength(observed, "effects", issues);
+  if (count === null) return { effects, overCapacity: null };
+  if (count > limit) return { effects, overCapacity: { count, limit } };
+
+  const keys: string[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const label = `effects[${index}]`;
+    const elementSeen = observeOwn(observed, `${index}`);
+    if (elementSeen.threw) {
+      appendIssue(issues, { path: label, code: "unstable_representation", message: `${label} could not be observed` });
+      continue;
+    }
+    const element = elementSeen.observed;
+    if (!isRecordLike(element)) {
+      appendIssue(issues, { path: label, code: "unsupported_form", message: "expected an Effect proposal" });
+      continue;
+    }
+    const keyField = observeField(element, "proposalKey", `${label}.proposalKey`, issues);
+    const familyField = observeField(element, "family", `${label}.family`, issues);
+    const operationField = observeField(element, "operation", `${label}.operation`, issues);
+    const revisionField = observeField(element, "operationRevision", `${label}.operationRevision`, issues);
+    const inputField = observeField(element, "input", `${label}.input`, issues);
+    const rootIssues: LocatedIssue[] = [];
+    const input = inputField.ok ? acceptRoot(inputField.observed, `${label}.input`, rootIssues) : null;
+    refuseUnknownFields(element as object, EFFECT_FIELDS, label, issues);
+    if (!keyField.ok || !familyField.ok || !operationField.ok || !revisionField.ok || !inputField.ok) continue;
+    const keyOk = acceptIdentityText(keyField.observed, `${label}.proposalKey`, issues);
+    const family: unknown = familyField.observed;
+    let familyOk = family === "operation";
+    if (!familyOk) {
+      if (typeof family === "string" && listed(COMMUNICATION_FAMILIES, family)) {
+        appendIssue(issues, {
+          path: `${label}.family`,
+          code: "effect_family_unsupported",
+          message: `the ${family} family is not an operation; communication owns it and K2.1 refuses it`,
+        });
+      } else {
+        appendIssue(issues, { path: `${label}.family`, code: "unsupported_form", message: "expected the operation family" });
+      }
+      familyOk = false;
+    }
+    const operationOk = operationField.observed === undefined ? missing(`${label}.operation`, issues) : acceptIdentityText(operationField.observed, `${label}.operation`, issues);
+    const revisionOk =
+      revisionField.observed === undefined ? missing(`${label}.operationRevision`, issues) : acceptIdentityText(revisionField.observed, `${label}.operationRevision`, issues);
+    appendIssues(issues, rootIssues);
+    if (!keyOk || !familyOk || !operationOk || !revisionOk || input === null) continue;
+    const proposalKey = keyField.observed as string;
+    if (listed(keys, proposalKey)) {
+      appendIssue(issues, { path: `${label}.proposalKey`, code: "duplicate_key", message: `proposal key "${diagnosticIdentity(proposalKey)}" appears more than once in this Outcome` });
+      continue;
+    }
+    appendOwn(keys, proposalKey);
+    appendOwn(
+      effects,
+      PrimordialObjectFreeze({
+        proposalKey,
+        family: "operation" as const,
+        operation: operationField.observed as string,
+        operationRevision: revisionField.observed as string,
+        input,
+      }),
+    );
+  }
+  return { effects, overCapacity: null };
+}
+
+/** Records a missing required field and answers `false`. */
+function missing(label: string, issues: LocatedIssue[]): false {
+  appendIssue(issues, { path: label, code: "missing_field", message: `${label} is required` });
+  return false;
+}
+
 /** One optional identity-text field of a wait entry: absent is `null`. `undefined` when it is unusable. */
 function optionalText(holder: object, key: string, label: string, issues: LocatedIssue[]): string | null | undefined {
   const field = observeField(holder, key, label, issues);
@@ -424,7 +561,7 @@ function tooManySelectors(issues: LocatedIssue[]): void {
  * the bound before its elements are read, so an over-bound wait costs a bounded amount of reading.
  * The lists' combined length is checked first: every valid alternative supplies at least one string.
  */
-function captureWait(observed: unknown, deadlineSupported: boolean, issues: LocatedIssue[]): CapturedWait | null {
+function captureWait(observed: unknown, deadlineSupported: boolean, effectKeys: readonly string[] | null, issues: LocatedIssue[]): CapturedWait | null {
   if (observed === undefined) {
     appendIssue(issues, { path: "next.wait", code: "missing_field", message: "next.wait is required for await" });
     return null;
@@ -479,6 +616,7 @@ function captureWait(observed: unknown, deadlineSupported: boolean, issues: Loca
   let selectors = 0;
   let entriesOk = true;
   const alternatives: AcceptedAlternative[] = [];
+  const references: EffectReference[] = [];
   for (let index = 0; index < dependencies.length; index += 1) {
     const label = `next.wait.dependencies[${index}]`;
     const elementSeen = observeOwn(dependencies.list, `${index}`);
@@ -497,9 +635,35 @@ function captureWait(observed: unknown, deadlineSupported: boolean, issues: Loca
     const eventIdentity = optionalText(alternative, "eventIdentity", `${label}.eventIdentity`, issues);
     const kindsField = observeField(alternative, "kinds", `${label}.kinds`, issues);
     const correlation = optionalText(alternative, "correlation", `${label}.correlation`, issues);
-    refuseUnknownFields(alternative, ALTERNATIVE_FIELDS, label, issues);
-    if (eventIdentity === undefined || correlation === undefined || !kindsField.ok) {
+    // Effect mode only: a same-Outcome Effect reference (design 02 § 2). K1 mode refuses `effect` as unknown.
+    const effect = effectKeys === null ? null : optionalText(alternative, "effect", `${label}.effect`, issues);
+    refuseUnknownFields(alternative, effectKeys === null ? ALTERNATIVE_FIELDS : EFFECT_ALTERNATIVE_FIELDS, label, issues);
+    if (eventIdentity === undefined || correlation === undefined || !kindsField.ok || effect === undefined) {
       entriesOk = false;
+      continue;
+    }
+    if (effect !== null && effectKeys !== null) {
+      selectors += 1;
+      if (selectors > WAIT_SELECTOR_LIMIT) {
+        tooManySelectors(issues);
+        return null;
+      }
+      if (eventIdentity !== null || kindsField.observed !== undefined || correlation !== null) {
+        appendIssue(issues, { path: label, code: "conflicting_selector", message: "an Effect reference stands alone in its alternative" });
+        entriesOk = false;
+        continue;
+      }
+      if (!listed(effectKeys, effect)) {
+        appendIssue(issues, {
+          path: `${label}.effect`,
+          code: "unknown_effect_reference",
+          message: `no Effect in this Outcome has proposal key "${diagnosticIdentity(effect)}"`,
+        });
+        entriesOk = false;
+        continue;
+      }
+      appendOwn(references, PrimordialObjectFreeze({ dependencyIndex: alternatives.length, proposalKey: effect }));
+      appendOwn(alternatives, INERT_ALTERNATIVE);
       continue;
     }
     if (eventIdentity !== null) selectors += 1;
@@ -605,15 +769,26 @@ function captureWait(observed: unknown, deadlineSupported: boolean, issues: Loca
   for (let index = 0; index < classes.length; index += 1) appendOwn(parts, (readAt(classes, index) as AcceptedSubscription).subscriptionClass);
   appendOwn(parts, deadline === null ? "absent" : "present");
   appendOwn(parts, deadline === null ? "" : `${deadline}`);
+  // Effect references follow only when present, so a K1-mode wait packs exactly as before. The packing
+  // above is self-delimiting, so the extra parts cannot collide with another wait's.
+  if (references.length > 0) {
+    appendOwn(parts, `${references.length}`);
+    for (let index = 0; index < references.length; index += 1) {
+      const reference = readAt(references, index) as EffectReference;
+      appendOwn(parts, `${reference.dependencyIndex}`);
+      appendOwn(parts, reference.proposalKey);
+    }
+  }
   return PrimordialObjectFreeze({
     dependencies: PrimordialObjectFreeze(alternatives),
     subscriptions: PrimordialObjectFreeze(classes),
     deadline,
     identity: packIdentity(parts),
+    effectReferences: PrimordialObjectFreeze(references),
   });
 }
 
-function captureNext(observed: unknown, deadlineSupported: boolean, issues: LocatedIssue[]): CapturedNext | null {
+function captureNext(observed: unknown, deadlineSupported: boolean, effectKeys: readonly string[] | null, issues: LocatedIssue[]): CapturedNext | null {
   if (observed === undefined) {
     appendIssue(issues, { path: "next", code: "missing_field", message: "next is required" });
     return null;
@@ -651,7 +826,7 @@ function captureNext(observed: unknown, deadlineSupported: boolean, issues: Loca
   if (step === "await") {
     const waitField = observeField(next, "wait", "next.wait", issues);
     const waitIssues: LocatedIssue[] = [];
-    const wait = waitField.ok ? captureWait(waitField.observed, deadlineSupported, waitIssues) : null;
+    const wait = waitField.ok ? captureWait(waitField.observed, deadlineSupported, effectKeys, waitIssues) : null;
     refuseUnknownFields(next, AWAIT_FIELDS, "next", issues);
     if (!waitField.ok) return null;
     appendIssues(issues, waitIssues);
@@ -668,7 +843,7 @@ function captureNext(observed: unknown, deadlineSupported: boolean, issues: Loca
  * suffix counts (DEC-7); DEC-5 composes them with envelope issues into one bounded refusal.
  * `deadlineSupported` says whether the coordinator has a clock: without one a wait deadline is refused.
  */
-export function captureOutcome(envelope: object, emissionLimit: number, deadlineSupported: boolean): OutcomeCapture {
+export function captureOutcome(envelope: object, emissionLimit: number, deadlineSupported: boolean, effectMode: EffectCaptureMode | null): OutcomeCapture {
   const issues: LocatedIssue[] = [];
 
   const epochField = observeField(envelope, "writerEpoch", "writerEpoch", issues);
@@ -685,14 +860,30 @@ export function captureOutcome(envelope: object, emissionLimit: number, deadline
   const captured = emissionsField.ok ? captureEmissions(emissionsField.observed, emissionLimit, issues) : { emissions: [] as CapturedEmission[], overCapacity: null };
 
   const effectsField = observeField(envelope, "effects", "effects", issues);
-  if (effectsField.ok) refuseEffects(effectsField.observed, issues);
+  let proposals: { readonly effects: CapturedEffect[]; readonly overCapacity: { count: number; limit: number } | null } = { effects: [], overCapacity: null };
+  if (effectMode === null) {
+    if (effectsField.ok) refuseEffects(effectsField.observed, issues);
+  } else if (effectsField.ok) {
+    proposals = captureEffects(effectsField.observed, effectMode.limit, issues);
+    effectMode.overCapacity = proposals.overCapacity;
+  }
+  let effectKeys: string[] | null = null;
+  if (effectMode !== null) {
+    effectKeys = [];
+    for (let index = 0; index < proposals.effects.length; index += 1) appendOwn(effectKeys, (readAt(proposals.effects, index) as CapturedEffect).proposalKey);
+  }
 
   const nextField = observeField(envelope, "next", "next", issues);
-  const next = nextField.ok ? captureNext(nextField.observed, deadlineSupported, issues) : null;
+  const next = nextField.ok ? captureNext(nextField.observed, deadlineSupported, effectKeys, issues) : null;
+  // Effect mode: a terminal step proposes no new Effect. `complete` is lifecycle's completion rule;
+  // `fail` is owner choice 01, decision 8: nothing could ever admit an Effect of an ended Execution.
+  if (next !== null && proposals.effects.length > 0 && (next.step === "complete" || next.step === "fail")) {
+    appendIssue(issues, { path: "effects", code: "terminal_step_proposes_effects", message: `a ${next.step} step proposes no new Effect` });
+  }
 
   refuseUnknownFields(envelope, ENVELOPE_FIELDS, "", issues);
 
-  if (claim === null || progress === null || next === null || captured.overCapacity !== null || issues.length > 0) {
+  if (claim === null || progress === null || next === null || captured.overCapacity !== null || proposals.overCapacity !== null || issues.length > 0) {
     return PrimordialObjectFreeze({ claim, epochForCurrency: writerEpoch, baseForCurrency: baseProgressRevision, issues, overCapacity: captured.overCapacity, outcome: null });
   }
 
@@ -705,7 +896,7 @@ export function captureOutcome(envelope: object, emissionLimit: number, deadline
   }
   const nextPayload =
     next.step === "complete" ? next.result.canonical : next.step === "fail" ? next.error.canonical : next.step === "await" ? next.wait.identity : "";
-  const identity = packIdentity([
+  const identityParts: string[] = [
     "outcome",
     `${claim.writerEpoch}`,
     `${claim.baseProgressRevision}`,
@@ -714,12 +905,28 @@ export function captureOutcome(envelope: object, emissionLimit: number, deadline
     packIdentity(emissionParts),
     next.step,
     nextPayload,
-  ]);
+  ];
+  // Effect mode's proposals join the identity only when present, so a K1-mode Outcome packs as before.
+  const effects = PrimordialObjectFreeze(proposals.effects);
+  if (effects.length > 0) {
+    const effectParts: string[] = [];
+    for (let index = 0; index < effects.length; index += 1) {
+      const effect = readAt(effects, index) as CapturedEffect;
+      appendOwn(effectParts, effect.proposalKey);
+      appendOwn(effectParts, effect.operation);
+      appendOwn(effectParts, effect.operationRevision);
+      appendOwn(effectParts, effect.input.canonical);
+    }
+    appendOwn(identityParts, `${effects.length}`);
+    appendOwn(identityParts, packIdentity(effectParts));
+  }
+  const identity = packIdentity(identityParts);
   const outcome: CapturedOutcome = PrimordialObjectFreeze({
     writerEpoch: claim.writerEpoch,
     baseProgressRevision: claim.baseProgressRevision,
     progress,
     emissions,
+    effects,
     next,
     identity,
   });

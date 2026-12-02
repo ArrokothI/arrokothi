@@ -89,6 +89,17 @@ export const FOREIGN_CALLS: ReadonlyMap<string, string> = new Map([
   ["requestTakeover PrimordialReflectApply(establish, this.#driver, [exchange.activation])", "the Driver's safe-replacement callback on the frozen current Activation; K1.2-DEC-19 revalidates after it"],
   ["#requestCancellation PrimordialReflectApply(ask, this.#driver, [request])", "the Driver's cancellation request (owner choice 01), after the cancellation is recorded (post-commit); its return value is never read"],
   ["readClock PrimordialReflectApply(now, clock, [])", "the host clock's `now`, resolved on its own chain (K1.3): a trusted host callback that may reenter, read before the basis of every plan it informs"],
+  // K2.1 (design 02 § 5): the named test admission's callback, under the per-Effect in-flight guard;
+  // `#recordAttempt` re-establishes every check and binds its basis after it.
+  ["#attemptEffect PrimordialReflectApply(mode.admission.decide, undefined, [view])", "the declared test admission's decision on a frozen Kernel-built intent view; it may reenter, and nothing is recorded until #recordAttempt revalidates after it"],
+  ["#invokeAdapter PrimordialReflectApply(mode.invoke, mode.adapter, [requestOf(executionId, intent, attemptId), report])", "the trusted adapter's invoke with the frozen request and a fresh report capability, after the attempt is recorded (post-commit); its return value is never read"],
+  // The internal test factory reaches the coordinator's private Effect machinery through the frozen
+  // accessor its static block built. The analysis cannot resolve a call through that record, so it is
+  // treated conservatively as foreign; the callees are the coordinator's own methods.
+  ["createTestEffectCoordinator access.install(coordinator, configuration.admission, configuration.adapter, limit as number)", "the coordinator's own #installEffects, through its static accessor"],
+  ["createTestEffectCoordinator access.inspect(coordinator, caller, executionId)", "the coordinator's own #inspectEffects, through its static accessor"],
+  ["createTestEffectCoordinator access.pending(coordinator)", "the coordinator's own #pendingEffects, through its static accessor"],
+  ["createTestEffectCoordinator access.attempt(coordinator, key)", "the coordinator's own #attemptEffect, through its static accessor"],
 ]);
 
 /**
@@ -98,6 +109,30 @@ export const FOREIGN_CALLS: ReadonlyMap<string, string> = new Map([
  * work callback it is given.
  */
 export const EFFECT_OVERRIDES: ReadonlyMap<string, { readonly foreign: boolean; readonly mutates: boolean; readonly callsParameters: readonly number[]; readonly reason: string }> = new Map([
+]);
+
+/**
+ * K2.1: coordinator writes that change no accepted state, which the conservative effect analysis cannot
+ * tell apart from accepted state (`mutationsOutsideHandOver`). Keyed by its report text; each must stay
+ * exactly as written, so any other write is still reported.
+ */
+export const OPERATIONAL_MUTATIONS: ReadonlyMap<string, string> = new Map([
+  [
+    "#installEffects: this.#effects = PrimordialObjectFreeze({ admission, adapter, invoke: invoke as (...args: never[]) =>",
+    "installs the coordinator's Effect mode once, at test construction, before any Execution exists; configuration, not accepted state",
+  ],
+  [
+    "#attemptEffect: mode.guard.top = frame",
+    "pushes the per-Effect admission-callback guard frame (design 02 § 5): a call-stack guard, never accepted state or inspected",
+  ],
+  [
+    "#attemptEffect: mode.guard.top = frame.previous",
+    "pops that frame in `finally` on every exit; a plain write, so no intercepted operation can leave the guard set",
+  ],
+  [
+    "<module>: coordinator.#inspectEffects(caller, executionId)",
+    "the static accessor's delegation to #inspectEffects, whose only write is its unknown-destination refusal exit",
+  ],
 ]);
 
 export const getterReads = (): Set<string> =>

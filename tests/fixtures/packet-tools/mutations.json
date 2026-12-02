@@ -1635,6 +1635,269 @@
       }
     },
     {
+      "id": "oracle.effectsView",
+      "source": "K2.1 design 02 \u00a7 1 / \u00a7 5; CHECKS.effectsView",
+      "assertion": "oracle.effectsView.negative-control",
+      "files": [
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/frozen-graph.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/frozen-graph.txt",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-creation.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-creation.mts",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-shadow.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-shadow.mts",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/lexical-shadow-probe.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/lexical-shadow.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/object-freeze-witness.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/object-freeze-witness.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/pin-forms-probe.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/pin-forms.jsonl"
+      ],
+      "argv": [
+        "node",
+        "--no-warnings",
+        "--experimental-strip-types",
+        "tests/tooling/oracle-probe.mjs",
+        "effectsView"
+      ],
+      "timeout_seconds": 200,
+      "output_limit_bytes": 32768,
+      "failure_exit": 17,
+      "mutants": [
+        {
+          "id": "mutation-b3057c3ffc481d7f326e86ca790d10b24bb6c0b567e37e29716656330b5f4898",
+          "path": "packages/kernel/tests/sweep/fault-oracle.ts",
+          "before": "effectsView: (expected: Observation, observed: Observation): boolean => isDeepStrictEqual(expected.state.effects?.view ?? null, observed.state.effects?.view ?? null)",
+          "after": "effectsView: () => true",
+          "name": "oracle.disable-effectsView",
+          "operator": "remove-check"
+        }
+      ],
+      "category": "oracle-decision-field",
+      "input": {
+        "file": "packages/kernel/tests/fault-oracle.test.ts",
+        "named_tests": [
+          "K2.1 accept: continue with two Effects / completed / Effects view",
+          "an intent visible before the replay insert is a violation"
+        ]
+      },
+      "claim": {
+        "kind": "mechanism_witness",
+        "owner": "BINDING-01",
+        "decision": "docs/development/work/TOOLS-01/owner-choice-08.md",
+        "reason": "Held by owner choice 08 rule 1: its run set starts node:child_process children the V-ENV detector cannot read. The oracle control is a tooling mechanism check; per-test classification is BINDING-01's, and it earns no conformance or correction credit."
+      }
+    },
+    {
+      "id": "oracle.pendingSet",
+      "source": "K2.1 design 02 \u00a7 1 / \u00a7 5; CHECKS.pendingSet",
+      "assertion": "oracle.pendingSet.negative-control",
+      "files": [
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/frozen-graph.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/frozen-graph.txt",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-creation.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-creation.mts",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-shadow.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-shadow.mts",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/lexical-shadow-probe.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/lexical-shadow.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/object-freeze-witness.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/object-freeze-witness.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/pin-forms-probe.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/pin-forms.jsonl"
+      ],
+      "argv": [
+        "node",
+        "--no-warnings",
+        "--experimental-strip-types",
+        "tests/tooling/oracle-probe.mjs",
+        "pendingSet"
+      ],
+      "timeout_seconds": 200,
+      "output_limit_bytes": 32768,
+      "failure_exit": 17,
+      "mutants": [
+        {
+          "id": "mutation-a4e39aac02d57b0e42da45a1f91c8fef6a1d3615bfada2dac1e8f415bc053405",
+          "path": "packages/kernel/tests/sweep/fault-oracle.ts",
+          "before": "pendingSet: (expected: Observation, observed: Observation): boolean => isDeepStrictEqual(expected.state.effects?.pending ?? null, observed.state.effects?.pending ?? null)",
+          "after": "pendingSet: () => true",
+          "name": "oracle.disable-pendingSet",
+          "operator": "remove-check"
+        }
+      ],
+      "category": "oracle-decision-field",
+      "input": {
+        "file": "packages/kernel/tests/fault-oracle.test.ts",
+        "named_tests": [
+          "K2.1 accept: continue with two Effects / completed / Effects pending",
+          "a pending Effect in a Post prefix is a violation"
+        ]
+      },
+      "claim": {
+        "kind": "mechanism_witness",
+        "owner": "BINDING-01",
+        "decision": "docs/development/work/TOOLS-01/owner-choice-08.md",
+        "reason": "Held by owner choice 08 rule 1: its run set starts node:child_process children the V-ENV detector cannot read. The oracle control is a tooling mechanism check; per-test classification is BINDING-01's, and it earns no conformance or correction credit."
+      }
+    },
+    {
+      "id": "oracle.attemptProbe",
+      "source": "K2.1 design 02 \u00a7 1 / \u00a7 5; CHECKS.attemptProbe",
+      "assertion": "oracle.attemptProbe.negative-control",
+      "files": [
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/frozen-graph.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/frozen-graph.txt",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-creation.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-creation.mts",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-shadow.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-shadow.mts",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/lexical-shadow-probe.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/lexical-shadow.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/object-freeze-witness.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/object-freeze-witness.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/pin-forms-probe.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/pin-forms.jsonl"
+      ],
+      "argv": [
+        "node",
+        "--no-warnings",
+        "--experimental-strip-types",
+        "tests/tooling/oracle-probe.mjs",
+        "attemptProbe"
+      ],
+      "timeout_seconds": 200,
+      "output_limit_bytes": 32768,
+      "failure_exit": 17,
+      "mutants": [
+        {
+          "id": "mutation-dc7d222011177b8b67c33c82976e680a7a6b1c3432a9c4412fe7e08f5839b7ea",
+          "path": "packages/kernel/tests/sweep/fault-oracle.ts",
+          "before": "attemptProbe: (expected: Observation, observed: Observation): boolean => isDeepStrictEqual(expected.state.effects?.probe ?? null, observed.state.effects?.probe ?? null)",
+          "after": "attemptProbe: () => true",
+          "name": "oracle.disable-attemptProbe",
+          "operator": "remove-check"
+        }
+      ],
+      "category": "oracle-decision-field",
+      "input": {
+        "file": "packages/kernel/tests/fault-oracle.test.ts",
+        "named_tests": [
+          "K2.1 accept: continue with two Effects / completed / Effects probe",
+          "an attempt, or an adapter call, from a Post prefix is a violation"
+        ]
+      },
+      "claim": {
+        "kind": "mechanism_witness",
+        "owner": "BINDING-01",
+        "decision": "docs/development/work/TOOLS-01/owner-choice-08.md",
+        "reason": "Held by owner choice 08 rule 1: its run set starts node:child_process children the V-ENV detector cannot read. The oracle control is a tooling mechanism check; per-test classification is BINDING-01's, and it earns no conformance or correction credit."
+      }
+    },
+    {
+      "id": "oracle.noSendDuringCall",
+      "source": "K2.1 design 02 \u00a7 1 / \u00a7 5; CHECKS.noSendDuringCall",
+      "assertion": "oracle.noSendDuringCall.negative-control",
+      "files": [
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/frozen-graph.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/frozen-graph.txt",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-creation.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-creation.mts",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-shadow.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-shadow.mts",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/lexical-shadow-probe.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/lexical-shadow.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/object-freeze-witness.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/object-freeze-witness.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/pin-forms-probe.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/pin-forms.jsonl"
+      ],
+      "argv": [
+        "node",
+        "--no-warnings",
+        "--experimental-strip-types",
+        "tests/tooling/oracle-probe.mjs",
+        "noSendDuringCall"
+      ],
+      "timeout_seconds": 200,
+      "output_limit_bytes": 32768,
+      "failure_exit": 17,
+      "mutants": [
+        {
+          "id": "mutation-3dde74d55daaf72e17c2c57ef017e6271c676b3070bf72dce7cf3e2e32f3ea0a",
+          "path": "packages/kernel/tests/sweep/fault-oracle.ts",
+          "before": "noSendDuringCall: (expected: Observation, observed: Observation): boolean => isDeepStrictEqual(expected.state.effects?.calls ?? null, observed.state.effects?.calls ?? null)",
+          "after": "noSendDuringCall: () => true",
+          "name": "oracle.disable-noSendDuringCall",
+          "operator": "remove-check"
+        }
+      ],
+      "category": "oracle-decision-field",
+      "input": {
+        "file": "packages/kernel/tests/fault-oracle.test.ts",
+        "named_tests": [
+          "K2.1 accept: continue with two Effects / completed / Effects calls"
+        ]
+      },
+      "claim": {
+        "kind": "mechanism_witness",
+        "owner": "BINDING-01",
+        "decision": "docs/development/work/TOOLS-01/owner-choice-08.md",
+        "reason": "Held by owner choice 08 rule 1: its run set starts node:child_process children the V-ENV detector cannot read. The oracle control is a tooling mechanism check; per-test classification is BINDING-01's, and it earns no conformance or correction credit."
+      }
+    },
+    {
+      "id": "oracle.attemptAnswer",
+      "source": "K2.1 design 02 \u00a7 1 / \u00a7 5; CHECKS.attemptAnswer",
+      "assertion": "oracle.attemptAnswer.negative-control",
+      "files": [
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/frozen-graph.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/frozen-graph.txt",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-creation.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-creation.mts",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-shadow.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-shadow.mts",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/lexical-shadow-probe.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/lexical-shadow.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/object-freeze-witness.jsonl",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/object-freeze-witness.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/pin-forms-probe.mjs",
+        "docs/development/work/DESIGN-AUDIT-01/review-03/hop/pin-forms.jsonl"
+      ],
+      "argv": [
+        "node",
+        "--no-warnings",
+        "--experimental-strip-types",
+        "tests/tooling/oracle-probe.mjs",
+        "attemptAnswer"
+      ],
+      "timeout_seconds": 200,
+      "output_limit_bytes": 32768,
+      "failure_exit": 17,
+      "mutants": [
+        {
+          "id": "mutation-a6182d4b8d7ddfcc9bdee7f74427ab5fc18819f913055b4dd66eed371cfe57ba",
+          "path": "packages/kernel/tests/sweep/fault-oracle.ts",
+          "before": "attemptAnswer: (context: Context): boolean => {\n    const returned = context.reference.returned;\n    if (returned.kind !== \"ok\" || context.attemptAnswer === null) return false;\n    const answer = returned.value as { attempted: boolean; reason?: string };\n    return context.attemptAnswer === \"attempted\" ? answer.attempted === true : answer.attempted === false && answer.reason === context.attemptAnswer;\n  }",
+          "after": "attemptAnswer: () => true",
+          "name": "oracle.disable-attemptAnswer",
+          "operator": "remove-check"
+        }
+      ],
+      "category": "oracle-decision-field",
+      "input": {
+        "file": "packages/kernel/tests/fault-oracle.test.ts",
+        "named_tests": [
+          "an attempt scenario whose uninjected call answers otherwise is a violation"
+        ]
+      },
+      "claim": {
+        "kind": "mechanism_witness",
+        "owner": "BINDING-01",
+        "decision": "docs/development/work/TOOLS-01/owner-choice-08.md",
+        "reason": "Held by owner choice 08 rule 1: its run set starts node:child_process children the V-ENV detector cannot read. The oracle control is a tooling mechanism check; per-test classification is BINDING-01's, and it earns no conformance or correction credit."
+      }
+    },
+    {
       "id": "realm.kernel-lexical-shadow.control",
       "source": "docs/development/work/DESIGN-AUDIT-01/review-03/hop/kernel-lexical-shadow.jsonl:1",
       "profile": "held-binding-witness",

@@ -19,7 +19,7 @@ import { rawBytes } from "./binding-facade.ts";
  * Every public boundary is called at least once, with accepted, idempotent and refused exits: the
  * constructor, the coordinator methods (K1.3 adds `cancelExecution`, `pendingTimers` and `fireTimer`,
  * and `await` Outcomes), the delivery-report capability, the unsupported-surface mechanism and the
- * value functions. Each call is a poison window. The catalog runs four times —
+ * value functions (K2.1 adds the test factory, Effect-mode Outcomes, the facade and the action-report capability). Each call is a poison window. The catalog runs four times —
  * unpoisoned, then counting, throwing and re-entering — and must produce identical results with no
  * accessor reached from a zone frame and the poison demonstrably live in every window.
  */
@@ -32,7 +32,7 @@ import vm from "node:vm";
 import { refuseUnsupportedSurface, type DeliverySettlement, type ExecutionDriver } from "../src/index.ts";
 import { ExecutionCoordinator } from "./binding-facade.ts";
 import { boundaryValueIssues, canonicalize, isBoundaryValue, sameLogicalValue } from "../../sdk/src/internal/value-capture.ts";
-import { accepted, caller, createRequest, delayedDriver, observer, outcomeFor, recordingDriver, submissionFor, unsafeDriver } from "./harness.ts";
+import { accepted, caller, createRequest, delayedDriver, observer, outcomeFor, recordOwn, recordingDriver, submissionFor, unsafeDriver } from "./harness.ts"; import { createTestEffectCoordinator, declareTestAdmission, type ActionReport, type EffectTestFacade } from "../src/test-admission.ts"; import type { ExecutionCoordinator as CoreCoordinator } from "../src/index.ts";
 import { createPoison, digest, type PoisonController, type PoisonMode } from "./sweep/poison.ts";
 import { DESCRIPTOR_FIELDS, zoneMemberNames } from "./sweep/zone-names.ts";
 
@@ -298,7 +298,7 @@ function runCatalog(poison: PoisonController): Catalog {
   step("inspect: delivery rows", () => later.inspect(who, laterId), later, who);
   step("submitOutcome: fail", () => later.submitOutcome(who, outcomeFor(laterId, laterOpen, { next: { step: "fail", error: { reason: "x" } } }), submissionFor(delayed, laterOpen.activationId)), later, who);
 
-  // -- The value functions -----------------------------------------------------------------------
+  effectCatalog(step, proxy, who); // -- The value functions (K2.1's Effect-mode calls are effectCatalog, at the end of this file) --
   // K1.1-correction-03: capture refuses every Proxy before observing it (owner decision-01 item 2), so
   // the Proxy entry below no longer drives capture's catch path; it now covers the Proxy refusal under
   // poison. The entry after it reaches the catch path in-process without a Proxy value: the global of a
@@ -369,3 +369,76 @@ describe("correction DEC-8: the catalog under poisoned prototypes behaves exactl
     assert.ok(NAMES.includes(Symbol.toPrimitive) && NAMES.includes(Symbol.iterator) && NAMES.includes("then"));
   });
 });
+
+/** K2.1: the Effect-mode calls of the catalog, each one poison window (see `runCatalog`). */
+function effectCatalog(
+  step: (label: string, work: () => unknown, kernel?: ExecutionCoordinator, who?: ReturnType<typeof caller>) => unknown,
+  proxy: <T extends object>(target: T, handler: ProxyHandler<T>) => T,
+  who: ReturnType<typeof caller>,
+): void {
+  // -- K2.1 Effect mode: the internal test factory, its facade and the action-report capability ----
+  const json = (text: string): Uint8Array => rawBytes(text) as unknown as Uint8Array;
+  const reports: ActionReport[] = [];
+  const effectDriver = recordingDriver();
+  const made = step("createTestEffectCoordinator", () =>
+    createTestEffectCoordinator(
+      { driver: effectDriver },
+      {
+        admission: declareTestAdmission("k21.catalog", (view) => (view.proposalKey === "deny" ? "deny" : "admit")),
+        adapter: {
+          invoke(_request: unknown, report: ActionReport): undefined {
+            recordOwn(reports, report);
+            return undefined;
+          },
+        },
+      },
+    ),
+  ) as { coordinator: CoreCoordinator; effects: EffectTestFacade };
+  const ek = made.coordinator;
+  const facade = made.effects;
+  const ecall = (label: string, work: () => unknown) => step(label, work, ek as never, who);
+  const effectId = accepted(
+    ek.createExecution(who, {
+      creationKey: "effects",
+      scope: "tenant-a",
+      definitionRevision: "weekly-report@3",
+      runtimeContractRevision: "runtime-contract@1",
+      progressCodec: "inline-json@1",
+      authorityContext: json('{"tenant":"a"}'),
+      initialInput: { kind: "application.request", payload: json('{"text":"x"}') },
+    }),
+  ).executionId;
+  const firstOpen = accepted(ek.dispatch(who, effectId, { bound: 1 }));
+  const proposal = (proposalKey: string, extra: Record<string, unknown> = {}) => ({ proposalKey, family: "operation", operation: "publish_report", operationRevision: "2", input: json('{"r":1}'), ...extra });
+  const effectOutcome = (exchange: { activationId: string; writerEpoch: number; baseProgressRevision: number }, extra: Record<string, unknown>) =>
+    ({ executionId: effectId, activationId: exchange.activationId, writerEpoch: exchange.writerEpoch, baseProgressRevision: exchange.baseProgressRevision, progress: json('{"p":1}'), next: { step: "continue" }, ...extra }) as never;
+  const firstGrant = submissionFor(effectDriver, firstOpen.activationId);
+  ecall("submitOutcome (Effect mode): a repeated proposal key", () => ek.submitOutcome(who, effectOutcome(firstOpen, { effects: [proposal("p0"), proposal("p0")] }), firstGrant));
+  ecall("submitOutcome (Effect mode): an unknown reference", () => ek.submitOutcome(who, effectOutcome(firstOpen, { effects: [proposal("p0")], next: { step: "await", wait: { dependencies: [{ effect: "p9" }] } } }), firstGrant));
+  ecall("submitOutcome (Effect mode): a child proposal", () => ek.submitOutcome(who, effectOutcome(firstOpen, { effects: [proposal("p0", { family: "child" })] }), firstGrant));
+  ecall("submitOutcome (Effect mode): Effects that are not a list", () => ek.submitOutcome(who, effectOutcome(firstOpen, { effects: 3 }), firstGrant));
+  ecall("submitOutcome (Effect mode): an Effect that cannot be observed", () =>
+    ek.submitOutcome(who, effectOutcome(firstOpen, { effects: proxy([proposal("p0")], { getOwnPropertyDescriptor: (target, key) => { if (key === "0") throw new Error("no element"); return plainOwn(target, key); } }) }), firstGrant),
+  );
+  ecall("submitOutcome (Effect mode): three intents", () => ek.submitOutcome(who, effectOutcome(firstOpen, { effects: [proposal("p0"), proposal("p1"), proposal("deny")] }), firstGrant));
+  ecall("submitOutcome (Effect mode): exact replay", () => ek.submitOutcome(who, effectOutcome(firstOpen, { effects: [proposal("p0"), proposal("p1"), proposal("deny")] }), firstGrant));
+  ecall("inspectEffects", () => facade.inspectEffects(who, effectId));
+  ecall("inspectEffects: hidden from another scope", () => facade.inspectEffects(caller("elsewhere", "tenant-b"), effectId));
+  const pendingKeys = ecall("pendingEffects", () => facade.pendingEffects()) as { executionId: string; effectId: string }[];
+  ecall("attemptEffect: admitted", () => facade.attemptEffect(pendingKeys[0] as never));
+  ecall("attemptEffect: already attempted", () => facade.attemptEffect(pendingKeys[0] as never));
+  ecall("attemptEffect: withheld", () => facade.attemptEffect(pendingKeys[2] as never));
+  ecall("attemptEffect: an unknown Effect", () => facade.attemptEffect({ executionId: effectId, effectId: "no-such-effect" }));
+  ecall("attemptEffect: an unobservable key", () => facade.attemptEffect(proxy({ executionId: effectId, effectId: "x" }, { getOwnPropertyDescriptor: () => { throw new Error("unobservable"); } }) as never));
+  ecall("attemptEffect: a second attempt pending", () => facade.attemptEffect(pendingKeys[1] as never));
+  ecall("report.failed: a reason that is not text", () => (reports[0] as ActionReport).failed({ message: "object" }));
+  ecall("report.handedOff: after the failure (inert)", () => (reports[0] as ActionReport).handedOff());
+  ecall("report.handedOff: the other attempt", () => (reports[1] as ActionReport).handedOff());
+  const secondOpen = accepted(ek.dispatch(who, effectId, { bound: 1 }));
+  const secondGrant = submissionFor(effectDriver, secondOpen.activationId);
+  ecall("submitOutcome (Effect mode): complete while intents exist", () => ek.submitOutcome(who, effectOutcome(secondOpen, { next: { step: "complete", result: json("true") } }), secondGrant));
+  ecall("submitOutcome (Effect mode): a wait bound to an Effect", () =>
+    ek.submitOutcome(who, effectOutcome(secondOpen, { effects: [proposal("p2")], next: { step: "await", wait: { dependencies: [{ effect: "p2" }] } } }), secondGrant),
+  );
+  ecall("inspectEffects: with bindings and attempts", () => facade.inspectEffects(who, effectId));
+}
