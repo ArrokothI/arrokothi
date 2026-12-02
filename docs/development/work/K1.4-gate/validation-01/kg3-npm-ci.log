@@ -1,0 +1,21 @@
+UTC start: 2026-12-01T23:05:01.911986+00:00
+cwd: /private/tmp/k14-gate.mwGLoC/benchmark
+command: npm ci
+PATH=/Users/rex-shih/.local/share/arrokothi/node-v26.10.0-darwin-arm64/bin:/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:/Users/rex-shih/.opencode/bin:/Users/rex-shih/Documents/2026 Fall/bigdata/google-cloud-sdk/bin:/Users/rex-shih/.local/bin:/Users/rex-shih/Library/Caches/fnm_multishells/46889_1796166131652/bin:/Users/rex-shih/Library/Application Support/fnm:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/php@8.0/sbin:/opt/homebrew/opt/php@8.0/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/Library/Apple/usr/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/Users/rex-shih/.codex/tmp/arg0-macos/codex-arg0PyZRDq:/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:/Users/rex-shih/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override:/Users/rex-shih/.opencode/bin:/Users/rex-shih/Documents/2026 Fall/bigdata/google-cloud-sdk/bin:/Users/rex-shih/.local/bin:/Users/rex-shih/anaconda3/bin:/Users/rex-shih/anaconda3/condabin:/Users/rex-shih/Library/Caches/fnm_multishells/19190_1796099957822/bin:/Users/rex-shih/Library/Application Support/fnm:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/php@8.0/sbin:/opt/homebrew/opt/php@8.0/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/rex-shih/.cargo/bin:/Users/rex-shih/dev/tool/flutter/bin:/Users/rex-shih/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback:/Applications/ChatGPT.app/Contents/Resources:/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS:/Users/rex-shih/dev/tool/flutter/bin
+ARROKOTHI_K0_CHECKOUT=<unset>
+--- raw stdout + stderr ---
+
+added 9 packages, and audited 10 packages in 765ms
+
+2 packages are looking for funding
+  run `npm fund` for details
+
+2 vulnerabilities (1 moderate, 1 high)
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+--- end raw output ---
+exit_code: 0
+UTC end: 2026-12-01T23:05:03.163245+00:00

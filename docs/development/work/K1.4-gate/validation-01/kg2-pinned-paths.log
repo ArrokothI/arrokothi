@@ -1,0 +1,23 @@
+UTC start: 2026-12-01T23:05:55.000543+00:00
+cwd: /Users/rex-shih/Documents/ArrokothI/arrokothi
+command: python3 -
+PATH=/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:/Users/rex-shih/.opencode/bin:/Users/rex-shih/Documents/2026 Fall/bigdata/google-cloud-sdk/bin:/Users/rex-shih/.local/bin:/Users/rex-shih/Library/Caches/fnm_multishells/46889_1796166131652/bin:/Users/rex-shih/Library/Application Support/fnm:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/php@8.0/sbin:/opt/homebrew/opt/php@8.0/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/Library/Apple/usr/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/Users/rex-shih/.codex/tmp/arg0-macos/codex-arg0PyZRDq:/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:/Users/rex-shih/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override:/Users/rex-shih/.opencode/bin:/Users/rex-shih/Documents/2026 Fall/bigdata/google-cloud-sdk/bin:/Users/rex-shih/.local/bin:/Users/rex-shih/anaconda3/bin:/Users/rex-shih/anaconda3/condabin:/Users/rex-shih/Library/Caches/fnm_multishells/19190_1796099957822/bin:/Users/rex-shih/Library/Application Support/fnm:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/php@8.0/sbin:/opt/homebrew/opt/php@8.0/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/rex-shih/.cargo/bin:/Users/rex-shih/dev/tool/flutter/bin:/Users/rex-shih/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback:/Applications/ChatGPT.app/Contents/Resources:/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS:/Users/rex-shih/dev/tool/flutter/bin
+ARROKOTHI_K0_CHECKOUT=<unset>
+--- raw stdout + stderr ---
+$ git rev-parse HEAD origin/main e0064da4
+19f6927977390c70b45058f02798531ef1e83e86
+19f6927977390c70b45058f02798531ef1e83e86
+e0064da4820579b89faca44316053171ab4ab63c
+exit_code: 0
+$ git log -2 --oneline 19f6927977390c70b45058f02798531ef1e83e86
+19f69279 Merge pull request #73 from ArrokothI/claude/k1.4-gate-brief
+42fba558 K1.4-gate: owner release 01 ("Accept all"), brief answers, 007 row and 014
+exit_code: 0
+$ git status --porcelain
+exit_code: 0
+$ git diff --name-only e0064da4 19f6927977390c70b45058f02798531ef1e83e86 -- packages/kernel tests/conformance package.json package-lock.json
+exit_code: 0 stdout_bytes: 0
+KG-2: PASS (empty diff over every pinned path)
+--- end raw output ---
+exit_code: 0
+UTC end: 2026-12-01T23:05:55.186980+00:00
