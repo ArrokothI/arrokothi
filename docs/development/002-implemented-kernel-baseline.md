@@ -996,8 +996,10 @@ deterministic fake Driver. Its pinned verdicts are 12 PASS and 3 REFUSED: the re
 trusted non-timeout Event source, which K1 does not have. Its
 [README](../../tests/conformance/k0-candidate/README.md) gives the locator, the pin contract and the
 conventions; [017](017-known-limitations.md) L-38 to L-44 give the limits. A run in this repository is the
-candidate's own report. It is not an E1 result: the benchmark has not captured it, and the K1/E1 gate is
-K1.4-gate's.
+candidate's own report. The benchmark separately captured this candidate at `e0064da4`: its accepted E1
+reports 12 in-scope PASS and 3 declared exclusions REFUSED. K1.4-gate reproduces that result against the
+same pinned bytes; [007](007-work-packets.md#authoritative-status) owns its review and K1 closure.
+[017](017-known-limitations.md) L-45 records the external evidence limits.
 
 **Non-obvious invariant.** Semantic conformance ≠ behavioral quality evaluation ≠ performance
 measurement ≠ live integration health. A passing category cannot substitute for another.

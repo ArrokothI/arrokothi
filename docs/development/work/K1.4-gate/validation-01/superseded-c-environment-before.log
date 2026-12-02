@@ -1,0 +1,24 @@
+UTC start: 2026-12-02T03:06:25.780913+00:00
+cwd: /private/tmp/k14-gate.mwGLoC/c-verify
+command: python3 -
+checkout_commit: d181f760c9ebf32f89466dd3719e54cc3227d6d3
+PATH=/Users/rex-shih/.local/share/arrokothi/node-v26.10.0-darwin-arm64/bin:/usr/bin:/bin:/usr/sbin:/sbin
+ARROKOTHI_K0_CHECKOUT=<unset>
+--- raw stdout + stderr ---
+$ git rev-parse HEAD
+d181f760c9ebf32f89466dd3719e54cc3227d6d3
+exit_code: 0
+$ git status --porcelain
+exit_code: 0
+$ node --version
+v26.10.0
+exit_code: 0
+$ npm --version
+11.19.1
+exit_code: 0
+$ node -p process.platform+" "+process.arch+" "+process.execPath
+darwin arm64 /Users/rex-shih/.local/share/arrokothi/node-v26.10.0-darwin-arm64/bin/node
+exit_code: 0
+--- end raw output ---
+exit_code: 0
+UTC end: 2026-12-02T03:06:26.334354+00:00

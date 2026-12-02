@@ -1,0 +1,338 @@
+UTC start: 2026-12-01T23:04:49.254543+00:00
+cwd: /private/tmp/k14-gate.mwGLoC/benchmark
+command: python3 -
+PATH=/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:/Users/rex-shih/.opencode/bin:/Users/rex-shih/Documents/2026 Fall/bigdata/google-cloud-sdk/bin:/Users/rex-shih/.local/bin:/Users/rex-shih/Library/Caches/fnm_multishells/46889_1796166131652/bin:/Users/rex-shih/Library/Application Support/fnm:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/php@8.0/sbin:/opt/homebrew/opt/php@8.0/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/Library/Apple/usr/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/Users/rex-shih/.codex/tmp/arg0-macos/codex-arg0PyZRDq:/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:/Users/rex-shih/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override:/Users/rex-shih/.opencode/bin:/Users/rex-shih/Documents/2026 Fall/bigdata/google-cloud-sdk/bin:/Users/rex-shih/.local/bin:/Users/rex-shih/anaconda3/bin:/Users/rex-shih/anaconda3/condabin:/Users/rex-shih/Library/Caches/fnm_multishells/19190_1796099957822/bin:/Users/rex-shih/Library/Application Support/fnm:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/php@8.0/sbin:/opt/homebrew/opt/php@8.0/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/rex-shih/.cargo/bin:/Users/rex-shih/dev/tool/flutter/bin:/Users/rex-shih/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback:/Applications/ChatGPT.app/Contents/Resources:/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS:/Users/rex-shih/dev/tool/flutter/bin
+ARROKOTHI_K0_CHECKOUT=<unset>
+--- raw stdout + stderr ---
+$ git rev-parse origin/main
+7f6df7ba1492cde2b8df5a9ad98b52bfc68175ed
+exit_code: 0
+$ git rev-parse HEAD
+7f6df7ba1492cde2b8df5a9ad98b52bfc68175ed
+exit_code: 0
+$ git status --porcelain
+exit_code: 0
+$ git remote -v
+origin	https://github.com/ArrokothI/benchmark.git (fetch)
+origin	https://github.com/ArrokothI/benchmark.git (push)
+exit_code: 0
+$ git rev-parse --verify 9f8a81a67cdbea48307ae02fcf839abaad3c927d^{commit}
+9f8a81a67cdbea48307ae02fcf839abaad3c927d
+exit_code: 0
+$ git merge-base --is-ancestor 9f8a81a67cdbea48307ae02fcf839abaad3c927d origin/main
+exit_code: 0
+$ git rev-parse --verify dfe0de67eb5a4aa1acb1b46c59d40c7d73379761^{commit}
+dfe0de67eb5a4aa1acb1b46c59d40c7d73379761
+exit_code: 0
+$ git merge-base --is-ancestor dfe0de67eb5a4aa1acb1b46c59d40c7d73379761 origin/main
+exit_code: 0
+$ git rev-parse --verify 38ff10f8fd51ef5aff724f773a5996acbe26f9d1^{commit}
+38ff10f8fd51ef5aff724f773a5996acbe26f9d1
+exit_code: 0
+$ git merge-base --is-ancestor 38ff10f8fd51ef5aff724f773a5996acbe26f9d1 origin/main
+exit_code: 0
+$ git rev-parse --verify 7f6df7ba1492cde2b8df5a9ad98b52bfc68175ed^{commit}
+7f6df7ba1492cde2b8df5a9ad98b52bfc68175ed
+exit_code: 0
+$ git merge-base --is-ancestor 7f6df7ba1492cde2b8df5a9ad98b52bfc68175ed origin/main
+exit_code: 0
+fixtures/e1/kernel-subject-pin.json kernelSubjectPinHash=sha256:c06ba3f5d8fdac990752685197c22c990ef4958a0c43557af82930b2fedbff3f expected=sha256:c06ba3f5d8fdac990752685197c22c990ef4958a0c43557af82930b2fedbff3f
+hash equality: PASS
+fixtures/e1/kernel-fixture-pin.json kernelFixturePinHash=sha256:0fc902abf9011fc14a977a83f1576f572dc205e1ec64eea11201f5063402e093 expected=sha256:0fc902abf9011fc14a977a83f1576f572dc205e1ec64eea11201f5063402e093
+hash equality: PASS
+$ git show origin/main:docs/development/work/E1/review-09.md
+# E1 review 09 — decided review
+
+**Decision: ACCEPT** for candidate H `9f8a81a67cdbea48307ae02fcf839abaad3c927d`.
+Checks (a)–(c) pass. No P0 or P1 under owner resolution 10 decision 1 remains.
+
+## Bound candidate and review authority
+
+| Item | Identity |
+|---|---|
+| Reviewer of record | Codex, GPT-6, this owner-appointed review session, 2026-12-01 |
+| Candidate branch | `codex/e1-kernel-acceptance-capture` |
+| Packet base | `5a3f1ba525f68244701b1f73a1d29c4902ffe589` |
+| Payload C | `aa8d7cd25bf22bae3e3b6cde16d244b9e8325f5e` |
+| Accepted candidate H | `9f8a81a67cdbea48307ae02fcf839abaad3c927d` |
+| Previous reviewed H | `7d77eb94014864d9b8fcd9eed7dc2e407757bf3c`; review 08's CHANGES REQUIRED remains historical |
+| Contract and implementation | [Contract revision 18](contract.md#revision-18-two-deletions-the-nested-quote-guard-and-one-dated-note), [implementation-18.md](implementation-18.md) |
+| Review branch | `codex/e1-review-09`, branched from H |
+| Plan commit | `6d10071aac0104c1663f673ae882cd570331b18f`, [review-09-plan.md](review-09-plan.md) |
+| Witness commit | `d2f6296564ecc37e33d94093b6e125328efa3402`, [review-09-witness.md](review-09-witness.md) and its attached observations |
+| Upstream used by the witness | `ArrokothI/arrokothi@e0064da4820579b89faca44316053171ab4ab63c` |
+
+[Owner resolution 10](owner-resolution-10.md) decision 1 is the blocking rule and decision 4 is the
+review scope: GPT-6 plans, the Claude code witness answers, GPT-6 decides. The owner explicitly
+requested this decision and a subsequent, separate 007 transcription citing its commit. This follows
+[006's reviewer authority](../../006-development-process.md#status-transitions) and
+[008's review record](../../008-implementation-report.md#independent-review-record), as narrowed for
+this review by resolution 10. There is no audit step. Resolution 09's broader text cleanup is not an
+acceptance condition. Earlier passed criteria stand under resolution 10 decision 5.
+
+The review binds to H, not to the witness, this decision, or the later transcription commit. The
+review branch was pulled with `git pull --ff-only origin codex/e1-review-09`; the observed head was
+the witness commit above. The seven live surfaces are unchanged between C and H, confirmed by Git
+comparison. Changes after H before this decision are confined to the review-09 plan and witness
+artifacts. The witness's helper scripts are review artifacts, not payload C; this reviewer did not
+read or execute them. No source code or `~/.claude/projects` was read.
+
+The candidate's recorded evidence identities are:
+
+| Identity | Value at C/H |
+|---|---|
+| `kernelFixturePinHash` | `sha256:0fc902abf9011fc14a977a83f1576f572dc205e1ec64eea11201f5063402e093` |
+| `kernelSubjectPinHash` | `sha256:c06ba3f5d8fdac990752685197c22c990ef4958a0c43557af82930b2fedbff3f` |
+| `e1-capture-set-v1` | `sha256:85b154ecbdff391088c966f68c33ac09dd6b60c29833491e7970c53747944858` |
+| `e1-capture-policy-v1` | `sha256:78566cf2fe41d34a221f23be62fab3fd0dd31969a712e7336376473c018eb433` |
+
+These values are recorded in H's published identity table and implementation-18; the witness's
+validator reports pin-record verification and recomputation of the local identities. This reviewer
+did not independently rerun that recomputation. This decision edits no payload or pin.
+
+## Evidence examined and limits
+
+The witness answered Q1–Q13 with new observations at C. This reviewer read the answers, inspected the
+cited outputs, checked the disputed live wording in context, and recomputed the **committed-copy**
+digests in [DIGESTS.txt](review-09-witness/out/DIGESTS.txt): every listed digest matches. The separate
+[deletion log](review-09-witness/out/05-06-deletions.log) matches its witness-recorded SHA-256
+`4629b304c6c61b1558d136f1966d97ab6cf9b737180c18e4f9a3e0a93e57e48e`. The manifest distinguishes
+original-output and redacted-copy digests; only the accessible committed copies were rehashed here.
+Home, scratch and host names are redacted as the witness declares.
+
+The executions below belong to the Claude code witness. They were **not rerun by GPT-6**. Their
+commands, working directories and exit statuses are recorded in
+[summary.tsv](review-09-witness/out/summary.tsv) and the individual logs. Evidence is inspected
+immutable witness observation, pinned by the witness commit and digests. No candidate validation log
+or private planner probe substitutes for it.
+
+## Check (a) — four claims on every listed live surface: PASS
+
+Coverage is the plan's S1–S7: published report, protocol, fixture README, E1 rows and lines in
+current-state, E1 Status block in the roadmap, and scope/statement text in the invariant and schedule
+sets. The witness's Q1–Q4 tables give an H-relative quotation or JSON locator for each claim on each
+surface, distinguishing explicit text, linked text and silence. The earlier planning read and this
+decision's contextual checks agree with those quotations.
+
+| Claim from resolution 08 decision 1 | Evidence and assessment |
+|---|---|
+| Content-digest pins; verification before import | Q1: S1–S3 state the full claim; S4–S5 state digest pins verified before candidate import; S6 states fixture digest checking and pre-import verification of upstream modules; S7 is silent. S4–S5's abbreviated wording does not assert a later check or exempt any imported file. S6's additional export/version check does not replace its explicit pre-import digest check. No contrary pin claim is established. |
+| Byte-identical rerun from C in a fresh clone | Q2: S1–S3 and S6 state the claim, S5 links it, S4 and S7 do not assert it. S1 and S3 distinguish the supplied-checkout invocation from a no-checkout run. Q10–Q12 supply the execution evidence below. No surface substitutes reading committed traces for reproduction. Silence or a shorter invocation is not itself a false assertion under resolution 10 decision 1. |
+| K1: 12 PASS, 3 declared exclusions REFUSED; no K2/K4 result | Q3: S1–S5 state the result and exclusions; S6 supplies the decision rule; S7 declares the scope, expected excluded verdicts and retained scopes rather than claiming an observed pass count. Q13's subject-backed output agrees. E1-I6's “no summary” sentence is inside the capture-invariant scope; `excludedFromScope[1]` explicitly places the K1 result in a separate block, and `k1DecisionRule` states that result's rule. Read together, these do not deny or inflate the K1 result. The roadmap also expressly disclaims knowledge of the original capture's timing. |
+| Cooperative operator; checks are defence in depth with no claim | Q4: S1–S6 state or link the bound; S7 is silent. The witness flags E1-I13 when read alone. On S6, E1-I11 explicitly applies the cooperative-operator/no-claim bound to all launch, process, containment and transport checks; E1-I13 also disclaims defence against hostile in-process code for its census. Its mechanism description does not withdraw the surface's bound. Requiring the same qualifier in every adjacent statement would restore the cleanup-only rule resolution 10 narrowed. |
+
+The witness's “not established” qualifications about abbreviations, “summary,” and E1-I13 do not
+establish a live misstatement of these four claims when the named surface is read with its stated
+scope and limits. The reviewer resolves them as above; potential editorial improvements remain in
+the follow-up list. This grants no claim about resistance to an interfering operator.
+
+### Fresh-clone gate at C
+
+Q10's [gate log](review-09-witness/out/10-npm-run-check.log) records
+`env -u ARROKOTHI_K0_CHECKOUT npm run check`, exit 0, in the fresh `--no-hardlinks` clone detached at
+C, after its own `npm ci`, with no sibling upstream checkout. The runner reports 852 tests, 846
+passed, 0 failed and 6 skipped. The witness preserves the additional skip-labelled output and
+unperformed obligations; this result is not a claim that Docker isolation or unavailable upstream
+re-freezes ran. The [toolchain](review-09-witness/out/00-toolchain.log) is Node v26.10.0, npm
+11.19.1, Darwin arm64, macOS 26.6.2; the [clone](review-09-witness/out/01-clone.log) and
+[post-install status](review-09-witness/out/04-status-after-ci.log) identify C and the clean tree.
+
+Q11's separate [no-checkout validation](review-09-witness/out/11-validate-e1-no-checkout.log) exits
+0 and explicitly reports this run's K1 result `NOT_PERFORMED`: the subject was not loaded and the
+committed capture was not reproduced. Its printed committed result is labelled separately. This
+control prevents crediting the fresh-clone gate alone with a subject-backed result.
+
+### validate:e1 at C with the pinned subject
+
+Q12–Q13's [subject-backed validation](review-09-witness/out/12c-validate-e1-pinned.log) records
+`ARROKOTHI_K0_CHECKOUT='<home>/Documents/ArrokothI/e1-subject-e0064da4' npm run validate:e1`, exit 0,
+without `--update`. The log reports verified fixture/subject digests, `pin-recapture` byte-identical
+against committed traces, and a byte-identical invariant report. Its result is
+`ZERO_VIOLATIONS_IN_K1_SCOPE`: 12 in-scope PASS of 12, 3 excluded REFUSED of 3, with K2 and K4
+explicitly having no result.
+
+The reviewer compared the recorded file digests in [before](review-09-witness/out/12b-traces-before.log)
+and [after](review-09-witness/out/12d-traces-after.log); all match. These establish that the run did
+not rewrite the committed material; the reproduction evidence is the executed validator's comparison,
+not unchanged file hashes alone. The [upstream-before](review-09-witness/out/12a-upstream.log) and
+[upstream-after](review-09-witness/out/12e-upstream-after.log) records both name the pinned revision
+and a clean tree. The [final clone status](review-09-witness/out/99-final-status.log) remains clean at C.
+
+## Check (b) — the two sentences are gone: PASS
+
+Q5–Q6 and the [deletion log](review-09-witness/out/05-06-deletions.log) show each complete sentence
+and its distinguishing phrase once at round-17 H and zero times at this H after whitespace/Markdown
+normalization. The documentation diff shows deletion, not replacement prose:
+
+- **E1-R8-CONTROLS-07:** the report's sentence putting every check's breaking material under
+  `fixtures/e1/traces/negative/` is removed; its capture-gate paragraph now ends with the distinction
+  between capture-only zero and conformance.
+- **E1-R8-PINDEPENDENCY-08:** the protocol sentence saying the external pins are not folded into
+  either local identity is removed with its surrounding paragraph; the Identity table now proceeds
+  directly to “These are new identities.”
+
+The two surfaces are unchanged from C to H. These two findings are closed for this candidate;
+review 08's historical severities and verdict are not altered.
+
+## Check (c) — nested-quote case is caught: PASS
+
+Q7–Q9 use `node --test --experimental-strip-types tests/e1-provenance-wording.test.ts` at C.
+The [unmodified control](review-09-witness/out/07-wording-unmodified.log) exits 0 with 9 passing
+tests. The [spaced mutation](review-09-witness/out/08-mutate.log) splits “whole argv” and
+“exact equality” across three `> >` lines with emphasis/code markers. Its
+[wording result](review-09-witness/out/08-wording.log) exits 1 and specifically names S1 and both
+denied phrases. The [compact mutation](review-09-witness/out/09-mutate.log) uses `>>`; its
+[wording result](review-09-witness/out/09-wording.log) rejects the same phrases with exit 1.
+In each case only the live-surface-cleanliness test fails. This is the wording guard firing, not an
+identity validator failure. Both [restorations](review-09-witness/out/08-restore.log)
+[match the original bytes](review-09-witness/out/09-restore.log) and leave the clone clean.
+
+This closes E1-R8-NORMALIZE-02 and the nested-quote issue inherited through E1-R6-SEARCH-07 and
+E1-R7-GUARD-03 for H. E1-R8-SCAN-03 is disposed of by resolution 10 decision 3's acceptance of
+whole-file scanning. No general completeness claim about a denylist follows from these controls.
+
+## P0/P1 assessment and follow-up list
+
+**P0 under resolution 10 decision 1: none. P1 under that rule: none.** The required witness
+observations are available, the fresh-clone gate and subject rerun were executed at C, and checks
+(a)–(c) disclose no blocking misstatement. Broader source correctness, operator-resistance probes,
+and the accuracy of every mechanism sentence were not re-audited in this owner-limited review.
+
+E1 cleanup carries these non-blocking items; this record makes no payload correction:
+
+| Follow-up | Provenance and disposition |
+|---|---|
+| E1-R8-SURFACE-01, E1-R7-SOURCE-02, E1-R7-IDENTITY-01, non-misstating residues of E1-R6-ARGV-02, E1-R8-LOCATOR-06 | Owner resolution 10 decision 2's existing cleanup queue. Accurate retained text is not a finding merely because it remains. Any other inaccuracy is P2 under decision 1. |
+| Current-state's round-17/resolution-09 narration | Planning observation in review-09-plan: introduction and Next useful work still describe the older cleanup scope as current. Refresh live status/navigation during cleanup without rewriting historical candidate records. |
+| Short pin wording and invocation discoverability | Witness Q1–Q2: S4/S5 abbreviate “every imported file”; S2/S4 omit the supplied-checkout command and S3's placeholder omits “pinned revision.” Optional clarification/linking to S1's full statement and invocation; no false claim established. |
+| Ambiguous wording when isolated | Witness Q3–Q4: clarify the capture-summary referent in E1-I6, keep the operator bound easy to find beside E1-I13, and make “before the capture” refer expressly to the deciding rerun where useful. Context resolves these for this review; these are clarity follow-ups, not new P0/P1 findings. |
+| E1-R7-INVENTORY-04, E1-R8-RECORD-04, E1-R8-PROBES-05 record follow-through | Revision 18 locates the dated [correction note](validation-17-note-01.md). These record matters were outside checks (a)–(c) and are not newly certified here. Planner probes have no evidence weight under resolution 10 decision 3; no private-session reconstruction is requested. |
+
+## Decision and transcription
+
+The three authorized checks pass, and no P0 or P1 under resolution 10 decision 1 remains.
+**ACCEPT binds only to H `9f8a81a67cdbea48307ae02fcf839abaad3c927d`, payload C
+`aa8d7cd25bf22bae3e3b6cde16d244b9e8325f5e`, contract revision 18.**
+
+After committing this decision, set only E1's status row in 007 to **ACCEPTED**, citing this review
+and its decision commit, in the separate transcription commit the owner requested. Preserve the
+base/C/H identities, witness locator and follow-up list. Integration and owner discussion remain
+pending; no successor is released. This accepts the benchmark packet in its declared K1 scope,
+grants no ArrokothI acceptance, and establishes no K2/K4, durability, isolation, native Driver,
+production reliability or model-quality result. Third-party reuse in this review: none.
+
+ACCEPT
+exit_code: 0
+$ git show origin/main:docs/development/work/E1/integration-18.md
+# E1 integration receipt — round 18, review 09
+
+## Identity and owner provenance
+
+- **Date:** 2026-12-01 (America/New_York).
+- **Role:** Codex, GPT-6, continuing the owner's delegated E1 administrative cleanup session.
+- **Owner instruction:** after the cleanup branch was pushed and verified, the owner stated in this
+  session: “merged. pull and write the receipt, then close it.” This records that integration and
+  closure instruction; it supplies no new independent review or successor release.
+- **Packet base / pre-integration remote main:** `5a3f1ba525f68244701b1f73a1d29c4902ffe589`.
+- **Payload C:** `aa8d7cd25bf22bae3e3b6cde16d244b9e8325f5e`.
+- **Accepted candidate H:** `9f8a81a67cdbea48307ae02fcf839abaad3c927d`,
+  [contract](contract.md) revision 18, [implementation 18](implementation-18.md).
+- **Independent acceptance:** [review 09](review-09.md), decision commit
+  `dfe0de67eb5a4aa1acb1b46c59d40c7d73379761`, under owner resolution 10 decisions 1 and 4.
+- **Acceptance record A:** `2976b86832e580a4c5d8040ee1056869da8d3763`.
+- **Verified pre-merge cleanup head:** `9cafe1ee7114ca3523eaf87bac89f1a531736522` on
+  `codex/e1-kernel-acceptance-capture`. Its two administrative commits after A are
+  `8b00a1bc4406c5709a6b5d3ce33a8359a061c32e` (cleanup records and 007 link) and
+  `9cafe1ee7114ca3523eaf87bac89f1a531736522` (live status summaries).
+- **Integration:** owner-merged [GitHub PR #2](https://github.com/ArrokothI/benchmark/pull/2),
+  merge commit **`38ff10f8fd51ef5aff724f773a5996acbe26f9d1`**.
+- **Observed remote main after merge:** `38ff10f8fd51ef5aff724f773a5996acbe26f9d1`.
+  GitHub reports PR #2 closed and merged at `2026-12-01T22:06:52Z`.
+
+## Integration verification
+
+GitHub's PR metadata and fetched Git objects agree on the pre-merge base, packet head and merge
+commit. The merge has exactly these parents, in order:
+
+1. `5a3f1ba525f68244701b1f73a1d29c4902ffe589` — prior main.
+2. `9cafe1ee7114ca3523eaf87bac89f1a531736522` — the pushed cleanup head.
+
+`git merge-base --is-ancestor` passes independently for H, A and the cleanup head against the
+integration commit. `git diff --exit-code 9cafe1ee7114ca3523eaf87bac89f1a531736522
+38ff10f8fd51ef5aff724f773a5996acbe26f9d1` exits 0 with no output. Both tree IDs are
+**`5224ff8f1cfddd39fb76b99fe615c0dedb31fc8a`**. The merge introduces **no content difference**
+from the pushed cleanup tree and therefore no substantive integration change requiring a new review.
+
+The earlier [cleanup verification](cleanup-01.md#review-interval-and-administrative-disposition)
+and its [Git inventory](cleanup-01-validation/00-git-and-provenance.log) establish H..A's exact
+review/status scope: only review-09 plan, witness, decision and attached review artifacts, plus E1's
+007 transcription. A..integration contains only the two cleanup commits' administration:
+`docs/current-state.md`, `docs/roadmap.md`, 007, `cleanup-01.md`, `cleanup-01-follow-ups.md` and
+the output-only `cleanup-01-validation/` attachments. Accepted payload and historical records remain
+unchanged. The ACCEPT continues to name H, never A, the cleanup head, this receipt or the merge.
+
+Local `main` was pulled with `git pull --ff-only origin main` and reached the verified merge cleanly.
+The scoped packet branch was then fast-forwarded to that same merge to carry this receipt and its
+live administrative links. The earlier restriction on pushing main remains respected: the receipt's
+own publication is on the packet branch, separately from the already-observed owner integration.
+No branch was deleted and no new PR or merge was performed by this agent.
+
+## Validation and identity continuity
+
+This is an administrative receipt. The full fresh-clone gate and pinned-subject recapture from
+[cleanup 01](cleanup-01-validation/MANIFEST.md) remain the execution evidence; they are not
+misrepresented as a new post-merge run. At A, `npm ci` and unrestricted `npm run check` exited 0
+(852 tests, 846 passed, 0 failed, 6 skipped), and the supplied-checkout `validate:e1` exited 0,
+reproducing the capture and invariant report byte-identically. Docker physical checks and unavailable
+upstream re-freezes did not run. The exact merge-tree comparison preserves the previously verified
+cleanup tree, including its two administrative commits.
+
+For the receipt's live-summary edits, the checks are `npm run validate:docs`,
+`node --test --experimental-strip-types tests/e1-provenance-wording.test.ts`,
+`npm run validate:e0`, `git diff --check`, the administrative path allowlist, and recomputation
+using the identity helper already recorded in `validation-17/00-gate-and-identities.log`.
+Node is v26.10.0 from the owner-specified toolchain. All checks exited 0 on the administrative
+working tree based on the verified merge: documentation links resolve, all 9 wording tests pass,
+E0's gate and publication hygiene pass, and every identity value matches A's recorded observation.
+The external handoff supplies the final commit and push verification; this receipt does not name
+its own containing commit. The full gate and subject recapture were not repeated for these prose
+edits; their prior results and limits remain explicitly attributed above.
+
+The receipt and status updates touch no identity-bearing bytes. The expected before/after values
+are the complete [A identity observation](cleanup-01-validation/04-identities-at-A.json): both E1
+identities and external pins, construction policy, builder prompt, all three E0 identities, both
+framework snapshots/input IDs and all three canary definitions remain unchanged. Framework listing
+values are read from FROZEN.json; the prior full gate verified the committed snapshot bytes, and
+Git confirms those bytes unchanged. No new upstream acquisition is claimed.
+
+Source under `src/` and `tests/` and `~/.claude/projects` was not opened or searched for source
+content. Existing tests and identity functions were executed. Third-party incorporation: **none**.
+
+## Owner decision and closure
+
+**Decision: E1's accepted K1 packet is integrated and its current implementation/review/cleanup/
+integration administration is closed by the owner's instruction above.** The owner reported the
+merge and requested closure; no additional technical discussion or broader owner position was
+supplied or is invented here. The following interpretation carries the already accepted record.
+
+**Understood result:** the pinned fixture/subject at
+`ArrokothI/arrokothi@e0064da4820579b89faca44316053171ab4ab63c` reproduces 12 in-scope schedule
+PASS results, with 3 declared exclusions REFUSED. This is deterministic K1 conformance under the
+cooperative-operator bound [L-E1-01](../../017-known-limitations.md#l-e1-01-e1-makes-no-claim-against-its-own-operator).
+Laboratory protection earns no subject credit, and this repository grants no ArrokothI acceptance.
+
+**Remaining concern:** the [review-09 follow-ups](cleanup-01-follow-ups.md#open-follow-ups--later-e1-packet)
+remain open for a later E1 packet. The K2 and K4 portions of the roadmap gate have no result and
+remain obligations of later E1 extensions. Closing this K1 packet does **not** close the full E1
+roadmap slice or establish operator resistance, native Driver fidelity, durability, production
+reliability, model quality or a comparative result. The original capture's timing remains
+unestablished under [L-E1-02](../../017-known-limitations.md#l-e1-02-the-original-captures-timing-is-not-established).
+
+**`next_release: none`.** No successor or E1 extension is released. Historical cleanup and candidate
+records retain their then-pending language; current administrative status is this receipt and its
+live ledger/summary links, not edits to those records.
+exit_code: 0
+KG-1: PASS (identities resolve, all cited benchmark commits are ancestors of main, both pin fields match)
+--- end raw output ---
+exit_code: 0
+UTC end: 2026-12-01T23:04:49.766808+00:00
