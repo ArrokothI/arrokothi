@@ -1,0 +1,38 @@
+UTC start: 2026-12-02T03:12:13.857737+00:00
+cwd: /private/tmp/k14-gate.mwGLoC/c-final
+command: python3 -
+checkout_commit: e5e4cefc8f53a4780e7a76504f270b4e71e1af07
+PATH=/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:/Users/rex-shih/.opencode/bin:/Users/rex-shih/Documents/2026 Fall/bigdata/google-cloud-sdk/bin:/Users/rex-shih/.local/bin:/Users/rex-shih/Library/Caches/fnm_multishells/46889_1796166131652/bin:/Users/rex-shih/Library/Application Support/fnm:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/php@8.0/sbin:/opt/homebrew/opt/php@8.0/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/Library/Apple/usr/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/Users/rex-shih/.codex/tmp/arg0-macos/codex-arg0PyZRDq:/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path:/Users/rex-shih/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override:/Users/rex-shih/.opencode/bin:/Users/rex-shih/Documents/2026 Fall/bigdata/google-cloud-sdk/bin:/Users/rex-shih/.local/bin:/Users/rex-shih/anaconda3/bin:/Users/rex-shih/anaconda3/condabin:/Users/rex-shih/Library/Caches/fnm_multishells/19190_1796099957822/bin:/Users/rex-shih/Library/Application Support/fnm:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/php@8.0/sbin:/opt/homebrew/opt/php@8.0/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/rex-shih/.cargo/bin:/Users/rex-shih/dev/tool/flutter/bin:/Users/rex-shih/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback:/Applications/ChatGPT.app/Contents/Resources:/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS:/Users/rex-shih/dev/tool/flutter/bin
+ARROKOTHI_K0_CHECKOUT=<unset>
+--- raw stdout + stderr ---
+$ git -C . rev-parse HEAD
+e5e4cefc8f53a4780e7a76504f270b4e71e1af07
+exit_code: 0
+$ git -C . status --porcelain
+exit_code: 0
+$ git -C . diff --exit-code
+exit_code: 0
+$ git -C . diff --cached --exit-code
+exit_code: 0
+$ git -C /private/tmp/k14-gate.mwGLoC/benchmark rev-parse HEAD
+7f6df7ba1492cde2b8df5a9ad98b52bfc68175ed
+exit_code: 0
+$ git -C /private/tmp/k14-gate.mwGLoC/benchmark status --porcelain
+exit_code: 0
+$ git -C /private/tmp/k14-gate.mwGLoC/benchmark diff --exit-code
+exit_code: 0
+$ git -C /private/tmp/k14-gate.mwGLoC/benchmark diff --cached --exit-code
+exit_code: 0
+$ git -C /Users/rex-shih/Documents/ArrokothI/e1-subject-e0064da4 rev-parse HEAD
+e0064da4820579b89faca44316053171ab4ab63c
+exit_code: 0
+$ git -C /Users/rex-shih/Documents/ArrokothI/e1-subject-e0064da4 status --porcelain
+exit_code: 0
+$ git -C /Users/rex-shih/Documents/ArrokothI/e1-subject-e0064da4 diff --exit-code
+exit_code: 0
+$ git -C /Users/rex-shih/Documents/ArrokothI/e1-subject-e0064da4 diff --cached --exit-code
+exit_code: 0
+PASS: final C, benchmark clone and supplied subject all remain at the expected commits with clean worktrees.
+--- end raw output ---
+exit_code: 0
+UTC end: 2026-12-02T03:12:14.254641+00:00

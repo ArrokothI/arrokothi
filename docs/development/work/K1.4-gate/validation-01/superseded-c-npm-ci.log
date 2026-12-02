@@ -1,0 +1,30 @@
+UTC start: 2026-12-02T03:06:15.300647+00:00
+cwd: /private/tmp/k14-gate.mwGLoC/c-verify
+command: npm ci
+checkout_commit: d181f760c9ebf32f89466dd3719e54cc3227d6d3
+PATH=/Users/rex-shih/.local/share/arrokothi/node-v26.10.0-darwin-arm64/bin:/usr/bin:/bin:/usr/sbin:/sbin
+ARROKOTHI_K0_CHECKOUT=<unset>
+--- raw stdout + stderr ---
+
+added 190 packages, and audited 199 packages in 3s
+
+41 packages are looking for funding
+  run `npm fund` for details
+
+13 vulnerabilities (5 moderate, 6 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues, run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+npm warn install-scripts 2 packages have install scripts not yet covered by allowScripts:
+npm warn install-scripts   @google/genai@2.6.0 (preinstall: echo 'preinstall: no-op')
+npm warn install-scripts   protobufjs@7.6.5 (postinstall: node scripts/postinstall)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+--- end raw output ---
+exit_code: 0
+UTC end: 2026-12-02T03:06:19.067172+00:00

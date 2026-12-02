@@ -1,0 +1,33 @@
+UTC start: 2026-12-01T23:05:41.426003+00:00
+cwd: /private/tmp/k14-gate.mwGLoC/benchmark
+command: python3 -
+PATH=/Users/rex-shih/.local/share/arrokothi/node-v26.10.0-darwin-arm64/bin:/usr/bin:/bin:/usr/sbin:/sbin
+ARROKOTHI_K0_CHECKOUT=<unset>
+--- raw stdout + stderr ---
+$ node --version
+v26.10.0
+exit_code: 0
+$ npm --version
+11.19.1
+exit_code: 0
+$ node -p JSON.stringify({platform:process.platform,arch:process.arch,execPath:process.execPath,execArgv:process.execArgv})
+{"platform":"darwin","arch":"arm64","execPath":"/Users/rex-shih/.local/share/arrokothi/node-v26.10.0-darwin-arm64/bin/node","execArgv":["-p","JSON.stringify({platform:process.platform,arch:process.arch,execPath:process.execPath,execArgv:process.execArgv})"]}
+exit_code: 0
+$ sw_vers
+ProductName:		macOS
+ProductVersion:		26.6.2
+BuildVersion:		25G83
+exit_code: 0
+$ git rev-parse HEAD
+7f6df7ba1492cde2b8df5a9ad98b52bfc68175ed
+exit_code: 0
+$ git status --porcelain
+exit_code: 0
+$ git -C /Users/rex-shih/Documents/ArrokothI/e1-subject-e0064da4 rev-parse HEAD
+e0064da4820579b89faca44316053171ab4ab63c
+exit_code: 0
+$ git -C /Users/rex-shih/Documents/ArrokothI/e1-subject-e0064da4 status --porcelain
+exit_code: 0
+--- end raw output ---
+exit_code: 0
+UTC end: 2026-12-01T23:05:42.253851+00:00
