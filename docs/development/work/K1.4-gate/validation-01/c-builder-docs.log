@@ -1,0 +1,15 @@
+UTC start: 2026-12-02T03:09:55.428829+00:00
+cwd: /private/tmp/k14-gate.mwGLoC/c-final
+command: npm run check:builder-docs
+checkout_commit: e5e4cefc8f53a4780e7a76504f270b4e71e1af07
+PATH=/Users/rex-shih/.local/share/arrokothi/node-v26.10.0-darwin-arm64/bin:/usr/bin:/bin:/usr/sbin:/sbin
+ARROKOTHI_K0_CHECKOUT=<unset>
+--- raw stdout + stderr ---
+
+> arrokothi-agent-kernel@0.8.1 check:builder-docs
+> node --experimental-strip-types scripts/check-builder-docs.ts
+
+Builder checks passed: 75 Markdown files, 2391 local links/anchors, 58 public package imports. Named symbols are checked by npm run typecheck.
+--- end raw output ---
+exit_code: 0
+UTC end: 2026-12-02T03:09:58.002719+00:00
