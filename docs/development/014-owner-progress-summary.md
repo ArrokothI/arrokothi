@@ -1,16 +1,15 @@
 # Owner progress summary
 
 Snapshot: checked 2026-12-01 against remote main `19f6927977390c70b45058f02798531ef1e83e86` (K1.4-gate
-release, PR #73), with the gate evidence below prepared on its implementation branch. K1.4-candidate is independently accepted at H `a734d03a9eb352bd29988bff1a68d9d6ca9bb2d3`, over
-payload C `848b1957ae9e598bb256712c07a3cc22c39fbaf7`. Its review 04 is recorded at
-`30c5c0860707cf50afdf6389185f919321d40954`, which also carries the acceptance transcription A. After
-[cleanup 01](work/K1.4-candidate/cleanup-01.md), K1.4-candidate is
-[integrated](work/K1.4-candidate/integration-01.md) at `e0064da4` (PR #71); its owner closure is not recorded. K1.4 is [integrated](work/K1.4/integration-01.md) at `eb8472e5` (PR #67); its owner
-closure is not recorded. TOOLS-02 ranges 2–4 are [integrated](work/TOOLS-02/integration-02.md) at `3475d5d6`
-(PR #64). K1.3's [integration](work/K1.3/integration-01.md) is recorded at `71f9b048` (PR #62); its owner closure
-remains pending. On 2026-12-01 the benchmark's E1 is accepted and integrated at benchmark main `7f6df7b`, and
-K1.4-gate reproduces its 12 PASS / 3 excluded REFUSED result. The [status ledger](007-work-packets.md) and linked records own acceptance,
-integration and release.
+release, PR #73) and acceptance record A `dcec7a010ab6cf060dea1a8828a06e834f1e469b` on the packet branch.
+K1.4-gate is independently accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8`, over payload C
+`e5e4cefc8f53a4780e7a76504f270b4e71e1af07`. Integration is pending the owner's manual merge; K1 milestone
+closure remains the owner's decision after integration. `next_release: none`.
+
+K1.4-candidate is integrated at `e0064da4` (PR #71), K1.4 at `eb8472e5` (PR #67), and K1.3 at
+`71f9b048` (PR #62); their owner closures are not recorded. The benchmark's E1 is accepted and integrated
+at `7f6df7ba1492cde2b8df5a9ad98b52bfc68175ed`; K1.4-gate reproduces its 12 PASS / 3 excluded REFUSED
+result. The [status ledger](007-work-packets.md) and linked records own acceptance, integration and release.
 
 | Area | Current position |
 |---|---|
@@ -31,8 +30,8 @@ integration and release.
 | K1.3 | Independently accepted at H `47c0b7f1`; cleanup complete; integrated at `71f9b048` (PR #62); owner closure pending; no successor released |
 | K1.4 | Independently accepted at H `e307943d` (K14-1 to K14-6); its round 6 documentation correction is accepted at H `64c505bf` (review 06). Integrated at `eb8472e5` (PR #67; [receipt](work/K1.4/integration-01.md)); owner closure not recorded |
 | K1.4-candidate | Independently accepted at H `a734d03a` (review 04). Integrated at `e0064da4` (PR #71; [receipt](work/K1.4-candidate/integration-01.md)); owner closure not recorded. The real-Kernel candidate captured by the benchmark's accepted E1 |
-| K1.4-gate | The accepted benchmark E1 result reproduces from a fresh clone, with every pinned path unchanged at this packet's base. [007](007-work-packets.md#authoritative-status) owns independent review and closure; no Kernel code changes |
-| K1 / E1 | The reproduced K1 matrix has 12 PASS, zero invariant violations, and 3 declared exclusions REFUSED. The evidence supports K1 closure, pending K1.4-gate's independent acceptance in [007](007-work-packets.md). The exclusions remain with K2.4's K2/E2 gate; the benchmark calls that part E1's K2 extension |
+| K1.4-gate | Independently accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8` ([review 01](work/K1.4-gate/review-01.md)); integration pending owner merge. The accepted benchmark E1 result reproduces with every pinned path unchanged; no Kernel code changes. `next_release: none` |
+| K1 / E1 | K1.4-gate is accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8`; integration pending owner merge. The reproduced K1 matrix has 12 PASS, zero invariant violations, and 3 declared exclusions REFUSED. K1 milestone closure remains the owner's after integration. The exclusions remain with K2.4's K2/E2 gate; the benchmark calls that part E1's K2 extension. `next_release: none` |
 
 ## What has been achieved
 
@@ -188,6 +187,19 @@ gate decision and review status. Its fake Driver and in-memory coordinator say n
 SDK (L-43). Four Observation fields are bounded projections (L-42), and an empty `effectIntents` and operation ledger
 show no Effect prevention (L-41). The identity search is bounded, and the registry kills earn no semantic credit
 (L-44). 017 L-38 to L-45 list the candidate and external evidence limits.
+
+**An independently accepted K1/E1 gate.** K1.4-gate answered whether the benchmark's accepted E1
+applies to the Kernel bytes at this packet's base and reproduces the predeclared K1 matrix. The gate
+record binds the benchmark review, integration and both pins, verifies that the pinned paths are
+unchanged, and retains a fresh-clone rerun with 12 in-scope PASS, zero invariant violations and the
+3 declared exclusions REFUSED. Review 01 independently checked those identities and reproduced the result.
+
+Status: independently accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8`; integration pending owner
+merge; `next_release: none`. K1 milestone closure follows integration and the owner's decision.
+Limits: this is offline, in-process evidence with a fake Driver on one Darwin arm64 host, under a
+cooperative-operator assumption. It establishes the reviewed rerun's declaration order, not the original
+capture's timing, and no K2/K4, real-Driver, persistence, isolation or model-quality result
+([017](017-known-limitations.md) L-45). The 3 excluded schedules and D01-CHK-04 remain K2.4's K2/E2 work.
 
 **A root-cause audit of accepted design.** DESIGN-AUDIT-01 answered which choices accepted in
 K0.1–K1.2 keep producing defect families, and what the owner's options are for each. It looked hardest at
@@ -419,17 +431,11 @@ obligations. The plan is accepted, integrated and owner-closed; it implements no
 
 ## The next few steps
 
-K1.4-candidate and K1.4 are independently accepted and integrated; neither owner closure is recorded. K1.3 is
-integrated, and its owner closure remains pending. K1.4-gate is released; K2.1 and later packets are not.
-The remaining dependencies below come from 007.
-
-1. **K1.4-gate** has reproduced the benchmark's accepted E1 against the pinned public Kernel entry through
-   K1.4-candidate: 12 in-scope PASS, zero invariant violations and 3 excluded REFUSED. Its next step is independent
-   review under [release 01](work/K1.4-gate/release-01.md), then owner-controlled cleanup and integration.
-   [007](007-work-packets.md#authoritative-status) binds the benchmark review, integration and rerun evidence.
-   K1 closure awaits this packet's acceptance. The excluded schedules remain with K2.4's K2/E2 gate; the
-   benchmark calls those exclusions E1's K2 extension. K1.3's separate owner closure and supported-entry fixture confirmation are
-   not supplied by this packet; no E1 result is inferred from candidate-local tests or Packet verify.
+The owner can manually merge the cleaned packet branch, then verify the merge and record an integration
+receipt before deciding K1 milestone closure. K1.4-candidate and K1.4 are independently accepted and
+integrated; neither owner closure is recorded. K1.3's separate owner closure and supported-entry fixture
+confirmation are also pending and are not supplied by this gate. K2.1 and later packets remain unreleased
+in the checked ledger; `next_release: none`.
 
 Carry forward:
 - the historical Node 22.22.3 legacy Effect-test cancellation limitation, distinct from TOOLS-01's
