@@ -1,0 +1,15 @@
+UTC start: 2026-12-02T03:07:20.984477+00:00
+cwd: /private/tmp/k14-gate.mwGLoC/c-verify
+command: npm run check:builder-docs
+checkout_commit: d181f760c9ebf32f89466dd3719e54cc3227d6d3
+PATH=/Users/rex-shih/.local/share/arrokothi/node-v26.10.0-darwin-arm64/bin:/usr/bin:/bin:/usr/sbin:/sbin
+ARROKOTHI_K0_CHECKOUT=<unset>
+--- raw stdout + stderr ---
+
+> arrokothi-agent-kernel@0.8.1 check:builder-docs
+> node --experimental-strip-types scripts/check-builder-docs.ts
+
+docs/development/007-work-packets.md: missing target: work/K1.4-gate/validation-01/
+--- end raw output ---
+exit_code: 1
+UTC end: 2026-12-02T03:07:23.781267+00:00
