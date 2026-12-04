@@ -48,7 +48,7 @@ through its package root only, and `host-sdk` and `legacy-bridge` reach each oth
 
 | Zone | `.ts` files | Reaches `legacy-core` via | Reaches third-party |
 |---|---|---|---|
-| `target-kernel` | 21 | nothing | nothing |
+| `target-kernel` | 23 | nothing | nothing |
 | `legacy-core` | 143 | — | nothing |
 | `runtime-integrations` | 16 | `@arrokothi/core`, `@arrokothi/core/execution`, `@arrokothi/core/ports`, `@arrokothi/core/reference` | `@langchain/core/documents`, `@langchain/textsplitters`, `@modelcontextprotocol/client`, `@modelcontextprotocol/server`, `@strands-agents/sdk` |
 | `legacy-bridge` | 8 | `@arrokothi/core`, `@arrokothi/core/ports`, `@arrokothi/kernel`, `host-sdk` | nothing |
@@ -114,7 +114,7 @@ behind a legacy bridge. `refused` means the contract is not carried forward in t
 | DX-4 | `packages/core/src/schema/value-schema.ts` | migratable | K1.2 | Whole-envelope Outcome validation is where a value schema first earns its place. |
 | DX-5 | `packages/core/src/runtime/harness.ts` | legacy-only | K1.4 | The synchronous Harness is the legacy Runtime bridge, not target Kernel code. |
 | DX-6 | `packages/core/src/runtime/resumption-processor.ts` | legacy-only | K1.4 | `ControllerResumption` may survive privately inside a legacy Runtime adapter; it must stop driving Kernel wait types. |
-| DX-7 | `packages/core/src/runtime/effect-processor.ts` | legacy-only | K2.1 | Effect mediation is K2's responsibility; K1 refuses Effects. |
+| DX-7 | `packages/core/src/runtime/effect-processor.ts` | legacy-only | K2.1 | Effect mediation is K2's responsibility. K2.1 adds Kernel intents and test-mode attempts behind an internal factory; the public entry still refuses Effects, so this legacy processor keeps the SDK's Effects until production admission (K2.2). |
 | DX-8 | `packages/core/src/ports/runtime-store.ts` | legacy-only | K3.1 | Persistence profile work owns the store contract. |
 | DX-9 | `packages/core/src/ports/scheduler.ts` | legacy-only | K3.1 | Same packet: scheduling belongs with the persistent profile. |
 | DX-10 | `packages/core/src/controllers` | legacy-only | R2.1 | Stock Agent/Workflow controllers are Runtime behaviour, not Kernel semantics. |

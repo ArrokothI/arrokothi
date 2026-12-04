@@ -68,7 +68,12 @@
           "declaredExit",
           "attributed",
           "exitReached",
-          "losingWindowAt"
+          "losingWindowAt",
+          "effectsView",
+          "pendingSet",
+          "attemptProbe",
+          "noSendDuringCall",
+          "attemptAnswer"
         ],
         "environment": [
           "ordinary"
@@ -314,6 +319,46 @@
           "case": "oracle.losingWindowAt",
           "values": {
             "comparison": "losingWindowAt",
+            "environment": "ordinary",
+            "stage": "decision-validation"
+          }
+        },
+        {
+          "case": "oracle.effectsView",
+          "values": {
+            "comparison": "effectsView",
+            "environment": "ordinary",
+            "stage": "decision-validation"
+          }
+        },
+        {
+          "case": "oracle.pendingSet",
+          "values": {
+            "comparison": "pendingSet",
+            "environment": "ordinary",
+            "stage": "decision-validation"
+          }
+        },
+        {
+          "case": "oracle.attemptProbe",
+          "values": {
+            "comparison": "attemptProbe",
+            "environment": "ordinary",
+            "stage": "decision-validation"
+          }
+        },
+        {
+          "case": "oracle.noSendDuringCall",
+          "values": {
+            "comparison": "noSendDuringCall",
+            "environment": "ordinary",
+            "stage": "decision-validation"
+          }
+        },
+        {
+          "case": "oracle.attemptAnswer",
+          "values": {
+            "comparison": "attemptAnswer",
             "environment": "ordinary",
             "stage": "decision-validation"
           }

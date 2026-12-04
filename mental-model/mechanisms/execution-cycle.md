@@ -104,7 +104,7 @@ An envelope/reference error rejects the whole proposal: no acknowledgment, progr
 
 [Cancellation](lifecycle.md#cancellation-order) owns exact replay of a cancellation-losing rejection. It must not be confused with replay of an already accepted Outcome.
 
-When Effects are supported, operation-specific validation or policy denial can later settle an individual accepted intent without discarding the others. **K1 initially supports no Effects:** an Outcome containing one fails whole-envelope validation. No Effect ID, “denied action,” admission or settlement record is created for it.
+Accepted intents are independent records: operation-specific validation or policy denial at [admission](actions.md#admission-and-sending) can later settle an individual accepted intent without discarding the others. A dispatcher acts only on intents an accepted Outcome committed, never on a proposal or on a refused Outcome, and records each physical attempt apart from the intent it serves. A profile that supports no Effects refuses an Outcome containing one at whole-envelope validation; no Effect ID, “denied action,” admission or settlement record is created for it.
 
 ## Worked trace
 

@@ -7,7 +7,7 @@
         "packages/kernel/tests/control-commits.test.ts",
         "packages/kernel/tests/state-plans.test.ts"
       ],
-      "test_count": 118,
+      "test_count": 122,
       "killers": [
         "each record field has fixed arms, and the coordinator changes accepted state only by handing plans over",
         "every reader member returns a primitive, a reader, frozen data or a fresh list of frozen values"
@@ -17,7 +17,7 @@
       "files": [
         "packages/kernel/tests/control-commits.test.ts"
       ],
-      "test_count": 98,
+      "test_count": 102,
       "killers": [
         "#applyControl: prepares without changing anything, then commits exactly its declared statements",
         "#applyTakeover: prepares without changing anything, then commits exactly its declared statements"
@@ -55,7 +55,7 @@
         "packages/kernel/tests/state-plans.test.ts",
         "tests/conformance/architecture/kernel-state-ownership.test.ts"
       ],
-      "test_count": 127,
+      "test_count": 131,
       "killers": [
         "every call resolves to zone code, a classified primordial or an inventoried foreign call; the owner reaches none",
         "the real zone keeps every rule, and every rule matches real files and edges",
@@ -76,7 +76,7 @@
       "files": [
         "packages/kernel/tests/control-commits.test.ts"
       ],
-      "test_count": 98,
+      "test_count": 102,
       "killers": [
         "recoverExecution: nothing changes before the hand-over, the basis is bound after the last callback, and only prebuilt values are handed over"
       ]
@@ -139,7 +139,7 @@
       "files": [
         "packages/kernel/tests/control-commits.test.ts"
       ],
-      "test_count": 98,
+      "test_count": 102,
       "killers": [
         "requestTakeover: nothing changes before the hand-over, the basis is bound after the last callback, and only prebuilt values are handed over"
       ]
@@ -148,7 +148,7 @@
       "files": [
         "packages/kernel/tests/control-commits.test.ts"
       ],
-      "test_count": 98,
+      "test_count": 102,
       "killers": [
         "requestTakeover: nothing changes before the hand-over, the basis is bound after the last callback, and only prebuilt values are handed over"
       ]

@@ -477,3 +477,117 @@ describe("the exit inventory", () => {
     assert.ok(exitInventory(MODEL, altered).violations.some((violation) => violation.includes("matches")), "ambiguous declaration");
   });
 });
+
+// -- K2.1 (design 02 § 1, § 5): the Effect observation, the attempt decisions and clause (3) --------
+// Appended after every earlier registration so their places are unchanged. The K2.1 examples come from
+// their own sweep child; the controls below are the new CHECKS' named negative controls
+// (`tests/fixtures/packet-tools/oracle-controls.json`).
+
+const K21_CLASSES: Record<string, readonly string[]> = {
+  "K2.1 accept: continue with two Effects": ["refused without naming the Execution: nothing recorded", "threw: no-call state", "refused: exactly one refusal recorded", "threw inside the declared Outcome apply window: a permitted prefix", "completed"],
+  "K2.1 attempt: admitted and handed off": [
+    "the key could not be read: unknown_effect, nothing recorded",
+    "threw before the admission: the no-call state",
+    "the admission call faulted: withheld, nothing recorded",
+    "threw after the admission, before the attempt was recorded",
+    "threw after the attempt was recorded, before the adapter",
+    "building the request faulted: failed, adapter not invoked",
+    "the adapter's report faulted: failed",
+    "threw after the attempt completed",
+    "completed",
+  ],
+};
+const k21Sweep = child(["--scenarios", Object.keys(K21_CLASSES).join("|"), "--examples"]);
+const k21Examples = k21Sweep.report.examples ?? {};
+const k21Context = (name: string): Context => {
+  const entry = k21Examples[name];
+  assert.ok(entry !== undefined, `K2.1 example ${name}`);
+  return entry.context;
+};
+/** A state's Effects observation, or an empty one for a K1-mode state. */
+const effectsOrEmpty = (state: State): NonNullable<State["effects"]> =>
+  state.effects ?? { view: { intents: [], bindings: [], attempts: [] }, pending: [], calls: { decided: 0, invoked: 0 }, probe: [] };
+const withEffectsPart = (attempt: Attempt, patch: Partial<NonNullable<State["effects"]>>): Attempt => withState(attempt, (state) => ({ ...state, effects: { ...effectsOrEmpty(state), ...patch } }));
+
+test("K2.1: the Effect examples' sweep is clean and each example reaches exactly its recorded classes", () => {
+  assert.equal(k21Sweep.failure, null);
+  assert.deepEqual(k21Sweep.report.results.flatMap((result) => result.violations), []);
+  assert.equal(k21Sweep.status, 0);
+  assert.deepEqual(Object.keys(k21Examples).sort(), Object.keys(K21_CLASSES).sort());
+  for (const [name, { context, byClass }] of Object.entries(k21Examples)) {
+    assert.deepEqual(checkContext(context, MODEL), [], `${name}: reference`);
+    assert.deepEqual(Object.keys(byClass).sort(), [...(K21_CLASSES[name] ?? [])].sort(), name);
+    for (const [kind, attempt] of Object.entries(byClass)) {
+      const verdict = judge(context, attempt);
+      assert.ok(verdict.ok && verdict.kind === kind, `${name}: ${kind}`);
+    }
+  }
+});
+
+describe("K2.1: every part of the Effects observation is compared", () => {
+  const parts: [string, (attempt: Attempt) => Attempt][] = [
+    ["Effects view", (attempt) => withEffectsPart(attempt, { view: { ...effectsOrEmpty(attempt.observation.state).view, intents: [...effectsOrEmpty(attempt.observation.state).view.intents, "altered"] } })],
+    ["Effects pending", (attempt) => withEffectsPart(attempt, { pending: [...effectsOrEmpty(attempt.observation.state).pending, "altered"] })],
+    ["Effects calls", (attempt) => withEffectsPart(attempt, { calls: { decided: effectsOrEmpty(attempt.observation.state).calls.decided + 1000, invoked: effectsOrEmpty(attempt.observation.state).calls.invoked } })],
+    ["Effects probe", (attempt) => withEffectsPart(attempt, { probe: [...effectsOrEmpty(attempt.observation.state).probe, { answer: "altered", decided: 0, invoked: 0 }] })],
+  ];
+  for (const [name, kinds] of Object.entries(K21_CLASSES)) {
+    for (const kind of kinds) {
+      for (const [part, alter] of parts) {
+        test(`${name} / ${kind} / ${part}`, () => {
+          const attempt = k21Examples[name]?.byClass[kind];
+          assert.ok(attempt !== undefined, `${name} reached "${kind}"`);
+          rejected(k21Context(name), alter(attempt), `${part} altered`);
+        });
+      }
+    }
+  }
+  test("an attempt scenario whose uninjected call answers otherwise is a violation", () => {
+    const context = k21Context("K2.1 attempt: admitted and handed off");
+    assert.deepEqual(checkContext(context, MODEL), []);
+    assert.notDeepEqual(checkContext({ ...context, attemptAnswer: "withheld" }, MODEL), []);
+  });
+});
+
+describe("K2.1, design 02 § 1: no intent outside the replay insert, and no attempt from an incomplete Outcome", () => {
+  const name = "K2.1 accept: continue with two Effects";
+  /** A fault located at the first statement of one Outcome apply step, leaving the ladder's first state of that step. */
+  const prefixAt = (context: Context, step: string): Attempt => {
+    const entry = outcomeLadder(context).find((candidate) => candidate.step === step);
+    assert.ok(entry !== undefined, step);
+    const lines = MODEL.outcomeApply.find((candidate) => candidate.step === step)?.lines;
+    const k = context.labels.lastIndexOf("Reflect.apply") + 1;
+    return {
+      k,
+      fired: true,
+      counted: k,
+      fault: { operation: k, label: "Reflect.apply", stack: [{ file: lines?.file ?? "", line: lineOf(lines), fn: "#applyOutcome" }] },
+      callbackRan: false,
+      observation: { returned: { kind: "threw", operation: k }, state: entry.states[0]! },
+    };
+  };
+  test("unaltered, a Pre and a Post prefix are permitted, with intents exactly after the insert", () => {
+    const context = k21Context(name);
+    const pre = prefixAt(context, "acceptedOutcomes");
+    const post = prefixAt(context, "receipts");
+    for (const attempt of [pre, post]) assert.ok(judge(context, attempt).ok);
+    assert.equal(pre.observation.state.effects?.view.intents.length, 0);
+    assert.equal(post.observation.state.effects?.view.intents.length, 2);
+    for (const probe of post.observation.state.effects?.probe ?? []) assert.deepEqual(probe, { answer: { attempted: false, reason: "not_committed" }, decided: 0, invoked: 0 });
+  });
+  test("an intent visible before the replay insert is a violation", () => {
+    const context = k21Context(name);
+    rejected(context, withEffectsPart(prefixAt(context, "acceptedOutcomes"), { view: { ...effectsOrEmpty(prefixAt(context, "acceptedOutcomes").observation.state).view, intents: context.reference.state.effects?.view.intents ?? [] } }), "intents in a Pre prefix");
+  });
+  test("an attempt, or an adapter call, from a Post prefix is a violation", () => {
+    const context = k21Context(name);
+    rejected(context, withEffectsPart(prefixAt(context, "receipts"), { probe: context.reference.state.effects?.probe ?? [] }), "an attempted probe in a Post prefix");
+    rejected(context, withEffectsPart(prefixAt(context, "receipts"), { calls: { decided: 1, invoked: 1 } }), "an adapter call in a Post prefix");
+  });
+  test("a pending Effect in a Post prefix is a violation", () => {
+    const context = k21Context(name);
+    const pending = context.reference.state.effects?.pending ?? [];
+    assert.ok(pending.length > 0);
+    rejected(context, withEffectsPart(prefixAt(context, "receipts"), { pending }), "a pending Effect in a Post prefix");
+  });
+});

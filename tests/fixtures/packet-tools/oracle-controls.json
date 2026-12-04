@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "test_count": 320,
+  "test_count": 382,
   "controls": {
     "returned": [
       "report: enter a protocol hold / completed / returned value"
@@ -91,6 +91,24 @@
     ],
     "losingWindowAt": [
       "the losing window's refusal-only state, outside the index insert"
+    ],
+    "effectsView": [
+      "K2.1 accept: continue with two Effects / completed / Effects view",
+      "an intent visible before the replay insert is a violation"
+    ],
+    "pendingSet": [
+      "K2.1 accept: continue with two Effects / completed / Effects pending",
+      "a pending Effect in a Post prefix is a violation"
+    ],
+    "attemptProbe": [
+      "K2.1 accept: continue with two Effects / completed / Effects probe",
+      "an attempt, or an adapter call, from a Post prefix is a violation"
+    ],
+    "noSendDuringCall": [
+      "K2.1 accept: continue with two Effects / completed / Effects calls"
+    ],
+    "attemptAnswer": [
+      "an attempt scenario whose uninjected call answers otherwise is a violation"
     ]
   }
 }

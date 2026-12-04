@@ -153,11 +153,11 @@ describe("correction DEC-8: every access that could reach a member its object do
       visit(source);
     }
     assert.deepEqual(calls.sort(), [
-      "#requestCancellation requestCancellation",
+      "#installEffects invoke", "#requestCancellation requestCancellation",
       "constructor clock",
       "constructor emissionsPerOutcome",
       "constructor mailboxCapacity",
-      "isClock now",
+      "createTestEffectCoordinator effectsPerOutcome", "isClock now",
       "mayCancelScope cancelScopes",
       "mayControlScope controlScopes",
       "readClock now",

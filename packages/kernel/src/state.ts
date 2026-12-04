@@ -37,6 +37,7 @@
  */
 
 import type { Activation, ActivationEvent, SubmissionGrant } from "./driver.ts";
+import type { ActionAttemptView, AttemptHandoff, EffectBinding, EffectBindingView, EffectId, EffectIntentRecord, EffectIntentView, EffectsView } from "./effect-dispatch.ts";
 import { creationRequestIdKey, inputIdKey, mayReachScope, type AuthenticatedCaller, type InputId, type Receipt } from "./identity.ts";
 import type {
   ActivationView,
@@ -56,6 +57,8 @@ import {
   holdsOf,
   QUEUED,
   type AcceptedOutcome,
+  type ActionAttemptPlan,
+  type ActionReportPlan,
   type CancellationPlan,
   type ControlPlan,
   type CreationPlan,
@@ -77,7 +80,7 @@ import {
   type TimerDiscardPlan,
 } from "./plan.ts";
 import type { RefusalRecord } from "./refusal.ts";
-import type { ActivationRecord, CancellationRecord, DeliveryAttempt, ExecutionRecord, MailboxEntry, ResolvedExchange } from "./state-records.ts";
+import type { ActionAttempt, ActivationRecord, CancellationRecord, DeliveryAttempt, ExecutionRecord, MailboxEntry, ResolvedExchange } from "./state-records.ts";
 import type { BoundaryValue, CanonicalValue } from "./value-types.ts";
 import type { SourceCategory } from "./waits.ts";
 
@@ -412,7 +415,122 @@ class ExecutionReader {
   inspection(): ExecutionView {
     return viewOf(this.#record);
   }
+
+  /** K2.1: how many intents this Execution's accepted Outcomes created. */
+  get intentCount(): number {
+    return intentsOf(this.#record).length;
+  }
+
+  /** K2.1: the frozen intent with this Effect ID, if a retained accepted Outcome of this Execution holds it. */
+  intent(effectId: string): EffectIntentRecord | null {
+    return intentOf(this.#record, effectId);
+  }
+
+  /** K2.1: whether the intent's Outcome resolved its exchange: only a completed Outcome commit does (design 02 § 1). */
+  committed(intent: EffectIntentRecord): boolean {
+    return committedIn(this.#record, intent);
+  }
+
+  /** K2.1: whether an attempt of this Effect is recorded. */
+  attempted(effectId: string): boolean {
+    return attemptOf(this.#record, effectId) !== null;
+  }
+
+  /** K2.1: the handoff of one recorded attempt, or `null` when none has this attempt ID. */
+  attemptHandoff(attemptId: string): AttemptHandoff | null {
+    const row = attemptById(this.#record, attemptId);
+    return row === null ? null : row.handoff;
+  }
+
+  /**
+   * K2.1: the committed intents with no attempt, in acceptance order: what the dispatcher may still
+   * attempt. A terminal Execution has none, since nothing is attempted after it ends (decision 8).
+   */
+  pendingIntents(): EffectId[] {
+    const record = this.#record;
+    const pending: EffectId[] = [];
+    if (isTerminal(record.state)) return pending;
+    const intents = intentsOf(record);
+    for (let index = 0; index < intents.length; index += 1) {
+      const intent = readAt(intents, index) as EffectIntentRecord;
+      if (committedIn(record, intent) && attemptOf(record, intent.effectId) === null) appendOwn(pending, intent.effectId);
+    }
+    return pending;
+  }
+
+  /** K2.1: a freshly built view of this Execution's intents, bindings and attempts. */
+  effectsView(): EffectsView {
+    const record = this.#record;
+    const intents: EffectIntentView[] = [];
+    const bindings: EffectBindingView[] = [];
+    PrimordialReflectApply(PrimordialMapForEach, record.acceptedOutcomes, [
+      (stored: AcceptedOutcome) => {
+        appendAllOwn(intents, stored.intents);
+        appendAllOwn(bindings, stored.bindings);
+      },
+    ]);
+    const attempts = mapOwn(record.actionAttempts, (row: ActionAttempt): ActionAttemptView =>
+      PrimordialObjectFreeze({
+        attemptId: row.attemptId,
+        effectId: row.effectId,
+        ordinal: row.ordinal,
+        admittedBy: row.admittedBy,
+        handoff: row.handoff,
+        failure: row.failure,
+        evidence: "none" as const,
+      }),
+    );
+    return PrimordialObjectFreeze({ intents: PrimordialObjectFreeze(intents), bindings: PrimordialObjectFreeze(bindings), attempts: PrimordialObjectFreeze(attempts) });
+  }
 }
+
+// -- K2.1 intent and attempt lookups ------------------------------------------------
+
+/** Every intent of the record's retained accepted Outcomes, in acceptance order. */
+const intentsOf = (record: ExecutionRecord): EffectIntentRecord[] => {
+  const intents: EffectIntentRecord[] = [];
+  PrimordialReflectApply(PrimordialMapForEach, record.acceptedOutcomes, [
+    (stored: AcceptedOutcome) => {
+      appendAllOwn(intents, stored.intents);
+    },
+  ]);
+  return intents;
+};
+
+const intentOf = (record: ExecutionRecord, effectId: string): EffectIntentRecord | null => {
+  const intents = intentsOf(record);
+  for (let index = 0; index < intents.length; index += 1) {
+    const intent = readAt(intents, index) as EffectIntentRecord;
+    if (intent.effectId === effectId) return intent;
+  }
+  return null;
+};
+
+/**
+ * Whether the intent's Outcome resolved its exchange. Only the Outcome commit's `activation` write and a
+ * cancellation clear an open exchange; the first is the commit's last faultable-free step, the second is
+ * terminal. A takeover keeps the exchange and a dispatch needs none open.
+ */
+const committedIn = (record: ExecutionRecord, intent: EffectIntentRecord): boolean => {
+  const open = record.activation;
+  return open === null || open.activation.activationId !== intent.activationId;
+};
+
+const attemptOf = (record: ExecutionRecord, effectId: string): ActionAttempt | null => {
+  for (let index = 0; index < record.actionAttempts.length; index += 1) {
+    const row = readAt(record.actionAttempts, index) as ActionAttempt;
+    if (row.effectId === effectId) return row;
+  }
+  return null;
+};
+
+const attemptById = (record: ExecutionRecord, attemptId: string): ActionAttempt | null => {
+  for (let index = 0; index < record.actionAttempts.length; index += 1) {
+    const row = readAt(record.actionAttempts, index) as ActionAttempt;
+    if (row.attemptId === attemptId) return row;
+  }
+  return null;
+};
 
 export type { EntryReader, ExchangeReader, ExecutionReader };
 
@@ -540,6 +658,14 @@ export class KernelState {
       this.#applyLosingOutcome(plan);
       return;
     }
+    if (plan.kind === "action_attempt") {
+      this.#applyActionAttempt(plan);
+      return;
+    }
+    if (plan.kind === "action_report") {
+      this.#applyActionReport(plan);
+      return;
+    }
     const unreachable: never = plan;
     throw new PrimordialError(`${STALE_PLAN}: unknown plan ${typeof unreachable}`);
   }
@@ -613,6 +739,7 @@ export class KernelState {
       timerFires: [],
       cancellation: null,
       losingIndex: new PrimordialMap<string, LosingOutcomeView>(),
+      actionAttempts: [],
       version: plan.basis + 1,
     };
     // The base case: the fresh record satisfies the post-state predicate before either index publishes it.
@@ -1022,6 +1149,40 @@ export class KernelState {
     appendOwn(record.refusals, refusal);
     record.nextRefusalPosition = position + 1;
     mapSet(record.losingIndex, key, losing);
+  }
+
+  /**
+   * K2.1: records one attempt before its adapter runs. Refused unless the Execution is not terminal, the
+   * Effect is a committed intent of it and no attempt of it exists: one attempt per Effect, never from an
+   * Outcome whose commit did not complete (design 02 § 1). No governed field changes, so no successor.
+   */
+  #applyActionAttempt(plan: ActionAttemptPlan): void {
+    const record = this.#resolve(plan.executionId, plan.basis);
+    if (isTerminal(record.state)) throw new PrimordialError(`${STALE_PLAN} (${T1})`);
+    const intent = intentOf(record, plan.effectId);
+    if (intent === null || !committedIn(record, intent) || attemptOf(record, plan.effectId) !== null) throw new PrimordialError(STALE_PLAN);
+    const row: ActionAttempt = {
+      attemptId: plan.attemptId,
+      effectId: plan.effectId,
+      ordinal: plan.ordinal,
+      admittedBy: plan.admittedBy,
+      handoff: "pending",
+      failure: null,
+    };
+    record.version = plan.basis + 1;
+    appendOwn(record.actionAttempts, row);
+  }
+
+  /** K2.1: the first report on one exact attempt row; runs on terminal records, like delivery settlement. */
+  #applyActionReport(plan: ActionReportPlan): void {
+    const record = this.#resolve(plan.executionId, plan.basis);
+    const row = attemptById(record, plan.attemptId);
+    if (row === null || row.effectId !== plan.effectId || row.handoff !== "pending") throw new PrimordialError(STALE_PLAN);
+    const handoff = plan.handoff;
+    const failure = plan.failure;
+    record.version = plan.basis + 1;
+    row.handoff = handoff;
+    row.failure = failure;
   }
 
   #applyRefusal(plan: RefusalPlan): void {

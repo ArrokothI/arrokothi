@@ -157,11 +157,11 @@ describe("K1.0 target Kernel landing zone", () => {
     // `outcome.ts`, which reads the Outcome envelope and the exchange controls, and `envelope.ts`,
     // which holds the own-field observation helpers K1.1 wrote in `coordinator.ts` so both boundaries
     // share one copy. K1.3 added `time.ts`, the injected clock's reading, and `waits.ts`, the pure wait
-    // semantics (eligibility, the alternative grammar, wait-ended selection).
+    // semantics (eligibility, the alternative grammar, wait-ended selection). K2.1: `effect-dispatch.ts` (its factory `test-admission.ts` is not reachable).
     assert.deepEqual(files, [
       "packages/kernel/src/canonical-bytes.ts",
       "packages/kernel/src/coordinator.ts",
-      "packages/kernel/src/driver.ts",
+      "packages/kernel/src/driver.ts", "packages/kernel/src/effect-dispatch.ts",
       "packages/kernel/src/envelope.ts",
       "packages/kernel/src/identity.ts",
       "packages/kernel/src/index.ts",

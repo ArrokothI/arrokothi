@@ -1,8 +1,8 @@
 # From accepted Effect to external evidence
 
-An accepted [logical action](../concepts/actions.md#logical-action-and-intent) has immutable input. [Admission](../concepts/actions.md#admission-and-physical-action-attempt) authorizes a physical attempt; [settlement](../concepts/actions.md#settlement-and-reconciliation) records what is known. K2 introduces these mechanisms; K1 refuses [Effects](../concepts/actions.md#effect) at [Outcome](../concepts/core.md#outcome) validation.
+An accepted [logical action](../concepts/actions.md#logical-action-and-intent) has immutable input. [Admission](../concepts/actions.md#admission-and-physical-action-attempt) authorizes a physical attempt; [settlement](../concepts/actions.md#settlement-and-reconciliation) records what is known. K2 introduces these mechanisms; a profile that supports no [Effects](../concepts/actions.md#effect) refuses them at [Outcome](../concepts/core.md#outcome) validation.
 
-**Status:** Required Kernel contract. Introduced by K2.1–K2.3. K1 refuses Effects. This is target specification, not shipped behavior.
+**Status:** Required Kernel contract. Introduced by K2.1–K2.3. This is target specification, not shipped behavior.
 
 One accepted intent travels through four stages, and the page follows them in order: **admission and sending** turns a request into at most one authorized attempt; **retrying** decides when a second attempt is safe, which is rarely; **settlement** records what can be known about an attempt that already happened; and **withdrawal** covers the request that should not run, or should stop being this Execution's problem. The thread running through all four is that the Kernel is recording what it knows, not what it hopes — an action whose result never came back stays unknown, and unknown is a disposition, not a failure.
 
@@ -14,7 +14,7 @@ accepted intent → operation/input validation → current policy and consent
                 → authenticated evidence, action observation, result Event/readiness
 ```
 
-Unknown [operations](../concepts/actions.md#operation), invalid input and unsupported schema constructs refuse before executor invocation. A business refusal is an observation the Runtime can handle, not necessarily Execution failure. Waiting for [consent](../concepts/actions.md#exact-consent) consumes no physical attempt. [Authority](authority.md#order-revocation-against-admission) owns the final ordered admission.
+Sending starts from accepted intents only: no proposal, and nothing of a refused Outcome, can reach an adapter, and each physical attempt is its own record under the intent it serves. Unknown [operations](../concepts/actions.md#operation), invalid input and unsupported schema constructs refuse before executor invocation. A business refusal is an observation the Runtime can handle, not necessarily Execution failure. Waiting for [consent](../concepts/actions.md#exact-consent) consumes no physical attempt. [Authority](authority.md#order-revocation-against-admission) owns the final ordered admission.
 
 An attempt records adapter/operation [revision](../concepts/identity.md#revision), account/resource, policy/consent decision, exact payload, attempt identity and admission order. That record is written before the send, so that a crash in the middle leaves evidence that something may be running out in the world. Admitted work with a lost send/result may have executed. Do not turn absence of a receipt into definite failure: the receipt is evidence the Kernel did not get, not evidence the service did not act.
 

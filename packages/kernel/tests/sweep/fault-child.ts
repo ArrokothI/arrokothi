@@ -58,13 +58,15 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import ts from "typescript";
-import { checkContext, classify, coverageExecuted, exitInventory, outcomeLadder, sourceModel, type Attempt, type Context, type Fault, type Frame, type Inventory, type Observation, type Returned } from "./fault-oracle.ts";
+import { checkContext, classify, CONTROLS, coverageExecuted, exitInventory, outcomeLadder, sourceModel, type Attempt, type Context, type Fault, type Frame, type Inventory, type Observation, type Returned } from "./fault-oracle.ts";
 
 const SWEEP_ROOT = dirname(fileURLToPath(import.meta.url));
 const ZONE_ROOT = resolve(SWEEP_ROOT, "../../src");
 const COORDINATOR = resolve(ZONE_ROOT, "coordinator.ts");
 const HARNESS = pathToFileURL(resolve(SWEEP_ROOT, "../harness.ts")).href;
 const INDEX = pathToFileURL(resolve(ZONE_ROOT, "index.ts")).href;
+const TEST_ADMISSION = pathToFileURL(resolve(ZONE_ROOT, "test-admission.ts")).href;
+const EFFECT_DISPATCH = pathToFileURL(resolve(ZONE_ROOT, "effect-dispatch.ts")).href;
 const SCENARIO_MODULE = pathToFileURL(resolve(SWEEP_ROOT, "fault-scenarios.ts")).href;
 
 const selected = (() => {
@@ -260,6 +262,9 @@ if (wrapMethod(arrayIteratorPrototype, "next", "ArrayIteratorPrototype.next")) i
 
 const kernelModule = (await import(INDEX)) as typeof import("../../src/index.ts");
 const harness = (await import(HARNESS)) as typeof import("../harness.ts");
+// K2.1: the internal Effect-mode modules, also imported through the wrappers.
+const testAdmission = (await import(TEST_ADMISSION)) as typeof import("../../src/test-admission.ts");
+const effectDispatch = (await import(EFFECT_DISPATCH)) as typeof import("../../src/effect-dispatch.ts");
 const { faultKit } = (await import(SCENARIO_MODULE)) as typeof import("./fault-scenarios.ts");
 type Scenario = import("./fault-scenarios.ts").Scenario;
 
@@ -277,7 +282,7 @@ const kit = faultKit(kernelModule, harness, {
     if (coverageSegments !== null) takeCoverage();
     armed = armedBeforeCallback;
   },
-});
+}, { testAdmission, dispatch: effectDispatch });
 const model = sourceModel(COORDINATOR);
 const unnamedRefusal = kit.unnamedRefusal();
 const deliveryFailure = kit.deliveryFailure();
@@ -326,7 +331,7 @@ const run = (scenario: Scenario, at: number, sites?: { label: string; site: stri
   const segments = coverageSegments;
   if (segments !== null) segments.push(takeCoverage());
   coverageSegments = null;
-  const observation: Observation = { returned: normalized(outcome), state: kit.observe(env, setupGrant) };
+  const observation: Observation = { returned: normalized(outcome), state: kit.observe(env, setupGrant, scenario.probe) };
   return { attempt: { k: at, fired, counted, fault, callbackRan, observation }, callbackAt, coverage: segments };
 };
 
@@ -340,7 +345,7 @@ interface Prepared {
 
 const prepare = (scenario: Scenario): Prepared => {
   const baseline = kit.fresh(scenario);
-  const s0 = kit.observe(baseline, kit.setupGrantOf(baseline));
+  const s0 = kit.observe(baseline, kit.setupGrantOf(baseline), scenario.probe);
   const sites: { label: string; site: string }[] = [];
   const reference = run(scenario, Number.POSITIVE_INFINITY, sites, true);
   const alternate = scenario.alternate === undefined
@@ -349,7 +354,7 @@ const prepare = (scenario: Scenario): Prepared => {
         const env = kit.fresh(scenario);
         const setupGrant = kit.setupGrantOf(env);
         const result = (scenario.alternate as NonNullable<Scenario["alternate"]>)(env)();
-        return { returned: normalized({ kind: "returned", result }), state: kit.observe(env, setupGrant) };
+        return { returned: normalized({ kind: "returned", result }), state: kit.observe(env, setupGrant, scenario.probe) };
       })();
   const context: Context = {
     name: scenario.name,
@@ -366,6 +371,7 @@ const prepare = (scenario: Scenario): Prepared => {
     unnamedRefusal,
     deliveryFailure,
     losing: scenario.losing === true ? { activationId: baseline.open.activationId, writerEpoch: baseline.open.writerEpoch, baseProgressRevision: baseline.open.baseProgressRevision } : null,
+    attemptAnswer: scenario.answer ?? null,
   };
   const segments = (reference.coverage ?? []).map((ranges) => coverageExecuted(ranges));
   const referenceViolations = checkContext(context, model).map((violation) => `reference: ${violation}`);
@@ -440,7 +446,11 @@ post("Profiler.disable");
 
 let inventory: Inventory | null = null;
 if (selected === undefined) {
-  inventory = exitInventory(model, prepared.map(({ scenario, executed }) => ({ name: scenario.name, control: scenario.control, exit: scenario.exit, executed })));
+  // K2.1: `attemptEffect` scenarios declare their answer instead; the inventory covers the four controls.
+  inventory = exitInventory(
+    model,
+    prepared.filter(({ scenario }) => CONTROLS.includes(scenario.control)).map(({ scenario, executed }) => ({ name: scenario.name, control: scenario.control, exit: scenario.exit, executed })),
+  );
 }
 const exitOf = (name: string): string | null => inventory?.scenarios.find((entry) => entry.name === name)?.declared ?? null;
 
@@ -448,6 +458,8 @@ const results: ScenarioResult[] = [];
 const examples: Record<string, { context: Context; byClass: Record<string, Attempt> }> = {};
 for (const entry of prepared) {
   if (inventoryOnly) {
+    // K2.1: `attemptEffect` scenarios declare their answer, not an inventoried exit.
+    if (!CONTROLS.includes(entry.scenario.control)) continue;
     results.push({ name: entry.scenario.name, control: entry.scenario.control, expect: entry.scenario.expect, declaredExit: entry.scenario.exit, exit: exitOf(entry.scenario.name), operations: entry.context.n, classes: {}, operationKinds: {}, violations: entry.referenceViolations, details: entry.referenceViolations.map(() => "") });
     continue;
   }

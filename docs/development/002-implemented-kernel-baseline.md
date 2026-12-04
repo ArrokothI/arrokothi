@@ -38,8 +38,10 @@ future transports must cap accumulation/decompression themselves. Decoder meteri
 reports delivery through the per-delivery Kernel-owned `DeliverySettlement` capability while carrying the per-attempt `SubmissionGrant`; the Kernel never observes a Driver-returned
 Promise. The settlement lifetime is one physical delivery; the submission lifetime is one Runtime attempt, as [execution-cycle](../../mental-model/mechanisms/execution-cycle.md) owns.
 
-Effects belong to K2: an Outcome proposing an Effect is refused whole, and a surface a later packet
-owns refuses by name. The SDK is routed through the private target package by K1.4's legacy bridge
+Effects: a coordinator the package entry builds refuses an Outcome proposing an Effect whole, and
+a surface a later packet owns refuses by name. K2.1 adds Effect intents, their same-Outcome binding
+and test-mode attempts only behind an internal test factory the entry does not export
+([Effect intent API](#effect-intent-api-k21-test-mode)); production admission is K2.2's. The SDK is routed through the private target package by K1.4's legacy bridge
 ([§16](#16-application-sdk-above-core)).
 
 ## Value refusal diagnostics
@@ -246,7 +248,9 @@ a wait as [below](#waits-timers-and-cancellation-api)), plus the attempt-bound `
 attempt. The envelope names the exchange and the attempt it answers; nothing is defaulted from the
 current exchange. Every field is read once from the envelope's own data, and each value root
 (progress, each Emission value, the result or error) is captured once and measured on its own. An own
-field the binding does not know is refused rather than ignored, as is any non-empty `effects`.
+field the binding does not know is refused rather than ignored, as is any non-empty `effects` on a
+coordinator the package entry builds ([Effect intent API](#effect-intent-api-k21-test-mode) for the
+test-mode exception).
 
 The Activation field is an opaque primitive JavaScript string, compared unchanged by exact UTF-16
 code-unit equality. Empty text, lone surrogates and strings over 65,536 scalars are structurally
@@ -631,6 +635,47 @@ Each choice below is this binding's, not architecture ([rewrite-index §4](../..
   (`packages/kernel/tests/race-search/`): every four-letter word over a 13-letter alphabet from 8 seeds at
   bounds 1 and 2, 456,976 runs compared step by step with a reference model and twelve invariants, plus a
   20,000-word supplementary walk outside the claim (L-26).
+
+## Effect intent API (K2.1, test mode)
+
+K2.1 implements [designs 01 and 02](work/K2.1/design-02.md) under [owner choice 01](work/K2.1/owner-choice-01.md).
+Only `createTestEffectCoordinator(options, { admission, adapter, effectsPerOutcome })` in
+`packages/kernel/src/test-admission.ts` makes an Effect-mode coordinator. `index.ts` re-exports nothing
+from it, the package `exports` map reaches only `index.ts`, and `ExecutionCoordinator` gains no method
+or option; `packages/kernel/tests/effects-surface.test.ts` pins the entry's runtime exports, the class's
+members and the exported declaration surface against base B. The admission must come from
+`declareTestAdmission(name, decide)`; it is a named **test** admission, not production admission.
+
+- **Proposals.** `effects` holds `{ proposalKey, family, operation, operationRevision, input }`. Only
+  `family: "operation"` is captured; `human_input`, `child` and `message` are refused by name
+  (`effect_family_unsupported`). Keys are unique per Outcome, `input` is one canonical-bytes root,
+  and the count is bounded by `effectsPerOutcome` (default 256, `capacity_exhausted`). A `complete`
+  or `fail` proposing Effects is refused (`terminal_step_proposes_effects`; `fail` by owner decision 8).
+  Effect issues are content issues, decided and disclosed only after submission authority.
+- **Intents.** Each accepted proposal becomes a frozen intent with Effect ID
+  `effect-` + `packIdentity([executionId, activationId, proposalKey])` and the Outcome's own receipt.
+  Intents and bindings are retained in the accepted-Outcome replay record, so the Outcome commit's
+  one replay-index insert installs them; the commit gained no statement.
+- **Binding (provisional).** A wait alternative of exactly `{ effect: <proposal key> }` is accepted as
+  the inert alternative (all three W-1 fields `null`, which no Event matches) plus an
+  `EffectBinding { generation, dependencyIndex, proposalKey, effectId }`. It is not a result-Event
+  correlation or a W-1 selector; K2.3 may replace it.
+- **Facade.** `inspectEffects(caller, executionId)` (scoped like `inspect`) returns intents, bindings
+  and attempts. `pendingEffects()` and `attemptEffect({ executionId, effectId })` are host entries.
+  An Effect is attemptable when its Outcome resolved its exchange, its Execution is not terminal and it
+  has no attempt; answers, in order: `unknown_effect`, `execution_ended`, `not_committed`,
+  `already_attempted`, `admission_in_progress` (same-Effect re-entry of the admission callback),
+  `withheld` (anything but exactly `"admit"`, or a throw), else the attempt.
+- **Attempts.** `effect-attempt-` + `packIdentity([effectId, "1"])`, recorded before the adapter runs,
+  one per Effect, never retried. The adapter's `invoke(request, report)` returns `undefined`; the first
+  report on that exact row wins and a throw is `failed`. Rows carry `admittedBy`, `handoff`
+  (operational only), `failure` and `evidence: "none"`; no receipt and no acceptance position
+  ([017](017-known-limitations.md) L-49).
+- **Completion.** In Effect mode `complete` is refused while any intent exists
+  (`completion_obligations_outstanding`); intents survive `fail` and cancellation.
+- **Dispatcher concept (Q-A, working answer).** No separate concept: a host-pumped facade method plus
+  exact attempt ownership. The `OPEN(unassigned)` marker in `concepts/actions.md` stays; dispatch-epoch
+  ordering is K2.2's and persistence K3's.
 
 ## 1. Execution and Harness
 
