@@ -391,4 +391,3 @@ test("the Kernel scope executed exactly its committed rows, each once, with the 
   assert.ok(executed.length > 200, `the runner is non-vacuous (${executed.length} records)`);
   assert.deepEqual(guardViolations(committed().rows, "kernel", executed), []);
 });
-

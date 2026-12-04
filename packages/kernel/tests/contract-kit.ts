@@ -195,4 +195,3 @@ export const B_RUNS: Readonly<Record<string, () => boolean>> = {
     return attempt(env, open, effectId as string).attempted && replaced === 0 && sentExactly(env, open, effectId as string, { reportRef: "p0" }, contract);
   },
 };
-
