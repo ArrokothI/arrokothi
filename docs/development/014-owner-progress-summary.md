@@ -31,6 +31,7 @@ K2.1 is integrated ([receipt](work/K2.1/integration-01.md)); owner discussion/cl
 | K1.4-candidate | Independently accepted at H `a734d03a` (review 04). Integrated at `e0064da4` (PR #71; [receipt](work/K1.4-candidate/integration-01.md)); owner closure not recorded. The real-Kernel candidate captured by the benchmark's accepted E1 |
 | K1.4-gate | Independently accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8` ([review 01](work/K1.4-gate/review-01.md)); integrated at `7a685b1a` (PR #74) and owner-closed. The accepted benchmark E1 result reproduces with every pinned path unchanged; no Kernel code changes. K2.1's separate release was integrated at `4c66af47` (PR #76); no later packet is released |
 | K2.1 | Independently accepted at H `67f4be7dff21b0b20ec57baccdd3f042c5d75fe4` ([review 01](work/K2.1/review-01.md)); cleanup complete ([record](work/K2.1/cleanup-01.md)); integrated at `fc845a3d` (PR #77); owner closure not recorded. `next_release: none` |
+| K2.2a / K2.2b | K2.2 is split (2026-12-03). K2.2a, the operation contract and validator, is released and not started. K2.2b, authority and admission, is held until K2.2a |
 | K1 / E1 | K1.4-gate is accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8`; integrated at `7a685b1a` (PR #74) and owner-closed. The reproduced K1 matrix has 12 PASS, zero invariant violations, and 3 declared exclusions REFUSED. K1 milestone is owner-closed. The exclusions remain with K2.4's K2/E2 gate; the benchmark calls that part E1's K2 extension. K2.1's separate release was integrated at `4c66af47` (PR #76); no later packet is released |
 
 ## What has been achieved
@@ -449,8 +450,8 @@ obligations. The plan is accepted, integrated and owner-closed; it implements no
 ## The next few steps
 
 K1 is closed. K2.1 is integrated with a verified [receipt](work/K2.1/integration-01.md).
-The owner next discusses/closes its result. K2.2 remains PLANNED and needs its own
-owner release; `next_release: none`. The accepted benchmark E1 is available, with its three declared
+The owner next discusses/closes its result. K2.2 is split into K2.2a, the operation
+contract, and K2.2b, authority and admission. K2.2a is released ([release 01](work/K2.2/release-01.md)); K2.2b is held. The accepted benchmark E1 is available, with its three declared
 exclusions still assigned to K2.4's K2/E2 gate. K2.1 does not recapture E1 or close K2.
 The evidence.md rewrite remains a separate task after K1 closure. Earlier packets' separate
 owner-closure records and K1.3's supported-entry fixture confirmation remain as recorded.
