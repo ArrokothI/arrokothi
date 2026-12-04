@@ -1,12 +1,13 @@
 # Owner progress summary
 
-Snapshot: checked 2026-12-03 against remote main / base B
-`4c66af477f4380cd33101ecdc1fbc441ef04728c` (PR #76 integrated K2.1's release), accepted K2.1
+Snapshot: checked 2026-12-03 against remote main / K2.1 integration
+`fc845a3ded89561e525141a291bc586822520762` (PR #77), tree-identical to cleanup head
+`9bac916ec2191bf9cc3f23f3f77306963c61ab8c`, accepted K2.1
 candidate H `67f4be7dff21b0b20ec57baccdd3f042c5d75fe4`, payload C
 `6c7b252f5670b8b2a2286db4c556ac9721983cc0`, and acceptance record A
 `ac18c65910a22e2b1c611f07d22c101c48b10311`. [Review 01](work/K2.1/review-01.md) accepts H;
 [cleanup 01](work/K2.1/cleanup-01.md) records the fresh-A checks and unchanged payload.
-K2.1 integration and owner discussion remain pending. K1 remains owner-closed under its
+K2.1 is integrated ([receipt](work/K2.1/integration-01.md)); owner discussion/closure remain unrecorded. K1 remains owner-closed under its
 [receipt](work/K1.4-gate/integration-01.md). `next_release: none`.
 
 | Area | Current position |
@@ -29,7 +30,7 @@ K2.1 integration and owner discussion remain pending. K1 remains owner-closed un
 | K1.4 | Independently accepted at H `e307943d` (K14-1 to K14-6); its round 6 documentation correction is accepted at H `64c505bf` (review 06). Integrated at `eb8472e5` (PR #67; [receipt](work/K1.4/integration-01.md)); owner closure not recorded |
 | K1.4-candidate | Independently accepted at H `a734d03a` (review 04). Integrated at `e0064da4` (PR #71; [receipt](work/K1.4-candidate/integration-01.md)); owner closure not recorded. The real-Kernel candidate captured by the benchmark's accepted E1 |
 | K1.4-gate | Independently accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8` ([review 01](work/K1.4-gate/review-01.md)); integrated at `7a685b1a` (PR #74) and owner-closed. The accepted benchmark E1 result reproduces with every pinned path unchanged; no Kernel code changes. K2.1's separate release was integrated at `4c66af47` (PR #76); no later packet is released |
-| K2.1 | Independently accepted at H `67f4be7dff21b0b20ec57baccdd3f042c5d75fe4` ([review 01](work/K2.1/review-01.md)); cleanup complete ([record](work/K2.1/cleanup-01.md)); integration pending owner merge. `next_release: none` |
+| K2.1 | Independently accepted at H `67f4be7dff21b0b20ec57baccdd3f042c5d75fe4` ([review 01](work/K2.1/review-01.md)); cleanup complete ([record](work/K2.1/cleanup-01.md)); integrated at `fc845a3d` (PR #77); owner closure not recorded. `next_release: none` |
 | K1 / E1 | K1.4-gate is accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8`; integrated at `7a685b1a` (PR #74) and owner-closed. The reproduced K1 matrix has 12 PASS, zero invariant violations, and 3 declared exclusions REFUSED. K1 milestone is owner-closed. The exclusions remain with K2.4's K2/E2 gate; the benchmark calls that part E1's K2 extension. K2.1's separate release was integrated at `4c66af47` (PR #76); no later packet is released |
 
 ## What has been achieved
@@ -50,7 +51,7 @@ each attempt before invoking the adapter, and a report changes only its original
 Malformed or stale Outcomes create no intent and make no adapter call.
 
 Status: independently accepted at H `67f4be7dff21b0b20ec57baccdd3f042c5d75fe4`; cleanup complete;
-integration pending owner merge. The fresh-A checks passed, and the full
+integrated at `fc845a3d` (PR #77); owner closure not recorded. The fresh-A checks passed, and the full
 [Packet verify run](https://github.com/ArrokothI/arrokothi/actions/runs/47052238833) at C passed 20/20.
 Limits: this is an internal test factory, with the public entry and SDK unchanged. It establishes no
 production admission, settlement, result ingress, durability or containment. Effect-only dependencies
@@ -95,7 +96,7 @@ K1.3’s accepted and integrated additions are described below. Limits:
 - The Kernel is in-process and not durable. How submission authority survives a restart is open
   for K3.2.
 - Public mediated Effects (K2) and output reads (K4.4) remain unimplemented; K2.1's accepted internal
-  test mode is described above and awaits integration. Waits, deadlines and cancellation are
+  test mode is integrated and described above. Waits, deadlines and cancellation are
   integrated through K1.3.
 - Kernel fencing does not stop a superseded native attempt; the Driver must exclude it or refuse
   takeover.
@@ -447,8 +448,8 @@ obligations. The plan is accepted, integrated and owner-closed; it implements no
 
 ## The next few steps
 
-K1 is closed. The owner next manually integrates the accepted K2.1 branch and discusses its result;
-a verified merge will receive a separate integration receipt. K2.2 remains PLANNED and needs its own
+K1 is closed. K2.1 is integrated with a verified [receipt](work/K2.1/integration-01.md).
+The owner next discusses/closes its result. K2.2 remains PLANNED and needs its own
 owner release; `next_release: none`. The accepted benchmark E1 is available, with its three declared
 exclusions still assigned to K2.4's K2/E2 gate. K2.1 does not recapture E1 or close K2.
 The evidence.md rewrite remains a separate task after K1 closure. Earlier packets' separate
