@@ -777,10 +777,6 @@
       "disposition": "R",
       "property": "Native model ports."
     },
-    "tests/conformance/operation-contract/contract-package.test.ts": {
-      "disposition": "U",
-      "property": "K2.2a: runs the operation-contract package's own tests in the repository suite; not Harness conformance."
-    },
     "tests/conformance/workflow/adapters.test.ts": {
       "disposition": "R",
       "property": "Workflow Runtime behaviour inside the native Runtime."

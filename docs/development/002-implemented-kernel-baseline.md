@@ -1160,7 +1160,9 @@ invariants being tested. Historical engineering guidance is in [`003`](https://g
 and [`004`](https://github.com/ArrokothI/arrokothi/blob/9fd2faa71bc4e2b7b4798c53a0360b669c5d7b49/docs/legacy/development/2026-09-baseline/004-efficiency-and-developer-ergonomics.md).
 
 **Representative commands.** `npm test`, `npm run test:conformance`, `npm run test:mcp`,
-`npm run test:evals`, `npm run typecheck`.
+`npm run test:evals`, `npm run typecheck`. `npm run test:operation-contract` runs the operation-contract
+package's own tests, which `npm test` does not include
+([L-52](017-known-limitations.md)).
 
 **Major deferrals.** Orchestration-overhead reporting, durable/hosted benchmarks, and the
 whole-architecture release-readiness campaign in [`001`](001-current-status-and-roadmap.md).
