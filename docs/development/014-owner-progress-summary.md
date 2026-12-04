@@ -1,11 +1,13 @@
 # Owner progress summary
 
-Snapshot: checked 2026-12-02 against remote main `7a685b1a6841c33b19606266886f696d7b866834`
-(PR #74), tree-identical to cleanup head `69748003c7022d1a6cd5daa5ac89b1b89e9e1718`.
-K1.4-gate is independently accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8`, integrated and
-owner-closed; K1 milestone is owner-closed ([receipt](work/K1.4-gate/integration-01.md)).
-K2.1's owner release is recorded on `claude/k2.1-brief` at `87d9f7942ca21aafeed45563366950f0db99cb77`;
-it takes effect when that release record merges to main. Its K1.4-gate integration prerequisite is met.
+Snapshot: checked 2026-12-03 against remote main / base B
+`4c66af477f4380cd33101ecdc1fbc441ef04728c` (PR #76 integrated K2.1's release), accepted K2.1
+candidate H `67f4be7dff21b0b20ec57baccdd3f042c5d75fe4`, payload C
+`6c7b252f5670b8b2a2286db4c556ac9721983cc0`, and acceptance record A
+`ac18c65910a22e2b1c611f07d22c101c48b10311`. [Review 01](work/K2.1/review-01.md) accepts H;
+[cleanup 01](work/K2.1/cleanup-01.md) records the fresh-A checks and unchanged payload.
+K2.1 integration and owner discussion remain pending. K1 remains owner-closed under its
+[receipt](work/K1.4-gate/integration-01.md). `next_release: none`.
 
 | Area | Current position |
 |---|---|
@@ -22,13 +24,13 @@ it takes effect when that release record merges to main. Its K1.4-gate integrati
 | TOOLS-02 | Independently accepted and integrated (released 2026-10-23, [release 01](work/TOOLS-02/release-01.md), scope B). Range 1 (T2-1, T2-2) is accepted at H `34ab91a5de23beb4997cdd2ae209a3b67aac50a0` and integrated at `4015599e` (PR #59). Ranges 2–4 (T2-3 to T2-5) are accepted at H2 `0c2573eb61b399508df49d9dad16c732d7e1fd3b` and integrated at `3475d5d6` (PR #64). This meets K1.4's TOOLS-02 prerequisite |
 | TOOLS-02A | Independently accepted and integrated (PR #51). The composed verify passes in a clean checkout and runs in the [Packet verify](../../.github/workflows/packet-verify.yml) CI workflow |
 | K1.1-correction-03 | Independently accepted at H `4b121d7b`; integrated at `b976f3a3` (PR #48) |
-| Known limitations | [017](017-known-limitations.md) lists what is deliberately not guaranteed (L-01–L-45; K1.4 adds L-29–L-37, K1.4-candidate L-38–L-44, and the E1 evidence limits are L-45) under 006 working principle 6 |
+| Known limitations | [017](017-known-limitations.md) lists what is deliberately not guaranteed (L-01–L-49; K1.4 adds L-29–L-37, K1.4-candidate L-38–L-44, the E1 evidence limits are L-45, and K2.1 adds L-46–L-49) under 006 working principle 6 |
 | K1.3 | Independently accepted at H `47c0b7f1`; cleanup complete; integrated at `71f9b048` (PR #62); owner closure pending; no successor released |
 | K1.4 | Independently accepted at H `e307943d` (K14-1 to K14-6); its round 6 documentation correction is accepted at H `64c505bf` (review 06). Integrated at `eb8472e5` (PR #67; [receipt](work/K1.4/integration-01.md)); owner closure not recorded |
 | K1.4-candidate | Independently accepted at H `a734d03a` (review 04). Integrated at `e0064da4` (PR #71; [receipt](work/K1.4-candidate/integration-01.md)); owner closure not recorded. The real-Kernel candidate captured by the benchmark's accepted E1 |
-| K1.4-gate | Independently accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8` ([review 01](work/K1.4-gate/review-01.md)); integrated at `7a685b1a` (PR #74) and owner-closed. The accepted benchmark E1 result reproduces with every pinned path unchanged; no Kernel code changes. `next_release: K2.1 (separate release branch; effective on merge)` |
-| K2.1 | Released 2026-12-01 ([release 01](work/K2.1/release-01.md)), effective after K1.4-gate's integration; not started. Atomic Effect intents; design note and design check first |
-| K1 / E1 | K1.4-gate is accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8`; integrated at `7a685b1a` (PR #74) and owner-closed. The reproduced K1 matrix has 12 PASS, zero invariant violations, and 3 declared exclusions REFUSED. K1 milestone is owner-closed. The exclusions remain with K2.4's K2/E2 gate; the benchmark calls that part E1's K2 extension. `next_release: K2.1 (separate release branch; effective on merge)` |
+| K1.4-gate | Independently accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8` ([review 01](work/K1.4-gate/review-01.md)); integrated at `7a685b1a` (PR #74) and owner-closed. The accepted benchmark E1 result reproduces with every pinned path unchanged; no Kernel code changes. K2.1's separate release was integrated at `4c66af47` (PR #76); no later packet is released |
+| K2.1 | Independently accepted at H `67f4be7dff21b0b20ec57baccdd3f042c5d75fe4` ([review 01](work/K2.1/review-01.md)); cleanup complete ([record](work/K2.1/cleanup-01.md)); integration pending owner merge. `next_release: none` |
+| K1 / E1 | K1.4-gate is accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8`; integrated at `7a685b1a` (PR #74) and owner-closed. The reproduced K1 matrix has 12 PASS, zero invariant violations, and 3 declared exclusions REFUSED. K1 milestone is owner-closed. The exclusions remain with K2.4's K2/E2 gate; the benchmark calls that part E1's K2 extension. K2.1's separate release was integrated at `4c66af47` (PR #76); no later packet is released |
 
 ## What has been achieved
 
@@ -39,6 +41,23 @@ K1.0 and the earlier K1.1 work are accepted, integrated and owner-closed. Waits 
 are now accepted and integrated in K1.3; mediated Effects remain K2’s. Since K1.4, the supported application SDK
 on main drives the Kernel, and the legacy runtime runs behind one Execution Driver (below).
 [002](002-implemented-kernel-baseline.md) describes the implemented surface.
+
+**Accepted Effect intents in the private test mode.** K2.1 answered how an Outcome can retain its
+requested actions together with progress, while keeping a physical attempt separate from the request.
+The accepted branch now records immutable intents and same-Outcome wait bindings, returns the same
+receipt on exact replay, and attempts only committed intents behind a named test admission. It records
+each attempt before invoking the adapter, and a report changes only its original attempt row.
+Malformed or stale Outcomes create no intent and make no adapter call.
+
+Status: independently accepted at H `67f4be7dff21b0b20ec57baccdd3f042c5d75fe4`; cleanup complete;
+integration pending owner merge. The fresh-A checks passed, and the full
+[Packet verify run](https://github.com/ArrokothI/arrokothi/actions/runs/47052238833) at C passed 20/20.
+Limits: this is an internal test factory, with the public entry and SDK unchanged. It establishes no
+production admission, settlement, result ingress, durability or containment. Effect-only dependencies
+are inert, completion is refused while intents exist, and an adapter's handoff/failure is not proof
+of the external result. Fault-free acceptance is coherent; injected host faults retain L-28's
+no-rollback limit. [017](017-known-limitations.md) L-46–L-49 and the two open P3 follow-ups in
+[cleanup 01](work/K2.1/cleanup-01.md#open-review-follow-ups) remain. `next_release: none`.
 
 **Answerable Outcome acceptance.** K1.2, completed by its cumulative correction, answered whether
 the Kernel can rule on an asynchronous Runtime's answer. The Kernel accepts the answer whole or
@@ -75,7 +94,8 @@ Status: K1.2 and its cumulative correction are independently accepted, integrate
 K1.3’s accepted and integrated additions are described below. Limits:
 - The Kernel is in-process and not durable. How submission authority survives a restart is open
   for K3.2.
-- Effects (K2) and output reads (K4.4) remain unimplemented. Waits, deadlines and cancellation are
+- Public mediated Effects (K2) and output reads (K4.4) remain unimplemented; K2.1's accepted internal
+  test mode is described above and awaits integration. Waits, deadlines and cancellation are
   integrated through K1.3.
 - Kernel fencing does not stop a superseded native attempt; the Driver must exclude it or refuse
   takeover.
@@ -191,7 +211,7 @@ record binds the benchmark review, integration and both pins, verifies that the 
 unchanged, and retains a fresh-clone rerun with 12 in-scope PASS, zero invariant violations and the
 3 declared exclusions REFUSED. Review 01 independently checked those identities and reproduced the result.
 
-Status: independently accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8`; integrated at `7a685b1a` (PR #74) and owner-closed; `next_release: K2.1 (separate release branch; effective on merge)`. K1 milestone closure is recorded in the integration receipt.
+Status: independently accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8`; integrated at `7a685b1a` (PR #74) and owner-closed; K2.1's separate release was integrated at `4c66af47` (PR #76); no later packet is released. K1 milestone closure is recorded in the integration receipt.
 Limits: this is offline, in-process evidence with a fake Driver on one Darwin arm64 host, under a
 cooperative-operator assumption. It establishes the reviewed rerun's declaration order, not the original
 capture's timing, and no K2/K4, real-Driver, persistence, isolation or model-quality result
@@ -427,11 +447,12 @@ obligations. The plan is accepted, integrated and owner-closed; it implements no
 
 ## The next few steps
 
-K1 is closed. Integrate Claude's separately authorized K2.1 release record to make that release
-effective; then its designated implementer starts from main after that merge. This receipt does
-not merge or replace that branch. The evidence.md rewrite remains a separate task after K1 closure.
-Earlier packets' separate owner-closure records and K1.3's supported-entry fixture confirmation
-are not supplied by this gate receipt.
+K1 is closed. The owner next manually integrates the accepted K2.1 branch and discusses its result;
+a verified merge will receive a separate integration receipt. K2.2 remains PLANNED and needs its own
+owner release; `next_release: none`. The accepted benchmark E1 is available, with its three declared
+exclusions still assigned to K2.4's K2/E2 gate. K2.1 does not recapture E1 or close K2.
+The evidence.md rewrite remains a separate task after K1 closure. Earlier packets' separate
+owner-closure records and K1.3's supported-entry fixture confirmation remain as recorded.
 
 Carry forward:
 - the historical Node 22.22.3 legacy Effect-test cancellation limitation, distinct from TOOLS-01's
