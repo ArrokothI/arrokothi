@@ -141,3 +141,15 @@ call. Each has its own counterexample family.
 
    *Alternative:* GPT-6 implements K2.2a, which is mostly a contract, a library selection and tests,
    and Claude reviews.
+
+**Owner answer (2026-12-03), verbatim:** to the six recommendations above, "Accept all".
+[Release 01](release-01.md) releases **K2.2a only**. K2.2b is held until K2.2a is accepted and
+integrated, and it needs its own release. All six recommendations stand as written:
+- the split, with K2.2a first;
+- a dependency-free Kernel with the validator behind a port. The candidates are compared at K2.2a's
+  design check, where the owner picks;
+- `OPEN(unassigned)` is answered in K2.2b's design;
+- the public entry refuses Effects until K2.3;
+- no Prompt E for K2.2a;
+- a fresh Claude Opus 5.5 at high effort implements, and GPT-6 does the design checks, full reviews
+  and cleanups.
