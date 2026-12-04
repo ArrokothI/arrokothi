@@ -367,8 +367,6 @@ naming an `OPEN(...)` marker claim that one exists.
   not a protocol rule.
 - Whether an **action dispatcher** is its own concept — `OPEN(unassigned)` in
   `concepts/actions.md#admission-and-physical-action-attempt`.
-- Validator and enforced schema subset for operations — `OPEN(K2.2)` in
-  `concepts/actions.md#operation`, **K2.2 selects it**.
 - Concrete policy/consent representation, grant language, remote policy backend, actual remote
   freshness — K2 (`mechanisms/authority.md` preamble; K0/K1 promise none).
 - Driver-specific phase recovery guarantees — R1 (`mechanisms/recovery.md`, `integration.md`).

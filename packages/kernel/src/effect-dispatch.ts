@@ -6,8 +6,10 @@
  * `mental-model/concepts/actions.md` owns the terms; `mechanisms/execution-cycle.md` owns the Outcome
  * decision that records intents; `mechanisms/actions.md` owns admission and sending. K2.1 implements
  * only intents, their same-Outcome binding, dispatch from committed records behind a named **test**
- * admission, and attempt records (design 01 and design 02 of `docs/development/work/K2.1/`). Production
- * admission is K2.2's; settlement, evidence and result ingress are K2.3's.
+ * admission, and attempt records (design 01 and design 02 of `docs/development/work/K2.1/`). K2.2a adds
+ * the operation-contract check around that test admission (`operation-port.ts`) and the permanent
+ * validation refusal record (designs A-01 to A-03 of `docs/development/work/K2.2/`). Policy, consent and
+ * the admission receipt are K2.2b's; settlement, evidence and result ingress are K2.3's.
  *
  * This module imports nothing from `outcome.ts`: the dispatcher builds every request from committed
  * Kernel records, so no proposal type is reachable from the send path (K21-5's structural guard).
@@ -63,6 +65,11 @@ export interface EffectIntentRecord {
   readonly operation: string;
   readonly operationRevision: string;
   readonly input: BoundaryValue;
+  /**
+   * K2.2a: the canonical JSON text of `input`, exactly as the Outcome's acceptance captured it. The
+   * operation-contract port receives this text; it is in no view.
+   */
+  readonly inputText: string;
   /** The Outcome-acceptance receipt: the same decision. Never proof of an attempt's authorization. */
   readonly receipt: Receipt;
 }
@@ -112,9 +119,24 @@ export interface ActionAttemptView {
   readonly ordinal: number;
   /** The declared name of the test admission that admitted it. Not a production admission. */
   readonly admittedBy: string;
+  /** K2.2a: the operation contract check 2 answered `valid` with: the declared revision's digest. */
+  readonly contract: string;
   readonly handoff: AttemptHandoff;
   readonly failure: string | null;
   readonly evidence: "none";
+}
+
+/**
+ * K2.2a: one permanent validation refusal (design A-01 §1.4). The Effect is never attempted, now or
+ * later, and a later declaration does not revive it. It has no receipt or acceptance position and is
+ * not an admission record. Its issues name only input locations the caller of the intent can see.
+ */
+export interface ActionRefusalView {
+  readonly effectId: string;
+  readonly verdict: "retired_revision" | "invalid_input" | "unknown_operation" | "unknown_revision";
+  /** The declared revision's contract; `null` when the operation or revision is unknown. */
+  readonly contract: string | null;
+  readonly issues: readonly string[];
 }
 
 export interface EffectsView {
@@ -123,6 +145,8 @@ export interface EffectsView {
   readonly bindings: readonly EffectBindingView[];
   /** Physical attempts, in the order they were recorded. */
   readonly attempts: readonly ActionAttemptView[];
+  /** K2.2a: validation refusals, in the order they were recorded. */
+  readonly refusals: readonly ActionRefusalView[];
 }
 
 // -- The test admission and the adapter --------------------------------------------
@@ -179,7 +203,15 @@ export interface EffectKey {
 export type EffectAttemptAnswer =
   | {
       readonly attempted: false;
-      readonly reason: "unknown_effect" | "execution_ended" | "not_committed" | "already_attempted" | "admission_in_progress" | "withheld";
+      readonly reason:
+        | "unknown_effect"
+        | "execution_ended"
+        | "not_committed"
+        | "already_attempted"
+        | "refused"
+        | "admission_in_progress"
+        | "contract_unavailable"
+        | "withheld";
     }
   | { readonly attempted: true; readonly attemptId: string; readonly handoff: AttemptHandoff };
 

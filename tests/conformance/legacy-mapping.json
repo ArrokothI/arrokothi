@@ -281,6 +281,10 @@
       "disposition": "U",
       "property": "Unaffected guard."
     },
+    "tests/conformance/architecture/operation-contract-boundaries.test.ts": {
+      "disposition": "U",
+      "property": "K2.2a module-graph guard for the operation contract and MCP; not Harness conformance."
+    },
     "tests/conformance/architecture/module-graph.ts": {
       "disposition": "U",
       "property": "Unaffected guard."
@@ -772,6 +776,10 @@
     "tests/conformance/models/model-resolution.test.ts": {
       "disposition": "R",
       "property": "Native model ports."
+    },
+    "tests/conformance/operation-contract/contract-package.test.ts": {
+      "disposition": "U",
+      "property": "K2.2a: runs the operation-contract package's own tests in the repository suite; not Harness conformance."
     },
     "tests/conformance/workflow/adapters.test.ts": {
       "disposition": "R",

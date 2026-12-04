@@ -2,7 +2,7 @@
   "name": "@arrokothi/kernel",
   "version": "0.8.1",
   "private": true,
-  "description": "Target Kernel (private, in-memory, K1.1 and K1.2): atomic creation with initial input, post-creation input ingress, batch reservation with asynchronous Driver dispatch/redelivery, inspection, and Outcome acceptance with receipts, takeover and recovery holds. Cancellation/waits/deadlines (K1.3). Effect intents (K2.1) only behind an internal test factory; the public entry refuses Effects until K2.2.",
+  "description": "Target Kernel (private, in-memory, K1.1 and K1.2): atomic creation with initial input, post-creation input ingress, batch reservation with asynchronous Driver dispatch/redelivery, inspection, and Outcome acceptance with receipts, takeover and recovery holds. Cancellation/waits/deadlines (K1.3). Effect intents (K2.1) and their operation-contract check (K2.2a) only behind an internal test factory; the public entry refuses Effects until K2.3.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

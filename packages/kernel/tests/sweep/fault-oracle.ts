@@ -143,10 +143,12 @@ export interface State {
  * answers then, with the admission and adapter calls that probe made.
  */
 export interface EffectsState {
-  readonly view: { readonly intents: readonly unknown[]; readonly bindings: readonly unknown[]; readonly attempts: readonly AttemptRow[] };
+  /** K2.2a: the view also holds `refusals`, the recorded validation refusals. */
+  readonly view: { readonly intents: readonly unknown[]; readonly bindings: readonly unknown[]; readonly attempts: readonly AttemptRow[]; readonly refusals?: readonly unknown[] };
   readonly pending: readonly unknown[];
-  readonly calls: { readonly decided: number; readonly invoked: number };
-  readonly probe: readonly { readonly answer: unknown; readonly decided: number; readonly invoked: number }[];
+  /** K2.2a: `checked` counts the operation-contract port's calls. */
+  readonly calls: { readonly checked?: number; readonly decided: number; readonly invoked: number };
+  readonly probe: readonly { readonly answer: unknown; readonly checked?: number; readonly decided: number; readonly invoked: number }[];
 }
 
 export interface AttemptRow {
@@ -936,7 +938,17 @@ export function classify(context: Context, model: SourceModel, attempt: Attempt,
  * K2.1 (design 02 § 5): the complete decisions an `attemptEffect` run may leave when a fault fires at one
  * of its intercepted operations, from the no-call state `s0` and the uninjected decision. The attempt is
  * recorded before the adapter runs, the first report wins, a throw from the adapter or while building its
- * request is a `failed` report, an admission that throws withholds, and nothing is ever attempted twice:
+ * request is a `failed` report, an admission that throws withholds, and nothing is ever attempted twice.
+ *
+ * K2.2a (design A-01 §1.3): contract check 1 runs before the admission and check 2 after it. A fault at
+ * or inside a check's call or the reading of its answer is an unusable answer: `contract_unavailable`,
+ * nothing recorded, with that check's call counted or not. A refusal verdict is recorded once, after the
+ * re-check; a fault before that record leaves nothing recorded. The decisions, by the port calls made:
+ *
+ * - `contract_unavailable`, `s0`, no port call or check 1's call: check 1 faulted;
+ * - threw, `s0` with check 1's call: after check 1, before the admission;
+ * - `contract_unavailable`, `s0` with the admission's call and check 2's call or not: check 2 faulted;
+ * - threw, `s0` with the admission's call and both checks: after check 2, before the record;
  *
  * - the uninjected decision: the fault was contained without changing it (in a re-entrant inner call);
  * - `unknown_effect`, `s0`: the fault made the key unreadable (`observeOwn` contains it);
@@ -964,20 +976,42 @@ export function attemptDecisions(context: Context, k: number): [string, Observat
   const after = reference.effects;
   if (before === null || after === null) return out;
   const withheld: Returned = { kind: "ok", value: { attempted: false, reason: "withheld" } };
-  out.push(["the admission call faulted: withheld, nothing recorded", { returned: withheld, state: s0 }]);
-  const admittedCalls = { decided: before.calls.decided + 1, invoked: before.calls.invoked };
+  const unavailable: Returned = { kind: "ok", value: { attempted: false, reason: "contract_unavailable" } };
+  // K2.2a: the port's calls so far, and the no-record states they leave.
+  const checked = before.calls.checked ?? 0;
+  const calls = (checks: number, decided: number): EffectsState["calls"] => ({ checked: checked + checks, decided: before.calls.decided + decided, invoked: before.calls.invoked });
+  const madeChecks = (after.calls.checked ?? 0) - checked;
+  if (madeChecks >= 1) {
+    out.push(["contract check 1 faulted before its call: contract_unavailable, nothing recorded", { returned: unavailable, state: withEffects(s0, { calls: calls(0, 0) }) }]);
+    out.push(["contract check 1's answer could not be read: contract_unavailable, nothing recorded", { returned: unavailable, state: withEffects(s0, { calls: calls(1, 0) }) }]);
+    out.push(["threw after contract check 1, before the admission", { returned: threw(k), state: withEffects(s0, { calls: calls(1, 0) }) }]);
+  }
+  const admittedCalls = { ...calls(1, 1) };
+  if (madeChecks >= 1) out.push(["the admission call faulted: withheld, nothing recorded", { returned: withheld, state: withEffects(s0, { calls: calls(1, 0) }) }]);
   if (after.calls.decided === before.calls.decided + 1) {
     const admitted = withEffects(s0, { calls: admittedCalls });
     out.push(["threw after the admission, before the attempt was recorded", { returned: threw(k), state: admitted }]);
     out.push(["the admission callback faulted inside: withheld, nothing recorded", { returned: withheld, state: admitted }]);
+    out.push(["contract check 2 faulted before its call: contract_unavailable, nothing recorded", { returned: unavailable, state: admitted }]);
+    if (madeChecks >= 2) {
+      const twice = withEffects(s0, { calls: calls(2, 1) });
+      out.push(["contract check 2's answer could not be read: contract_unavailable, nothing recorded", { returned: unavailable, state: twice }]);
+      out.push(["threw after contract check 2, before the attempt was recorded", { returned: threw(k), state: twice }]);
+    }
   }
+  // K2.2a: a refusal verdict, recorded after the re-check: a fault before the record leaves nothing.
+  const refusalsBefore = before.view.refusals ?? [];
+  const refusalsAfter = after.view.refusals ?? [];
+  // A fault before the record leaves `s0` with the port's calls made, which the classes above already
+  // name; after the record nothing is intercepted, so the recorded refusal is `completed`.
+  if (refusalsAfter.length === refusalsBefore.length + 1) out.push(["threw after the refusal was recorded", { returned: threw(k), state: reference }]);
   const row = after.view.attempts.length === before.view.attempts.length + 1 ? after.view.attempts.at(-1) : undefined;
   if (row !== undefined) {
     const recorded = (handoff: string, failure: string | null, invoked: number): State =>
       withEffects(s0, {
         view: { ...before.view, attempts: [...before.view.attempts, { ...row, handoff, failure }] },
         pending: after.pending,
-        calls: { decided: admittedCalls.decided, invoked: before.calls.invoked + invoked },
+        calls: { ...admittedCalls, checked: after.calls.checked ?? checked, invoked: before.calls.invoked + invoked },
         probe: after.probe,
       });
     const failed: Returned = { kind: "ok", value: { attempted: true, attemptId: row.attemptId, handoff: "failed" } };

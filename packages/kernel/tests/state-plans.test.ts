@@ -476,6 +476,7 @@ describe("CR1-2: the owner's views alias nothing it holds", () => {
         intent: () => execution.intent("no-such-effect"),
         committed: () => execution.committed(Object.freeze({ activationId: first.activationId }) as never),
         attempted: () => execution.attempted("no-such-effect"),
+        refused: () => execution.refused("no-such-effect"), // K2.2a: whether a validation refusal is recorded
         attemptHandoff: () => execution.attemptHandoff("no-such-attempt"),
         pendingIntents: () => execution.pendingIntents(),
         effectsView: () => execution.effectsView(),

@@ -39,7 +39,7 @@ export interface Env {
   /** K2.1: the Effect-mode facade, or `null` for a K1-mode coordinator. */
   readonly effects: TestAdmissionModule.EffectTestFacade | null;
   /** K2.1: the admission and adapter calls so far. */
-  readonly counts: { decided: number; invoked: number };
+  readonly counts: { checked: number; decided: number; invoked: number };
   /** K2.1: an exchange a setup dispatched after the setup exchange, when a scenario needs one. */
   later: { readonly activationId: string; readonly writerEpoch: number; readonly baseProgressRevision: number } | null;
 }
@@ -72,7 +72,13 @@ export interface Scenario {
    * (`admit`, `deny`, or `reenter`: it asks for the same Effect again, then admits) and a counting adapter
    * (`handoff`, or `throw`).
    */
-  readonly effectMode?: { readonly limit?: number; readonly admission?: "admit" | "deny" | "reenter"; readonly adapter?: "handoff" | "throw" };
+  readonly effectMode?: {
+    readonly limit?: number;
+    readonly admission?: "admit" | "deny" | "reenter";
+    readonly adapter?: "handoff" | "throw";
+    /** K2.2a: the port answers `valid`, a refusal verdict, or an unusable answer. */
+    readonly contract?: "valid" | "refuse" | "unusable";
+  };
   /** K2.1: proposal keys of the setup exchange whose Effect IDs the attempt probe tries, last. */
   readonly probe?: readonly string[];
   /** K2.1: an `attemptEffect` scenario's declared answer: `attempted` or the refusal reason. */
@@ -314,6 +320,12 @@ export function faultKit(kernel: typeof KernelModule, harness: typeof HarnessMod
     { name: "K2.1 attempt: already attempted", control: "attemptEffect", expect: "accepted", answer: "already_attempted", exit: ["#attemptEffect", "already_attempted"], setup: (env) => { proposeInSetup("p0")(env); facade(env).attemptEffect({ executionId: env.executionId, effectId: effectIdOf(env, "p0") }); }, effectMode: {}, probe: ["p0"], call: attemptCall("p0") },
     { name: "K2.1 attempt: an unknown Effect", control: "attemptEffect", expect: "accepted", answer: "unknown_effect", exit: ["#attemptEffect", "unknown_effect"], setup: proposeInSetup("p0"), effectMode: {}, probe: ["p0"], call: attemptCall("nope") },
     { name: "K2.1 attempt: the Execution ended", control: "attemptEffect", expect: "accepted", answer: "execution_ended", exit: ["#attemptEffect", "execution_ended"], setup: (env) => { proposeInSetup("p0")(env); cancel(env); }, effectMode: {}, probe: ["p0"], call: attemptCall("p0") },
+
+    // -- K2.2a (design A-01 §1.3): the operation-contract checks around the test admission ----------
+    { name: "K2.2a attempt: refused, the input fails its contract", control: "attemptEffect", expect: "accepted", answer: "refused", exit: ["#attemptEffect", "refused"], setup: proposeInSetup("p0"), effectMode: { contract: "refuse" }, probe: ["p0"], call: attemptCall("p0") },
+    { name: "K2.2a attempt: refused, an unknown operation", control: "attemptEffect", expect: "accepted", answer: "refused", exit: ["#attemptEffect", "refused"], setup: (env) => answerOutcome(env, { effects: [{ ...eff("p0"), operation: "unknown" }] }), effectMode: {}, probe: ["p0"], call: attemptCall("p0") },
+    { name: "K2.2a attempt: an unusable contract answer", control: "attemptEffect", expect: "accepted", answer: "contract_unavailable", exit: ["#attemptEffect", "contract_unavailable"], setup: proposeInSetup("p0"), effectMode: { contract: "unusable" }, probe: ["p0"], call: attemptCall("p0") },
+    { name: "K2.2a attempt: answered from the recorded refusal", control: "attemptEffect", expect: "accepted", answer: "refused", exit: ["#attemptEffect", "refused"], setup: (env) => { proposeInSetup("p0")(env); facade(env).attemptEffect({ executionId: env.executionId, effectId: effectIdOf(env, "p0") }); }, effectMode: { contract: "refuse" }, probe: ["p0"], call: attemptCall("p0") },
   ];
 
   /**
@@ -330,7 +342,7 @@ export function faultKit(kernel: typeof KernelModule, harness: typeof HarnessMod
       ...(scenario.emissionsPerOutcome === undefined ? {} : { emissionsPerOutcome: scenario.emissionsPerOutcome }),
       ...(clock === undefined ? {} : { clock }),
     };
-    const counts = { decided: 0, invoked: 0 };
+    const counts = { checked: 0, decided: 0, invoked: 0 };
     let effects: TestAdmissionModule.EffectTestFacade | null = null;
     let coordinator: Kernel;
     const mode = scenario.effectMode;
@@ -351,7 +363,16 @@ export function faultKit(kernel: typeof KernelModule, harness: typeof HarnessMod
           return undefined;
         },
       };
-      const made = effectModules.testAdmission.createTestEffectCoordinator(options, { admission, adapter, ...(mode.limit === undefined ? {} : { effectsPerOutcome: mode.limit }) });
+      // K2.2a: a counting operation-contract port answering from the request alone (`mode.contract`).
+      const contracts = {
+        check(request: { readonly operation: string }): unknown {
+          counts.checked += 1;
+          if (mode.contract === "refuse") return { verdict: "invalid_input", contract: "sha256-sweep", issues: ["type exact "] };
+          if (mode.contract === "unusable") return { verdict: "valid" };
+          return request.operation === "unknown" ? { verdict: "unknown_operation" } : { verdict: "valid", contract: "sha256-sweep" };
+        },
+      };
+      const made = effectModules.testAdmission.createTestEffectCoordinator(options, { admission, adapter, contracts: contracts as never, ...(mode.limit === undefined ? {} : { effectsPerOutcome: mode.limit }) });
       coordinator = made.coordinator;
       effects = made.effects;
     }

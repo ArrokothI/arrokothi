@@ -71,7 +71,22 @@ export const LEGACY_BRIDGE: Zone = {
   roots: ["packages/sdk/src/legacy-bridge"],
 };
 
-export const ZONES: readonly Zone[] = [TARGET_KERNEL, LEGACY_CORE, RUNTIME_INTEGRATIONS, HOST_SDK, LEGACY_BRIDGE];
+/**
+ * K2.2a's operation contract (design A-03 §1.7): the catalog, gate and interpreter behind the Kernel's
+ * internal port (package entry `.`), and the stock producer (`./stock`), as two disjoint zones. Neither
+ * imports the other; only tests import either.
+ */
+export const OPERATION_CONTRACT: Zone = {
+  id: "operation-contract",
+  roots: ["packages/operation-contract/src/contract"],
+};
+
+export const OPERATION_CONTRACT_STOCK: Zone = {
+  id: "operation-contract-stock",
+  roots: ["packages/operation-contract/src/stock"],
+};
+
+export const ZONES: readonly Zone[] = [TARGET_KERNEL, LEGACY_CORE, RUNTIME_INTEGRATIONS, HOST_SDK, LEGACY_BRIDGE, OPERATION_CONTRACT, OPERATION_CONTRACT_STOCK];
 
 /**
  * The one zone that owns `file` (K1.4 design 02, D01-CHK-12): the zone whose matching root is
@@ -138,6 +153,12 @@ export interface BoundaryRules {
   readonly zoneRoots: readonly string[];
   /** Repo-relative files outside the zone that may nonetheless be imported. */
   readonly allowedLeaves: readonly string[];
+  /**
+   * K2.2a (design A-03 §1.7): another package's entry files the zone may import directly. The walk
+   * stops at an entry: what lies beyond it is governed by that package's own zone, not by this one's
+   * rules. Unlike a leaf, an entry is never traversed.
+   */
+  readonly allowedEntries?: readonly string[];
   /** External specifier prefixes that may be imported. */
   readonly allowedExternalPrefixes: readonly string[];
   /** Exact third-party specifiers that may be imported (no prefix extension). */
@@ -196,6 +217,7 @@ export function boundaryViolations(graph: ModuleGraph, rules: BoundaryRules): Bo
       const target = edge.resolution.file;
       if (isUnder(target, rules.zoneRoots)) continue;
       if (rules.allowedLeaves.includes(target)) continue;
+      if ((rules.allowedEntries ?? []).includes(target)) continue;
       violations.push({
         from: edge.from,
         specifier: edge.specifier,
@@ -415,6 +437,47 @@ export function zoneImportViolations(sources: ReadonlyMap<string, string>, rules
   }
   return out;
 }
+
+// -- K2.2a: the operation contract's direct edges (design A-03 §1.7) ---------------------------------
+
+const KERNEL_ENTRY = "packages/kernel/src/index.ts";
+const SDK_ENTRY = "packages/sdk/src/index.ts";
+
+export const OPERATION_CONTRACT_ENTRY_MODULES: readonly string[] = ["packages/operation-contract/src/contract/index.ts"];
+export const OPERATION_CONTRACT_STOCK_ENTRY_MODULES: readonly string[] = ["packages/operation-contract/src/stock/index.ts"];
+/** MCP's two entries: the legacy adapter (`.`) and K2.2a's producer (`./contract`). */
+export const MCP_ENTRY_MODULES: readonly string[] = ["packages/interoperability/mcp/src/index.ts", "packages/interoperability/mcp/src/import/contract.ts"];
+
+/** The contract root: its own directory, the Kernel's root entry and `node:crypto`. Never stock, the SDK or core. */
+export const OPERATION_CONTRACT_RULES: BoundaryRules = {
+  zoneRoots: OPERATION_CONTRACT.roots,
+  allowedLeaves: [],
+  allowedEntries: [KERNEL_ENTRY],
+  allowedExternalPrefixes: [],
+  allowedExternalSpecifiers: ["node:crypto"],
+};
+
+/** The stock producer: its own directory, the Kernel's and the SDK's root entries. Never core directly. */
+export const OPERATION_CONTRACT_STOCK_RULES: BoundaryRules = {
+  zoneRoots: OPERATION_CONTRACT_STOCK.roots,
+  allowedLeaves: [],
+  allowedEntries: [KERNEL_ENTRY, SDK_ENTRY],
+  allowedExternalPrefixes: [],
+  allowedExternalSpecifiers: [],
+};
+
+/**
+ * MCP's direct edges: its own directory, core's three published entries, the SDK's root (K2.2a) and the
+ * MCP SDK. Never `@arrokothi/kernel` or the contract package. Through the SDK it reaches the Kernel, only
+ * via the SDK's named importers (`SDK_KERNEL_IMPORTERS`); that reach is accepted and documented.
+ */
+export const MCP_RULES: BoundaryRules = {
+  zoneRoots: ["packages/interoperability/mcp/src"],
+  allowedLeaves: [],
+  allowedEntries: ["packages/core/src/execution-api.ts", "packages/core/src/ports/index.ts", "packages/core/src/reference/index.ts", SDK_ENTRY],
+  allowedExternalPrefixes: [],
+  allowedExternalSpecifiers: ["@modelcontextprotocol/client", "@modelcontextprotocol/server"],
+};
 
 // -- K1.4: the legacy bridge's structural rules (K14-3) ----------------------------------------------
 

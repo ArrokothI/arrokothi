@@ -68,8 +68,18 @@ export interface ActionAttempt {
   readonly effectId: EffectId;
   readonly ordinal: number;
   readonly admittedBy: string;
+  /** K2.2a: the contract check 2 answered `valid` with. */
+  readonly contract: string;
   handoff: AttemptHandoff;
   failure: string | null;
+}
+
+/** K2.2a: one permanent validation refusal of a committed intent. Never changes once recorded. */
+export interface ActionRefusal {
+  readonly effectId: EffectId;
+  readonly verdict: "retired_revision" | "invalid_input" | "unknown_operation" | "unknown_revision";
+  readonly contract: string | null;
+  readonly issues: readonly string[];
 }
 
 /** The unresolved exchange: its current attempt, its pinned batch, its delivery log and its holds. */
@@ -189,6 +199,8 @@ export interface ExecutionRecord {
   readonly losingIndex: Map<string, LosingOutcomeView>;
   /** K2.1: physical attempts, in recording order. Intents live in `acceptedOutcomes`. */
   readonly actionAttempts: ActionAttempt[];
+  /** K2.2a: validation refusals, at most one per Effect, in recording order. */
+  readonly actionRefusals: ActionRefusal[];
   /** The number of plans applied to this Execution: the basis a plan names. In no view or answer. */
   version: number;
 }

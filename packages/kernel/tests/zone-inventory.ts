@@ -93,10 +93,14 @@ export const FOREIGN_CALLS: ReadonlyMap<string, string> = new Map([
   // `#recordAttempt` re-establishes every check and binds its basis after it.
   ["#attemptEffect PrimordialReflectApply(mode.admission.decide, undefined, [view])", "the declared test admission's decision on a frozen Kernel-built intent view; it may reenter, and nothing is recorded until #recordAttempt revalidates after it"],
   ["#invokeAdapter PrimordialReflectApply(mode.invoke, mode.adapter, [requestOf(executionId, intent, attemptId), report])", "the trusted adapter's invoke with the frozen request and a fresh report capability, after the attempt is recorded (post-commit); its return value is never read"],
+  // K2.2a (design A-01 §1.3): the operation-contract port's `check`, read once at installation, called
+  // twice per attempt under the per-Effect guard; its answer is observed once by readContractAnswer and
+  // nothing is recorded until #recordRefusal or #recordAttempt revalidates after it.
+  ["#checkContract PrimordialReflectApply(mode.check, mode.contracts, [request])", "the trusted operation-contract port's check on a frozen Kernel-built request; it may reenter, a throw is unusable, and nothing is recorded until the commit revalidates after it"],
   // The internal test factory reaches the coordinator's private Effect machinery through the frozen
   // accessor its static block built. The analysis cannot resolve a call through that record, so it is
   // treated conservatively as foreign; the callees are the coordinator's own methods.
-  ["createTestEffectCoordinator access.install(coordinator, configuration.admission, configuration.adapter, limit as number)", "the coordinator's own #installEffects, through its static accessor"],
+  ["createTestEffectCoordinator access.install(coordinator, configuration.admission, configuration.adapter, configuration.contracts, limit as number)", "the coordinator's own #installEffects, through its static accessor"],
   ["createTestEffectCoordinator access.inspect(coordinator, caller, executionId)", "the coordinator's own #inspectEffects, through its static accessor"],
   ["createTestEffectCoordinator access.pending(coordinator)", "the coordinator's own #pendingEffects, through its static accessor"],
   ["createTestEffectCoordinator access.attempt(coordinator, key)", "the coordinator's own #attemptEffect, through its static accessor"],

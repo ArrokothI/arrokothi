@@ -160,7 +160,7 @@ describe("MCP is an adapter dependency, never a kernel one", () => {
     for (const path of await tsFilesUnder(MCP_SRC)) {
       const source = await readFile(resolve(MCP_SRC, path), "utf8");
       for (const specifier of specifiersIn(source)) {
-        if (specifier.startsWith("@arrokothi/core") || specifier.startsWith(".") || specifier.startsWith("@modelcontextprotocol")) {
+        if (specifier.startsWith("@arrokothi/core") || specifier.startsWith(".") || specifier.startsWith("@modelcontextprotocol") || specifier === "@arrokothi/sdk") { // K2.2a: the producer's codec, exactly (design A-03 §1.7)
           continue;
         }
         violations.push(`${path} imports ${specifier}`);

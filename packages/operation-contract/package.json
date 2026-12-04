@@ -1,0 +1,19 @@
+{
+  "name": "@arrokothi/operation-contract",
+  "version": "0.8.1",
+  "private": true,
+  "description": "K2.2a operation contract (private): the catalog of declared operations and pinned revisions, the enforced JSON Schema subset gate and its in-house interpreter behind the Kernel's internal operation-contract port, and the stock schema producer. Only tests wire it to the Kernel.",
+  "type": "module",
+  "exports": {
+    ".": "./src/contract/index.ts",
+    "./stock": "./src/stock/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "sideEffects": false,
+  "dependencies": {
+    "@arrokothi/kernel": "0.8.1",
+    "@arrokothi/sdk": "0.8.1"
+  }
+}

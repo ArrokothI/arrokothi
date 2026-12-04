@@ -157,7 +157,7 @@ describe("K1.0 target Kernel landing zone", () => {
     // `outcome.ts`, which reads the Outcome envelope and the exchange controls, and `envelope.ts`,
     // which holds the own-field observation helpers K1.1 wrote in `coordinator.ts` so both boundaries
     // share one copy. K1.3 added `time.ts`, the injected clock's reading, and `waits.ts`, the pure wait
-    // semantics (eligibility, the alternative grammar, wait-ended selection). K2.1: `effect-dispatch.ts` (its factory `test-admission.ts` is not reachable).
+    // semantics (eligibility, the alternative grammar, wait-ended selection). K2.1: `effect-dispatch.ts` (its factory `test-admission.ts` is not reachable). K2.2a: `operation-port.ts`, the internal operation-contract port.
     assert.deepEqual(files, [
       "packages/kernel/src/canonical-bytes.ts",
       "packages/kernel/src/coordinator.ts",
@@ -167,7 +167,7 @@ describe("K1.0 target Kernel landing zone", () => {
       "packages/kernel/src/index.ts",
       "packages/kernel/src/inspection.ts",
       "packages/kernel/src/lifecycle.ts",
-      "packages/kernel/src/outcome.ts",
+      "packages/kernel/src/operation-port.ts", "packages/kernel/src/outcome.ts",
       "packages/kernel/src/own-array.ts",
       "packages/kernel/src/plan.ts",
       "packages/kernel/src/refusal.ts",
@@ -509,8 +509,8 @@ describe("K1.0 legacy quarantine", () => {
     // named exactly rather than excluded by directory, so a second importer under `architecture/`
     // would still fail this check.
     // K1.4 adds the SDK host and bridge files that reach the Kernel through its package root
-    // (owner choices 01 Q1); they are named exactly in SDK_KERNEL_IMPORTERS. K1.4-candidate adds the K0 fixture's real-Kernel candidate, named on the list's last line (no line is added: the evidence register keys on line numbers).
-    const VERIFIERS = [
+    // (owner choices 01 Q1); they are named exactly in SDK_KERNEL_IMPORTERS. K1.4-candidate adds the K0 fixture's real-Kernel candidate, named on the list's last line (no line is added: the evidence register keys on line numbers). K2.2a adds the operation contract's two Kernel importers, each through the package root (design A-03 §1.7), on the list's first line.
+    const VERIFIERS = ["packages/operation-contract/src/contract/catalog.ts", "packages/operation-contract/src/stock/index.ts",
       ...SDK_KERNEL_IMPORTERS,
       // K1.4: the bridge corpus forces a Kernel refusal of the Driver's Outcome (B-PROTOCOL-HOLD).
       "packages/sdk/tests/bridge-deadline-cancel.test.ts",
