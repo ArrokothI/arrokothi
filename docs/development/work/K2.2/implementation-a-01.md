@@ -18,7 +18,11 @@
   `~/.local/share/arrokothi/node-v26.10.0-darwin-arm64/bin`, npm 11.19.1, Python 3, `gh`. No subagents. It wrote
   designs A-01 to A-03 and the addendum; it is not a design checker or the reviewer.
 - **Branch:** `claude/k2.2a`. Base B `f06255adea229d1764c8264e2f0340ae74ab642a`, merged into the branch at
-  `8369922c` (no rebase; design A-02 "Base"). Payload C `128d922e1bf7bbc8bc10edc0af624857de94f13b`: the build `d76709a4` and a fix commit that drops an extra blank line at the end of two new test files, which the `candidate` check's whitespace rule refused. No earlier review of a build.
+  `8369922c` (no rebase; design A-02 "Base"). Payload C `0b201575fed4f99d50ee10e478ec75e9fb02bcf5`: the build `d76709a4`; `128d922e`, which drops an extra blank line at the end of two
+  new test files (the `candidate` check's whitespace rule); `04218acb`, the first H; and `0b201575`, which drops the
+  import-only test entry that Packet verify run `47422575897` refused at `128d922e` (deviation 1). C therefore
+  holds the first versions of this report and the 007 row, and H replaces both. No review of either
+  candidate has started.
 - **Candidate H:** the commit containing this report. C..H changes exactly the spec's administrative
   allowlist: this report and the 007 row.
 - **Push:** C is pushed before the CI dispatch; H's SHA goes in the external handoff.
@@ -30,13 +34,13 @@
 | **The contract package** (`@arrokothi/operation-contract`, private; entries `.` and `./stock`). The subset tables, profile tag and fingerprint source; identity text and bounded issue text; own-member reads; the gate; the interpreter with its two module-internal work counters; the catalog (`declare`, `retire`, `check`, `inspect`) and the contract digest. The stock producer `stockSchema` | `packages/operation-contract/src/contract/{subset,text,json,gate,interpreter,catalog,index}.ts`, `src/stock/index.ts`, `package.json` |
 | **The Kernel port and admission.** The internal port, the answer reader and the request builder; the factory requires `contracts`; `attemptEffect` gains `refused` and `contract_unavailable` and calls check 1, the test admission and check 2 under the guard, then one commit; the `action_refusal` plan, its owner arm and record; the attempt row's `contract`; the intent's accepted canonical text (`inputText`, in no view); the Effects view's `refusals` | `packages/kernel/src/operation-port.ts` (new), `coordinator.ts`, `effect-dispatch.ts`, `plan.ts`, `state.ts`, `state-records.ts`, `test-admission.ts`, `index.ts` (header), `package.json` (description) |
 | **The MCP producer.** `mcpToolSchemas` and `mcpToolRevision` on the one validated `tools/list` request, as the package's `./contract` entry (`.` and its closure unchanged); MCP's manifest adds that export and `@arrokothi/sdk` | `packages/interoperability/mcp/src/import/contract.ts` (new), `package.json`; the translator's header (`from-json-schema.ts`) |
-| **The case manifest and its runners.** The generator, the committed expectation set (4,231 rows, 143 template dispositions), the guard and its negative controls, the contract-scope runner, the G family | `packages/operation-contract/tests/{cases,support,declarations.test,manifest.test,subset.test}.ts`, `expected-cases.json`; `tests/conformance/operation-contract/contract-package.test.ts` |
+| **The case manifest and its runners.** The generator, the committed expectation set (4,231 rows, 143 template dispositions), the guard and its negative controls, the contract-scope runner, the G family | `packages/operation-contract/tests/{cases,support,declarations.test,manifest.test,subset.test}.ts`, `expected-cases.json` |
 | **MCP and Kernel runners.** Family M and every MCP row on the real 2.0.0 client; the direction check. The Kernel scope (P, R-INPUT, R-REF, R-DIAG, R-Q6, U, O, B, M8), the check-2 ablation, and the sweep's K2.2a scenarios with their oracle controls | `packages/interoperability/mcp/tests/operation-contract.test.ts`; `packages/kernel/tests/contract-{admission.test,kit,ablation.test,ablation-child,oracle.test}.ts` |
 | **The module-graph guard.** Two contract zones, `allowedEntries` (stop at a package entry), the contract, stock and MCP rules; nine planted edges, the positive control and the real tree; the quarantine's two new importers; MCP's direct specifiers add `@arrokothi/sdk` | `tests/conformance/architecture/{boundary-policy.ts,operation-contract-boundaries.test.ts,kernel-landing-zone.test.ts,mcp-boundaries.test.ts,kernel-state-ownership.test.ts}`, `tests/conformance/legacy-mapping.json` |
 | **K2.1's tests and guards, extended.** The kit installs a real catalog; two attempt-row expectations gain `contract`; the surface probe injects `contracts`; planner, arm, commit and writer tables; the port call and the `check` host read inventoried; the reader witness; the poison catalog's two refusal windows and its fake port; the sweep's port, `checked` count, four K2.2a scenarios and the oracle's port decisions; K2.1's pinned attempt classes | `packages/kernel/tests/{effects-kit.ts,effects-dispatch.test.ts,effects-surface.test.ts,control-commits.test.ts,ambient-reads.test.ts,state-plans.test.ts,poison-catalog.test.ts,fault-oracle.test.ts,zone-analysis.ts,zone-inventory.ts}`, `sweep/fault-{scenarios,oracle}.ts` |
 | **Packet-tool fixtures.** Two source files in the value-cost inventory (`operation-port.ts`, MCP's `contract.ts`; the contract package is outside that registry's source trees); the test counts of the eight families that run `control-commits.test.ts` (+2) and of `fault-oracle.test.ts` (382 → 398); the regenerated derived preserved table | `tests/fixtures/packet-tools/{value-cost-source-files,k13-controls,state-owner-controls,oracle-controls,adoption}.json` |
 | **Workspace.** The new workspace and `test:operation-contract`; the lockfile adds only the workspace, its link and MCP's SDK dependency | `package.json`, `package-lock.json` |
-| **Documents.** 002's "Operation contract (K2.2a)" section and K2.1-section updates; `OPEN(K2.2)` closed in the Operation concept; the external-protocols wording; rewrite-index; the ownership inventory; 017 L-46, L-48, L-49 updated, L-50 and L-51 added | see the [claims inventory](claims-inventory-a.md) |
+| **Documents.** 002's "Operation contract (K2.2a)" section and K2.1-section updates; `OPEN(K2.2)` closed in the Operation concept; the external-protocols wording; rewrite-index; the ownership inventory; 017 L-46, L-48, L-49 updated, L-50, L-51 and L-52 added; the testing section's representative commands name `test:operation-contract` | see the [claims inventory](claims-inventory-a.md) |
 | **Packet records.** Addendum 01 (before code), claims inventory, verification spec | `docs/development/work/K2.2/` |
 
 Preserved at B and checked by the spec: `tests/conformance/k0`, `tests/conformance/k0-candidate`,
@@ -119,12 +123,21 @@ dependency added (K22a-5 does not apply, owner choice A-01 decision 1).
 
 ## Deviations from the designs, and self-found gaps
 
-1. **The root `test` script is unchanged (A-02 §5 said the package joins it).** TOOLS-01's sealed
-   verification catalog (`docs/development/work/TOOLS-01/checks.json`, the adoption corpus's `verification`)
-   pins the script's exact text, so adding a glob fails `corpus` with "catalog script drift: test". The
-   package's tests run in `npm test` through `tests/conformance/operation-contract/contract-package.test.ts`,
-   which imports them (the script's `tests/conformance/*/*.test.ts` glob selects it), and directly through
-   the new `test:operation-contract`. Self-found by a regeneration dry run.
+1. **`npm test` does not run the contract package's tests (A-02 §5 said the package joins the root test
+   script).** TOOLS-01's sealed verification catalog (`docs/development/work/TOOLS-01/checks.json`, the
+   adoption corpus's `verification`, also read by the node-floor tooling) pins the script's exact text, so
+   adding a glob fails `corpus` with "catalog script drift: test" (self-found by a regeneration dry run).
+   The first candidate (`128d922e`) instead imported the package's three test files from
+   `tests/conformance/operation-contract/contract-package.test.ts`. Packet verify run `47422575897` refused
+   that: the verify tool credits each test to the file that defines it, so the entry file reported no
+   result and the three files were outside the script's globs (`repository-tests`: 5,615 tests and 0
+   failures, but the catalog was invalid). Moving the files under `tests/conformance/` fails the preserved
+   architecture test "conformance tests use published package surfaces"
+   (`legacy-core-boundaries.test.ts:161`), and `subset.test.ts` needs the package's internals. The owner
+   chose, in the implementer's session on 2026-12-04, "Drop the shim (C)": the entry file and its
+   legacy-mapping row are deleted; the tests stay in `packages/operation-contract/tests/` and run in the
+   spec's `k22a-contract-tests` and in `npm run test:operation-contract`; `repository-tests`' floor is
+   5,593; [017](../../017-known-limitations.md) L-52 records the gap and its cause, and 002 names the command.
 2. **The fault sweep and the poison catalog use a fake port, not the catalog.** A-02 §5 says K1 and K2.1
    checks run "with a real catalog in K2.1's kit"; the kit does. The sweep wraps every intercepted
    intrinsic before the Kernel loads, so the catalog would capture wrapped intrinsics and faults would land
@@ -160,10 +173,18 @@ dependency added (K22a-5 does not apply, owner choice A-01 decision 1).
 
 ## Validation
 
-- **Packet verify** at C: run [`47422575897`](https://github.com/ArrokothI/arrokothi/actions/runs/47422575897)
-  (`packet-verify.yml`, spec [`verification-a.json`](verification-a.json)). Its result is not known at H and
-  is not claimed here. An earlier dispatch, run `47422150624` at `d76709a4`, was cancelled about ten minutes
-  in, when the local `candidate` check found the two blank lines; it validated a superseded payload.
+- **Packet verify** at C: run [`47450547984`](https://github.com/ArrokothI/arrokothi/actions/runs/47450547984) (`packet-verify.yml`, spec
+  [`verification-a.json`](verification-a.json)). Its result is not known at H and is not claimed here.
+- **Packet verify at the first candidate** (`128d922e`): run
+  [`47422575897`](https://github.com/ArrokothI/arrokothi/actions/runs/47422575897) answered `attention_required`. One check failed:
+  `repository-tests`, whose catalog was invalid (deviation 1) although its 5,615 tests had 0 failures and
+  none cancelled, skipped or todo. The other 20 checks passed: tool tests (777), inventory, adoption,
+  dimensions, the registered, refusal and value-cost mutants, both censuses, typecheck, K2.1's Effect tests
+  (81), the K2.2a set (362), the archive tests (4), the kernel sweeps, the race search, value-cost dimensions
+  and continuations, the example tests (18), builder-docs and the area gate. C differs from `128d922e` only
+  in the files `0b201575` changes and in the first versions of this report and the 007 row. An earlier
+  dispatch, run `47422150624` at `d76709a4`, was cancelled about ten minutes in, when the local `candidate`
+  check found the two blank lines; it validated a superseded payload.
 - **`candidate`** on C and a trial H with this report's administrative scope: `facts_verified`.
 - **Local runs on the owner's Mac** (Darwin arm64, Node v26.10.0, npm 11.19.1, Python 3). `b4cf0d0e` has
   `d76709a4`'s tree, which differs from C only in those two trailing blank lines; `98a372b9` differs from
@@ -184,14 +205,21 @@ dependency added (K22a-5 does not apply, owner choice A-01 decision 1).
   - `inventory`: `provenance_verified`. `coverage`: `coverage_reported`. Mutants at `98a372b9`: registered
     `selected_cases_passed`, 356 killed (2,385 s); refusal guards `selected_cases_passed`, 358 killed. At
     `b4cf0d0e`: value-cost `selected_cases_passed`, 238 killed.
+  - At C (`0b201575`), with the checkout made pristine the same way: a dry `regenerate` answered
+    `table_current` (1,272 members, none changed; statuses as at B), `corpus` `mappings_complete`,
+    `inventory` `provenance_verified` and `coverage` `coverage_reported`. `regenerate` and `corpus` ran
+    through the wrapper described below, here with one more log line per catalog: `repository-tests` valid over 240 files, 5,593 tests,
+    all passed, none refused or unselected (`capture-stop.test.ts` included, on a quieter host). Architecture
+    tests 406/406, `npm run typecheck`, `npm run check:builder-docs`, and the K2.2a set 362/362.
   - Not run locally: the archive tests (they need the pinned evidence snapshot), value-cost dimensions and
     continuations (SDK capture, unchanged at B); Packet verify runs them.
-  - `npm test`: 5,612 of 5,613 at an earlier candidate (C has two more tests, so the spec's floor is 5,615). The one failure,
+  - `npm test`: 5,612 of 5,613 at an earlier candidate. The one failure,
     `packages/sdk/tests/capture-stop.test.ts` "the declared small continuation subset has no work after a
     stop", is the test's own 900 s `execFileSync` budget for `tests/tooling/capture-continuations.mjs small`;
     it took 983 s here, both in the full suite and alone. That child copies only
     `packages/sdk/src/internal` (unchanged at B) and reads nothing this packet changed; this Mac ran at a
-    load average near 16 on 8 cores from unrelated processes throughout. CI is the gate for it.
+    load average near 16 on 8 cores from unrelated processes throughout. In run `47422575897` the whole
+    suite passed on CI, `capture-stop.test.ts` included.
 - **The census and this host.** The adoption census runs each scoped test file in the whole-suite catalog
   run and again under the read trace. Under this host's load, the first two local regenerations marked all
   105 members of `packages/sdk/tests/value-capture.test.ts` (unchanged since B; its bounded children have
@@ -202,14 +230,15 @@ dependency added (K22a-5 does not apply, owner choice A-01 decision 1).
   `regenerate --write`: 1,272 members, statuses equal to B's (985 unread, 263 refused, 1 superseded, 23
   preserved); derived fields change where production reads now include the new Kernel module.
   `corpus` at `98a372b9`: `mappings_complete` (1,549 origins, 621 counterexamples, 26 families, 74 suite
-  targets, register 1,211 entries as at B, no pending origin). A last dry `regenerate` at `b4cf0d0e` (C's
-  tree) answered `table_current`, with no member changed.
+  targets, register 1,211 entries as at B, no pending origin). A dry `regenerate` at `b4cf0d0e` (the first
+  C's tree) answered `table_current`, with no member changed; so did the one at C, above.
 
 ## Limits and risks
 
 - 017: L-46 to L-49 as updated; **L-50** (the legacy schema path is not lossless; repair before any packet
-  routes the legacy capability path onto the operation contract) and **L-51** (the check's work bound is
-  about 8.6 × 10⁹ steps within the core limits; no index or fuel limit) are new. L-28 still bounds the
+  routes the legacy capability path onto the operation contract), **L-51** (the check's work bound is
+  about 8.6 × 10⁹ steps within the core limits; no index or fuel limit) and **L-52** (`npm test` does not
+  run the contract package's tests, because TOOLS-01's sealed catalog pins the root script) are new. L-28 still bounds the
   fault claim.
 - The interpreter's meaning is pinned by the manifest's rows and the fingerprint by the tables; a change to
   either changes the profile tag. Effect mode, the port and the catalog stay reachable only by convention
