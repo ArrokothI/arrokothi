@@ -1,0 +1,8 @@
+revision=6b733723ccb5c472ae5dbd6b22e148dd875c369a
+spec=docs/development/work/K2.2/verification-a.json
+head=6b733723ccb5c472ae5dbd6b22e148dd875c369a
+node=v26.10.0 npm=11.19.1 python=Python 3.13.18
+runner=Linux x86_64 cpus=4
+started=2026-12-05T12:25:41Z
+finished=2026-12-05T14:31:08Z
+exit=0

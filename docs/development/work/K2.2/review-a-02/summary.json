@@ -1,0 +1,115 @@
+{
+  "candidateProduct": "6b733723ccb5c472ae5dbd6b22e148dd875c369a",
+  "node": "v26.10.0",
+  "command": [
+    "node",
+    "--test",
+    "--experimental-strip-types",
+    "packages/operation-contract/tests/declarations.test.ts",
+    "packages/operation-contract/tests/manifest.test.ts",
+    "packages/operation-contract/tests/subset.test.ts",
+    "packages/interoperability/mcp/tests/operation-contract.test.ts",
+    "packages/kernel/tests/contract-admission.test.ts",
+    "packages/kernel/tests/contract-ablation.test.ts",
+    "packages/kernel/tests/contract-oracle.test.ts",
+    "packages/kernel/tests/effects-surface.test.ts",
+    "tests/conformance/architecture/operation-contract-boundaries.test.ts",
+    "tests/conformance/architecture/kernel-landing-zone.test.ts",
+    "tests/conformance/architecture/mcp-boundaries.test.ts"
+  ],
+  "runs": {
+    "control": {
+      "observation": {
+        "bareEnum": {
+          "verdict": "invalid_input",
+          "issues": [
+            "enum exact /v"
+          ],
+          "attempted": false,
+          "adapterCalls": 0,
+          "refusal": "invalid_input"
+        },
+        "toolName": {
+          "alpha": "sha256-ebe1f2fcda43966095ff9abd8083eda6486ce8a59a12b8b34344348399ac190b",
+          "omega": "sha256-da4dfcfda415aea8f510c1126e6a62ca03c5c01765eb1d7e943ecb8ab4d2c401",
+          "distinct": true
+        }
+      },
+      "suiteExit": 0,
+      "counts": {
+        "tests": 364,
+        "pass": 364,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "failedTests": [],
+      "logSha256": "61e459a517be189d2b4bfd4392de42b7a4744c0e1c1f9f72606fb0e921f9bc7c"
+    },
+    "bare-enum": {
+      "observation": {
+        "bareEnum": {
+          "verdict": "valid",
+          "issues": [],
+          "attempted": true,
+          "adapterCalls": 1,
+          "refusal": null
+        },
+        "toolName": {
+          "alpha": "sha256-ebe1f2fcda43966095ff9abd8083eda6486ce8a59a12b8b34344348399ac190b",
+          "omega": "sha256-da4dfcfda415aea8f510c1126e6a62ca03c5c01765eb1d7e943ecb8ab4d2c401",
+          "distinct": true
+        }
+      },
+      "suiteExit": 1,
+      "counts": {
+        "tests": 364,
+        "pass": 360,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "failedTests": [
+        "P and R-INPUT: each valid S instance is attempted once with the exact request; each invalid one is refused and recorded",
+        "the Kernel scope executed exactly its committed rows, each once, with the committed observation",
+        "the MCP scope executed exactly its committed rows, each once, with the committed observation",
+        "the contract scope executed exactly its committed rows, each once, with the committed observation"
+      ],
+      "logSha256": "0dc6cb8655c233ca9a4f3d62b20e600712de8cdfd056a062221400aac01a5cf0"
+    },
+    "mcp-name": {
+      "observation": {
+        "bareEnum": {
+          "verdict": "invalid_input",
+          "issues": [
+            "enum exact /v"
+          ],
+          "attempted": false,
+          "adapterCalls": 0,
+          "refusal": "invalid_input"
+        },
+        "toolName": {
+          "alpha": "sha256-1636bc1f49bd11a6808dd7af74239f56e9816072864cc13e0787a847c787fd8b",
+          "omega": "sha256-1636bc1f49bd11a6808dd7af74239f56e9816072864cc13e0787a847c787fd8b",
+          "distinct": false
+        }
+      },
+      "suiteExit": 1,
+      "counts": {
+        "tests": 364,
+        "pass": 362,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "failedTests": [
+        "revision vectors (K22A-R01-02): the revision covers the tag, the name's length and contents, and the schema bytes",
+        "the MCP scope executed exactly its committed rows, each once, with the committed observation"
+      ],
+      "logSha256": "ce1e1b2d4054bac74bccf6161ce12fca66fa6c221fa569cbaca153949fefe320"
+    }
+  }
+}
