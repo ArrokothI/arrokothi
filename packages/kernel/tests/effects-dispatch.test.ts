@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { effectIdOf } from "../src/effect-dispatch.ts";
 import type { ActionReport } from "../src/test-admission.ts";
 import { accepted, refused } from "./harness.ts";
-import { author, bytes, dispatchNext, effect, effectKernel, effectsOf, openExchange, snapshot, submit, type EffectKernel, type Open } from "./effects-kit.ts";
+import { author, bytes, dispatchNext, effect, effectKernel, effectsOf, kitContract, openExchange, snapshot, submit, type EffectKernel, type Open } from "./effects-kit.ts";
 
 /** Accepts one Outcome proposing `keys` and returns the Effect IDs, in proposed order. */
 function propose(env: EffectKernel, open: Open, keys: readonly string[]): string[] {
@@ -41,7 +41,8 @@ describe("K21-5: dispatch reads committed records and records the attempt first"
     const answer = attempt(env, open, e1!);
     assert.equal(answer.attempted, true);
     assert.ok(answer.attempted);
-    assert.deepEqual(seen, [[{ attemptId: answer.attemptId, effectId: e1, ordinal: 1, admittedBy: "k21.test-admission", handoff: "pending", failure: null, evidence: "none" }]]);
+    // K2.2a: the row carries the contract check 2 answered with.
+    assert.deepEqual(seen, [[{ attemptId: answer.attemptId, effectId: e1, ordinal: 1, admittedBy: "k21.test-admission", contract: kitContract(env), handoff: "pending", failure: null, evidence: "none" }]]);
     assert.equal(answer.handoff, "handed_off");
     assert.deepEqual(env.spies.invoked[0], { executionId: open.executionId, effectId: e1, attemptId: answer.attemptId, operation: "publish_report", operationRevision: "2", input: { reportRef: "p0" } });
   });
@@ -119,6 +120,7 @@ describe("K21-6: one failed attempt disturbs nothing else", () => {
       effectId: e1,
       ordinal: 1,
       admittedBy: "k21.test-admission",
+      contract: kitContract(env),
       handoff: "failed",
       failure: "container lost after commit",
       evidence: "none",

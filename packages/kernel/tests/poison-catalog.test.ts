@@ -385,6 +385,8 @@ function effectCatalog(
       { driver: effectDriver },
       {
         admission: declareTestAdmission("k21.catalog", (view) => (view.proposalKey === "deny" ? "deny" : "admit")),
+        // K2.2a: a port answering from its request alone, so no poison window reaches outside the Kernel.
+        contracts: { check: (request: { readonly operation: string }) => (request.operation === "unknown" ? { verdict: "unknown_operation" } : { verdict: "valid", contract: "sha256-catalog" }) } as never,
         adapter: {
           invoke(_request: unknown, report: ActionReport): undefined {
             recordOwn(reports, report);
@@ -420,8 +422,10 @@ function effectCatalog(
   ecall("submitOutcome (Effect mode): an Effect that cannot be observed", () =>
     ek.submitOutcome(who, effectOutcome(firstOpen, { effects: proxy([proposal("p0")], { getOwnPropertyDescriptor: (target, key) => { if (key === "0") throw new Error("no element"); return plainOwn(target, key); } }) }), firstGrant),
   );
-  ecall("submitOutcome (Effect mode): three intents", () => ek.submitOutcome(who, effectOutcome(firstOpen, { effects: [proposal("p0"), proposal("p1"), proposal("deny")] }), firstGrant));
-  ecall("submitOutcome (Effect mode): exact replay", () => ek.submitOutcome(who, effectOutcome(firstOpen, { effects: [proposal("p0"), proposal("p1"), proposal("deny")] }), firstGrant));
+  // K2.2a: a fourth intent names an operation the port does not know, so its attempt is refused.
+  const intents = () => [proposal("p0"), proposal("p1"), proposal("deny"), proposal("refuse", { operation: "unknown" })];
+  ecall("submitOutcome (Effect mode): four intents", () => ek.submitOutcome(who, effectOutcome(firstOpen, { effects: intents() }), firstGrant));
+  ecall("submitOutcome (Effect mode): exact replay", () => ek.submitOutcome(who, effectOutcome(firstOpen, { effects: intents() }), firstGrant));
   ecall("inspectEffects", () => facade.inspectEffects(who, effectId));
   ecall("inspectEffects: hidden from another scope", () => facade.inspectEffects(caller("elsewhere", "tenant-b"), effectId));
   const pendingKeys = ecall("pendingEffects", () => facade.pendingEffects()) as { executionId: string; effectId: string }[];
@@ -431,6 +435,8 @@ function effectCatalog(
   ecall("attemptEffect: an unknown Effect", () => facade.attemptEffect({ executionId: effectId, effectId: "no-such-effect" }));
   ecall("attemptEffect: an unobservable key", () => facade.attemptEffect(proxy({ executionId: effectId, effectId: "x" }, { getOwnPropertyDescriptor: () => { throw new Error("unobservable"); } }) as never));
   ecall("attemptEffect: a second attempt pending", () => facade.attemptEffect(pendingKeys[1] as never));
+  ecall("attemptEffect: a refusal verdict recorded", () => facade.attemptEffect(pendingKeys[3] as never));
+  ecall("attemptEffect: answered from the recorded refusal", () => facade.attemptEffect(pendingKeys[3] as never));
   ecall("report.failed: a reason that is not text", () => (reports[0] as ActionReport).failed({ message: "object" }));
   ecall("report.handedOff: after the failure (inert)", () => (reports[0] as ActionReport).handedOff());
   ecall("report.handedOff: the other attempt", () => (reports[1] as ActionReport).handedOff());

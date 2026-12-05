@@ -166,12 +166,14 @@ import {
 } from "./identity.ts";
 import type { CancellationView, EmissionView, ExecutionView, MailboxDisposition, RecoveryHistoryRecord, TerminalResultView } from "./inspection.ts";
 import { isTerminal, type ExecutionState } from "./lifecycle.ts";
+import { operationRequestOf, readContractAnswer, type ContractReading, type OperationCheckRequest } from "./operation-port.ts";
 import { appendAllOwn, appendOwn, mapOwn, readAt } from "./own-array.ts";
 import {
   holdsOf,
   QUEUED,
   type AcceptedOutcome,
   type ActionAttemptPlan,
+  type ActionRefusalPlan,
   type CancellationDecision,
   type CancellationPlan,
   type ControlPlan,
@@ -463,10 +465,18 @@ interface AdapterHolder {
   readonly invoke?: unknown;
 }
 
+/** K2.2a: an operation-contract port as installation reads it: `check` is resolved on its own chain. */
+interface ContractsHolder {
+  readonly check?: unknown;
+}
+
 /** K2.1: a coordinator's Effect mode, installed once by the internal test factory. */
 interface EffectMode {
   readonly admission: TestAdmission;
   readonly adapter: AdapterHolder;
+  /** K2.2a: the operation-contract port, and its `check`, resolved on its own chain at installation. */
+  readonly contracts: ContractsHolder;
+  readonly check: (...args: never[]) => unknown;
   /** The adapter's `invoke`, resolved on its own chain at installation. */
   readonly invoke: (...args: never[]) => unknown;
   readonly limit: number;
@@ -490,7 +500,7 @@ interface AdmissionGuard {
 
 /** K2.1: what the internal test factory reaches the coordinator's private Effect machinery through. */
 export interface EffectAccess {
-  readonly install: (coordinator: ExecutionCoordinator, admission: TestAdmission, adapter: AdapterHolder, limit: number) => void;
+  readonly install: (coordinator: ExecutionCoordinator, admission: TestAdmission, adapter: AdapterHolder, contracts: ContractsHolder, limit: number) => void;
   readonly inspect: (coordinator: ExecutionCoordinator, caller: AuthenticatedCaller, executionId: string) => Result<EffectsView, RefusalRecord>;
   readonly pending: (coordinator: ExecutionCoordinator) => EffectKey[];
   readonly attempt: (coordinator: ExecutionCoordinator, key: EffectKey) => EffectAttemptAnswer;
@@ -507,6 +517,9 @@ export const effectModeAccess = (): EffectAccess => {
 const NO_INTENTS: readonly EffectIntentRecord[] = PrimordialObjectFreeze([] as EffectIntentRecord[]);
 const NO_BINDINGS: readonly EffectBinding[] = PrimordialObjectFreeze([] as EffectBinding[]);
 const UNKNOWN_EFFECT: EffectAttemptAnswer = PrimordialObjectFreeze({ attempted: false as const, reason: "unknown_effect" as const });
+const REFUSED: EffectAttemptAnswer = PrimordialObjectFreeze({ attempted: false as const, reason: "refused" as const });
+const CONTRACT_UNAVAILABLE: EffectAttemptAnswer = PrimordialObjectFreeze({ attempted: false as const, reason: "contract_unavailable" as const });
+const UNUSABLE_CONTRACT: ContractReading = PrimordialObjectFreeze({ kind: "unusable" as const });
 
 /**
  * K1.2-DEC-14: whether the caller holds control power over `scope`.
@@ -999,8 +1012,8 @@ export class ExecutionCoordinator {
   // re-export; it adds no prototype or static property (owner choice 01, decision 4).
   static {
     effectAccess = PrimordialObjectFreeze({
-      install: (coordinator: ExecutionCoordinator, admission: TestAdmission, adapter: AdapterHolder, limit: number): void => {
-        coordinator.#installEffects(admission, adapter, limit);
+      install: (coordinator: ExecutionCoordinator, admission: TestAdmission, adapter: AdapterHolder, contracts: ContractsHolder, limit: number): void => {
+        coordinator.#installEffects(admission, adapter, contracts, limit);
       },
       inspect: (coordinator: ExecutionCoordinator, caller: AuthenticatedCaller, executionId: string): Result<EffectsView, RefusalRecord> =>
         coordinator.#inspectEffects(caller, executionId),
@@ -2698,6 +2711,7 @@ export class ExecutionCoordinator {
             operation: effect.operation,
             operationRevision: effect.operationRevision,
             input: effect.input.value,
+            inputText: effect.input.canonical,
             receipt,
           }),
         );
@@ -2897,14 +2911,28 @@ export class ExecutionCoordinator {
 
   // -- K2.1 Effect mode: reached only through `effectModeAccess` ---------------------------------
 
-  /** Installs Effect mode once, from the internal test factory's validated configuration. */
-  #installEffects(admission: TestAdmission, adapter: AdapterHolder, limit: number): void {
+  /**
+   * Installs Effect mode once, from the internal test factory's validated configuration. K2.2a: the
+   * operation-contract port is required, with no default and no permissive catalog; its `check` is
+   * read once here, like the adapter's `invoke`.
+   */
+  #installEffects(admission: TestAdmission, adapter: AdapterHolder, contracts: ContractsHolder, limit: number): void {
     if (this.#effects !== null) throw new PrimordialRangeError("Effect mode is already installed on this coordinator");
     if (!isDeclaredTestAdmission(admission)) throw new PrimordialRangeError("Effect mode accepts only an admission made by declareTestAdmission");
     if (!PrimordialNumberIsInteger(limit) || limit < 1) throw new PrimordialRangeError("effectsPerOutcome must be an integer of at least 1");
     const invoke = adapter !== null && typeof adapter === "object" ? hostMember(adapter, "invoke") : undefined;
     if (typeof invoke !== "function") throw new PrimordialRangeError("adapter must be an object whose own chain supplies a callable invoke()");
-    this.#effects = PrimordialObjectFreeze({ admission, adapter, invoke: invoke as (...args: never[]) => unknown, limit, guard: { top: null } });
+    const check = contracts !== null && typeof contracts === "object" ? hostMember(contracts, "check") : undefined;
+    if (typeof check !== "function") throw new PrimordialRangeError("contracts must be an object whose own chain supplies a callable check()");
+    this.#effects = PrimordialObjectFreeze({
+      admission,
+      adapter,
+      invoke: invoke as (...args: never[]) => unknown,
+      contracts,
+      check: check as (...args: never[]) => unknown,
+      limit,
+      guard: { top: null },
+    });
   }
 
   /** The caller's view of one Execution's intents, bindings and attempts, scoped exactly like `inspect`. */
@@ -2940,15 +2968,24 @@ export class ExecutionCoordinator {
     if (isTerminal(record.state)) return PrimordialObjectFreeze({ attempted: false as const, reason: "execution_ended" as const });
     if (!record.committed(intent)) return PrimordialObjectFreeze({ attempted: false as const, reason: "not_committed" as const });
     if (record.attempted(effectId)) return PrimordialObjectFreeze({ attempted: false as const, reason: "already_attempted" as const });
+    // K2.2a: answered from the recorded refusal, with no port call.
+    if (record.refused(effectId)) return REFUSED;
     return null;
   }
 
   /**
-   * Attempts one committed intent once (design 02 § 5). The key is observed once, own fields only. Every
-   * answer before the attempt row records nothing. The admission callback runs under a per-Effect
-   * in-flight guard (`AdmissionGuard`), cleared on every exit, so a same-Effect re-entry answers `admission_in_progress`
-   * without running the callback; only an exact `"admit"` proceeds, and the checks are repeated after the
-   * callback (K1.2-DEC-19). The row is applied before the adapter runs.
+   * Attempts one committed intent once (design 02 § 5; K2.2a design A-01 §1.3). The key is observed
+   * once, own fields only. The answer order is: `unknown_effect`, `execution_ended`, `not_committed`,
+   * `already_attempted`, `refused` (answered from the recorded refusal), `admission_in_progress`, then
+   * three foreign calls under the per-Effect in-flight guard (`AdmissionGuard`), which stays pushed until
+   * the last answer has been observed and is cleared on every exit:
+   * 1. contract check 1: an unusable answer is `contract_unavailable` and records nothing; a refusal
+   *    verdict is recorded and never calls the test hook;
+   * 2. on `valid`, the test admission: anything but an exact `"admit"` is `withheld`;
+   * 3. contract check 2: unusable, or `valid` with another contract, is `contract_unavailable`; a
+   *    refusal verdict is recorded.
+   * Then one commit: every check is repeated (K1.2-DEC-19) and exactly one plan is applied, the
+   * refusal or the attempt carrying check 2's contract, which is applied before the adapter runs.
    */
   #attemptEffect(key: EffectKey): EffectAttemptAnswer {
     const mode = this.#effects as EffectMode;
@@ -2963,28 +3000,81 @@ export class ExecutionCoordinator {
     for (let frame = mode.guard.top; frame !== null; frame = frame.previous) {
       if (frame.key === guardKey) return PrimordialObjectFreeze({ attempted: false as const, reason: "admission_in_progress" as const });
     }
-    const view = admissionViewOf(executionId, (this.#state.find(executionId) as ExecutionReader).intent(effectId) as EffectIntentRecord);
+    const intent = (this.#state.find(executionId) as ExecutionReader).intent(effectId) as EffectIntentRecord;
+    const view = admissionViewOf(executionId, intent);
+    const request = operationRequestOf(intent);
+    let first: ContractReading = UNUSABLE_CONTRACT;
     let decision: unknown;
+    let second: ContractReading = UNUSABLE_CONTRACT;
     const frame: AdmissionFrame = { key: guardKey, previous: mode.guard.top };
     mode.guard.top = frame;
     try {
-      decision = PrimordialReflectApply(mode.admission.decide, undefined, [view]);
-    } catch {
-      decision = undefined;
+      first = this.#checkContract(mode, request);
+      if (first.kind === "valid") {
+        try {
+          decision = PrimordialReflectApply(mode.admission.decide, undefined, [view]);
+        } catch {
+          decision = undefined;
+        }
+        if (decision === "admit") second = this.#checkContract(mode, request);
+      }
     } finally {
       mode.guard.top = frame.previous;
     }
+    if (first.kind === "unusable") return CONTRACT_UNAVAILABLE;
+    if (first.kind === "refusal") return this.#recordRefusal(executionId, effectId, first);
     if (decision !== "admit") return PrimordialObjectFreeze({ attempted: false as const, reason: "withheld" as const });
-    const recorded = this.#recordAttempt(mode, executionId, effectId);
+    if (second.kind === "unusable") return CONTRACT_UNAVAILABLE;
+    if (second.kind === "refusal") return this.#recordRefusal(executionId, effectId, second);
+    if (second.contract !== first.contract) return CONTRACT_UNAVAILABLE;
+    const recorded = this.#recordAttempt(mode, executionId, effectId, second.contract);
     if (!recorded.attempted) return recorded;
     return PrimordialObjectFreeze({ attempted: true as const, attemptId: recorded.attemptId, handoff: (this.#state.find(executionId) as ExecutionReader).attemptHandoff(recorded.attemptId) ?? "pending" });
   }
 
   /**
-   * After the admission callback admitted: re-establishes every check (K1.2-DEC-19), records the attempt
-   * and only then hands the exact request to the adapter. A check that now fails records nothing.
+   * K2.2a: one call of the operation-contract port with the frozen request, observed once. A throw or an
+   * answer outside the declared shapes is unusable (`operation-port.ts`).
    */
-  #recordAttempt(mode: EffectMode, executionId: string, effectId: string): EffectAttemptAnswer {
+  #checkContract(mode: EffectMode, request: OperationCheckRequest): ContractReading {
+    let answer: unknown;
+    try {
+      answer = PrimordialReflectApply(mode.check, mode.contracts, [request]);
+    } catch {
+      return UNUSABLE_CONTRACT;
+    }
+    return readContractAnswer(answer);
+  }
+
+  /**
+   * K2.2a: after a refusal verdict: re-establishes every check (K1.2-DEC-19) and records the permanent
+   * refusal. A check that now fails records nothing and is the answer.
+   */
+  #recordRefusal(executionId: string, effectId: string, reading: ContractReading & { readonly kind: "refusal" }): EffectAttemptAnswer {
+    const basis = (this.#state.find(executionId) as ExecutionReader).version;
+    const recheck = this.#attemptBlocked(executionId, effectId);
+    if (recheck !== null) return recheck;
+    const intent = (this.#state.find(executionId) as ExecutionReader).intent(effectId) as EffectIntentRecord;
+    const plan: ActionRefusalPlan = PrimordialObjectFreeze({
+      kind: "action_refusal",
+      executionId,
+      basis,
+      effectId: intent.effectId,
+      verdict: reading.verdict,
+      contract: reading.contract,
+      issues: reading.issues,
+    });
+    const answer: EffectAttemptAnswer = PrimordialObjectFreeze({ attempted: false as const, reason: "refused" as const });
+    this.#state.apply(plan);
+    return answer;
+  }
+
+  /**
+   * After the admission callback admitted and check 2 answered `valid`: re-establishes every check
+   * (K1.2-DEC-19), records the attempt with check 2's contract and only then hands the exact request to
+   * the adapter. A check that now fails records nothing.
+   */
+  #recordAttempt(mode: EffectMode, executionId: string, effectId: string, contract: string): EffectAttemptAnswer {
     const basis = (this.#state.find(executionId) as ExecutionReader).version;
     const recheck = this.#attemptBlocked(executionId, effectId);
     if (recheck !== null) return recheck;
@@ -2998,6 +3088,7 @@ export class ExecutionCoordinator {
       effectId: intent.effectId,
       ordinal: 1,
       admittedBy: mode.admission.name,
+      contract,
     });
     const answer: EffectAttemptAnswer = PrimordialObjectFreeze({ attempted: true as const, attemptId, handoff: "pending" as const });
     this.#state.apply(plan);

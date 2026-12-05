@@ -8,7 +8,8 @@
  * 3. the exported declaration surface (`surface-declarations.ts`), against `surface-b.json`, which the
  *    same script generated from B's `packages/kernel/src` (a reviewer regenerates it the same way);
  * 4. construction paths: the public constructor reads only its four options, and with working Effect
- *    members added it still refuses an Effect Outcome with the K1 message;
+ *    members added (K2.2a: an operation-contract port among them) it still refuses an Effect Outcome
+ *    with the K1 message, making zero adapter or port calls;
  * 5. the import graph: only tests import the factory, only the factory uses the installer, and neither
  *    the package entry nor the SDK reaches either.
  */
@@ -96,7 +97,14 @@ test("check 4: ordinary construction reads only its four options and stays in K1
     },
   };
   const read: string[] = [];
-  const values: Record<string, unknown> = { driver, clock: { now: () => 0 }, admission, adapter, effects: true, effectsPerOutcome: 4, effectMode: { admission, adapter } };
+  const checked: unknown[] = [];
+  const contracts = {
+    check(request: unknown): unknown {
+      checked.push(request);
+      return { verdict: "valid", contract: "sha256-probe" };
+    },
+  };
+  const values: Record<string, unknown> = { driver, clock: { now: () => 0 }, admission, adapter, contracts, effects: true, effectsPerOutcome: 4, effectMode: { admission, adapter, contracts } };
   const options: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(values)) {
     Object.defineProperty(options, key, {
@@ -139,8 +147,8 @@ test("check 4: ordinary construction reads only its four options and stays in K1
   );
   assert.equal(refusal.classification, "malformed_envelope");
   assert.match(refusal.reason, /Effect proposals are not supported before K2/);
-  assert.deepEqual([decided.length, invoked.length], [0, 0]);
-  assert.equal(new Set(read).has("admission") || new Set(read).has("adapter") || new Set(read).has("effects"), false);
+  assert.deepEqual([decided.length, invoked.length, checked.length], [0, 0, 0]);
+  assert.equal(new Set(read).has("admission") || new Set(read).has("adapter") || new Set(read).has("effects") || new Set(read).has("contracts"), false);
 });
 
 /** Every TypeScript and JavaScript file under the repository's maintained code, outside node_modules. */

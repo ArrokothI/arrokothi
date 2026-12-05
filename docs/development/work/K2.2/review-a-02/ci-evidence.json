@@ -1,0 +1,20 @@
+{
+  "run": "https://github.com/ArrokothI/arrokothi/actions/runs/47519556132",
+  "runId": 47519556132,
+  "jobId": 145672603540,
+  "artifactId": 15936754730,
+  "artifactName": "packet-verify-6b733723ccb5c472ae5dbd6b22e148dd875c369a",
+  "artifactZipSha256": "5a2fd874891adabd6262667f62e28f1fe18cdca15a115e6dacb1f4c787e3b579",
+  "files": {
+    "run.txt": "1d146fe2991ba05f4f303c1ce25e99affb7454baf079c19a667baa903272498f",
+    "summary.json": "e8924db9bf7034591a3d571836005e9efd3e439e7a823248c5c7c8466b0f803f",
+    "verify.json": "69624cabc38e605daa79bc320586663319a08afc8324909fd0234e77e2c61600",
+    "verify.stderr.log": "f80b894282979ad58de2d6131807d2e6fe34d2de1812428922ee04893f8dfc50"
+  },
+  "revision": "6b733723ccb5c472ae5dbd6b22e148dd875c369a",
+  "specification": "docs/development/work/K2.2/verification-a.json",
+  "result": "checks_passed",
+  "resultReuse": false,
+  "checksPassed": 21,
+  "inspection": "Downloaded the artifact, matched its ZIP digest to GitHub metadata, inspected run.txt, summary.json, raw check outputs/results in verify.json and stderr. Matched the 20 specified checks plus generated area-gate, command arguments/catalog scripts and parsed raw count lines; all check passed flags and command exits succeeded. Full artifact remains at the named run; only run metadata and summary are copied here."
+}

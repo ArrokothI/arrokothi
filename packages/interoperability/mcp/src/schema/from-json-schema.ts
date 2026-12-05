@@ -4,8 +4,14 @@
  * This is deliberately not a JSON Schema implementation. ArrokothI's value-schema language is small
  * on purpose (see `schema/value-schema.ts` in core), and the canonical interoperability document
  * already says a richer portable JSON Schema boundary is a *later* project. So this translator does
- * one thing: it accepts the forms the current vocabulary can hold **losslessly**, and it refuses
+ * one thing: it accepts the forms the current vocabulary has a counterpart for, and it refuses
  * everything else with a reason.
+ *
+ * The counterpart is not exact. `docs/development/017-known-limitations.md` L-50 records where an
+ * accepted schema's translation, or core's validator, judges an instance differently from JSON
+ * Schema (a `null` read as absent, lengths in UTF-16 units, `pattern` without the `u` flag, and a
+ * property named `__proto__`). K2.2a's operation contract uses none of this code: it validates the
+ * original schema with its own interpreter (`@arrokothi/operation-contract`).
  *
  * ```text
  * representable   -> translated, and `toJsonSchema` of the result is semantically equivalent

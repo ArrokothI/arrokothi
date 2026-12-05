@@ -485,12 +485,12 @@ describe("the exit inventory", () => {
 
 const K21_CLASSES: Record<string, readonly string[]> = {
   "K2.1 accept: continue with two Effects": ["refused without naming the Execution: nothing recorded", "threw: no-call state", "refused: exactly one refusal recorded", "threw inside the declared Outcome apply window: a permitted prefix", "completed"],
-  "K2.1 attempt: admitted and handed off": [
+  "K2.1 attempt: admitted and handed off": [ // K2.2a: the two contract checks add four classes and move the post-admission throw past check 2
     "the key could not be read: unknown_effect, nothing recorded",
-    "threw before the admission: the no-call state",
-    "the admission call faulted: withheld, nothing recorded",
-    "threw after the admission, before the attempt was recorded",
-    "threw after the attempt was recorded, before the adapter",
+    "threw before the admission: the no-call state", "contract check 1 faulted before its call: contract_unavailable, nothing recorded",
+    "the admission call faulted: withheld, nothing recorded", "contract check 1's answer could not be read: contract_unavailable, nothing recorded",
+    "threw after contract check 2, before the attempt was recorded", "contract check 2 faulted before its call: contract_unavailable, nothing recorded",
+    "threw after the attempt was recorded, before the adapter", "contract check 2's answer could not be read: contract_unavailable, nothing recorded",
     "building the request faulted: failed, adapter not invoked",
     "the adapter's report faulted: failed",
     "threw after the attempt completed",

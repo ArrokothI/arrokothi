@@ -1,0 +1,61 @@
+{
+  "C": "0b201575fed4f99d50ee10e478ec75e9fb02bcf5",
+  "C2": "6b733723ccb5c472ae5dbd6b22e148dd875c369a",
+  "H2": "5c038a6e1239e97cd493995ef160361f5e3ee9cd",
+  "identicalTreesOrBlobs": {
+    "packages/operation-contract/src": {
+      "0b201575fed4f99d50ee10e478ec75e9fb02bcf5": "9d67507f9ea02dcde75c2cbf459d0a7176d80171",
+      "6b733723ccb5c472ae5dbd6b22e148dd875c369a": "9d67507f9ea02dcde75c2cbf459d0a7176d80171",
+      "5c038a6e1239e97cd493995ef160361f5e3ee9cd": "9d67507f9ea02dcde75c2cbf459d0a7176d80171"
+    },
+    "packages/kernel": {
+      "0b201575fed4f99d50ee10e478ec75e9fb02bcf5": "2fa8edb70121ee9db91f8c823b180fd45179c7ae",
+      "6b733723ccb5c472ae5dbd6b22e148dd875c369a": "2fa8edb70121ee9db91f8c823b180fd45179c7ae",
+      "5c038a6e1239e97cd493995ef160361f5e3ee9cd": "2fa8edb70121ee9db91f8c823b180fd45179c7ae"
+    },
+    "packages/interoperability/mcp/src": {
+      "0b201575fed4f99d50ee10e478ec75e9fb02bcf5": "938ed99b829d7664a40f5560aa19945c54a4c86f",
+      "6b733723ccb5c472ae5dbd6b22e148dd875c369a": "938ed99b829d7664a40f5560aa19945c54a4c86f",
+      "5c038a6e1239e97cd493995ef160361f5e3ee9cd": "938ed99b829d7664a40f5560aa19945c54a4c86f"
+    },
+    "packages/sdk/src": {
+      "0b201575fed4f99d50ee10e478ec75e9fb02bcf5": "306b1374bb634087bc1ce6fd83a3d28c5aa67111",
+      "6b733723ccb5c472ae5dbd6b22e148dd875c369a": "306b1374bb634087bc1ce6fd83a3d28c5aa67111",
+      "5c038a6e1239e97cd493995ef160361f5e3ee9cd": "306b1374bb634087bc1ce6fd83a3d28c5aa67111"
+    },
+    "package.json": {
+      "0b201575fed4f99d50ee10e478ec75e9fb02bcf5": "ca44de6f20254662f8cad6466b1d3d59b215fc17",
+      "6b733723ccb5c472ae5dbd6b22e148dd875c369a": "ca44de6f20254662f8cad6466b1d3d59b215fc17",
+      "5c038a6e1239e97cd493995ef160361f5e3ee9cd": "ca44de6f20254662f8cad6466b1d3d59b215fc17"
+    },
+    "package-lock.json": {
+      "0b201575fed4f99d50ee10e478ec75e9fb02bcf5": "ca5db9f7d384c005650e06c30005c3f0bc7fdcc1",
+      "6b733723ccb5c472ae5dbd6b22e148dd875c369a": "ca5db9f7d384c005650e06c30005c3f0bc7fdcc1",
+      "5c038a6e1239e97cd493995ef160361f5e3ee9cd": "ca5db9f7d384c005650e06c30005c3f0bc7fdcc1"
+    }
+  },
+  "C_to_C2": [
+    "M\tdocs/development/007-work-packets.md",
+    "M\tdocs/development/work/K2.2/implementation-a-01.md",
+    "A\tdocs/development/work/K2.2/owner-choice-a-04.md",
+    "A\tdocs/development/work/K2.2/review-a-01-probes.py",
+    "A\tdocs/development/work/K2.2/review-a-01.md",
+    "A\tdocs/development/work/K2.2/review-a-01/bare-enum.log",
+    "A\tdocs/development/work/K2.2/review-a-01/brief-02.md",
+    "A\tdocs/development/work/K2.2/review-a-01/candidate.json",
+    "A\tdocs/development/work/K2.2/review-a-01/control.log",
+    "A\tdocs/development/work/K2.2/review-a-01/mcp-name.log",
+    "A\tdocs/development/work/K2.2/review-a-01/summary.json",
+    "M\tdocs/development/work/K2.2/verification-a.json",
+    "M\tpackages/interoperability/mcp/tests/operation-contract.test.ts",
+    "M\tpackages/operation-contract/tests/cases.ts",
+    "M\tpackages/operation-contract/tests/declarations.test.ts",
+    "M\tpackages/operation-contract/tests/expected-cases.json",
+    "M\tpackages/operation-contract/tests/support.ts"
+  ],
+  "C2_to_H2": [
+    "M\tdocs/development/007-work-packets.md",
+    "A\tdocs/development/work/K2.2/implementation-a-02.md"
+  ],
+  "postProbeProductDiffEmpty": true
+}

@@ -18,7 +18,9 @@
  *
  * **It is not a working Kernel yet.** K2.1 adds Effect intents only behind an internal test factory
  * (`test-admission.ts`), which this entry does not export: a coordinator built here refuses an Outcome
- * proposing an Effect whole until K2.2 supplies production admission. The legacy bridge, the SDK host
+ * proposing an Effect whole until K2.3. K2.2a puts the operation contract around the factory's test
+ * admission (`operation-port.ts`, also not exported); K2.2b replaces the test admission with production
+ * admission. The legacy bridge, the SDK host
  * entry and the E1 gate are K1.4's. A surface a later packet owns refuses by name rather than answering
  * with a no-op. The boundary this package is held to is recorded in
  * `docs/development/kernel-ownership.md` and enforced by

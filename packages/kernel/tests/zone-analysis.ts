@@ -1392,7 +1392,7 @@ export const isApplyCall = (checker: ts.TypeChecker, node: ts.Node): node is ts.
   ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "apply" && typeNameOf(checker, node.expression.expression) === "KernelState";
 
 /** Calls that hand a decision on to another planner, which applies it. */
-const DELEGATIONS: ReadonlySet<string> = new Set(["this.#accept", "this.#deliver", "this.#recordAttempt"]);
+const DELEGATIONS: ReadonlySet<string> = new Set(["this.#accept", "this.#deliver", "this.#recordAttempt", "this.#recordRefusal"]);
 
 /**
  * The post-commit Driver calls a planner may make after its hand-over, before it returns: delivery,

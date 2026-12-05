@@ -534,6 +534,22 @@ export interface ActionAttemptPlan {
   readonly effectId: EffectId;
   readonly ordinal: number;
   readonly admittedBy: string;
+  /** K2.2a: the contract check 2 answered `valid` with. */
+  readonly contract: string;
+}
+
+/**
+ * K2.2a: the permanent validation refusal of one committed intent (design A-01 §1.4). It consumes no
+ * acceptance position and mints no receipt. At most one per Effect, and never beside an attempt.
+ */
+export interface ActionRefusalPlan {
+  readonly kind: "action_refusal";
+  readonly executionId: string;
+  readonly basis: number;
+  readonly effectId: EffectId;
+  readonly verdict: "retired_revision" | "invalid_input" | "unknown_operation" | "unknown_revision";
+  readonly contract: string | null;
+  readonly issues: readonly string[];
 }
 
 /** K2.1: the first report on one attempt, which settles that exact row and nothing else. */
@@ -587,7 +603,8 @@ export type Plan =
   | CancellationPlan
   | LosingOutcomePlan
   | ActionAttemptPlan
-  | ActionReportPlan;
+  | ActionReportPlan
+  | ActionRefusalPlan;
 
 type AssertTrue<T extends true> = T;
 /** Compile-time proof that no plan variant holds a function anywhere (CR1-1). */

@@ -41,7 +41,9 @@ Promise. The settlement lifetime is one physical delivery; the submission lifeti
 Effects: a coordinator the package entry builds refuses an Outcome proposing an Effect whole, and
 a surface a later packet owns refuses by name. K2.1 adds Effect intents, their same-Outcome binding
 and test-mode attempts only behind an internal test factory the entry does not export
-([Effect intent API](#effect-intent-api-k21-test-mode)); production admission is K2.2's. The SDK is routed through the private target package by K1.4's legacy bridge
+([Effect intent API](#effect-intent-api-k21-test-mode)). K2.2a adds the operation contract around that
+factory's test admission ([Operation contract](#operation-contract-k22a)); production policy, consent
+and the admission receipt are K2.2b's, and the public entry refuses Effects until K2.3. The SDK is routed through the private target package by K1.4's legacy bridge
 ([§16](#16-application-sdk-above-core)).
 
 ## Value refusal diagnostics
@@ -639,7 +641,7 @@ Each choice below is this binding's, not architecture ([rewrite-index §4](../..
 ## Effect intent API (K2.1, test mode)
 
 K2.1 implements [designs 01 and 02](work/K2.1/design-02.md) under [owner choice 01](work/K2.1/owner-choice-01.md).
-Only `createTestEffectCoordinator(options, { admission, adapter, effectsPerOutcome })` in
+Only `createTestEffectCoordinator(options, { admission, adapter, contracts, effectsPerOutcome })` in
 `packages/kernel/src/test-admission.ts` makes an Effect-mode coordinator. `index.ts` re-exports nothing
 from it, the package `exports` map reaches only `index.ts`, and `ExecutionCoordinator` gains no method
 or option; `packages/kernel/tests/effects-surface.test.ts` pins the entry's runtime exports, the class's
@@ -660,22 +662,126 @@ members and the exported declaration surface against base B. The admission must 
   the inert alternative (all three W-1 fields `null`, which no Event matches) plus an
   `EffectBinding { generation, dependencyIndex, proposalKey, effectId }`. It is not a result-Event
   correlation or a W-1 selector; K2.3 may replace it.
-- **Facade.** `inspectEffects(caller, executionId)` (scoped like `inspect`) returns intents, bindings
-  and attempts. `pendingEffects()` and `attemptEffect({ executionId, effectId })` are host entries.
-  An Effect is attemptable when its Outcome resolved its exchange, its Execution is not terminal and it
-  has no attempt; answers, in order: `unknown_effect`, `execution_ended`, `not_committed`,
-  `already_attempted`, `admission_in_progress` (same-Effect re-entry of the admission callback),
-  `withheld` (anything but exactly `"admit"`, or a throw), else the attempt.
+- **Facade.** `inspectEffects(caller, executionId)` (scoped like `inspect`) returns intents, bindings,
+  attempts and (K2.2a) validation refusals. `pendingEffects()` and `attemptEffect({ executionId, effectId })`
+  are host entries. An Effect is attemptable when its Outcome resolved its exchange, its Execution is not
+  terminal and it has neither an attempt nor a refusal; answers, in order: `unknown_effect`,
+  `execution_ended`, `not_committed`, `already_attempted`, `refused` (K2.2a), `admission_in_progress`
+  (same-Effect re-entry of a foreign call), then K2.2a's contract checks around the test admission
+  ([Operation contract](#operation-contract-k22a)): `contract_unavailable`, `refused`, `withheld`
+  (anything but exactly `"admit"`, or a throw), else the attempt.
 - **Attempts.** `effect-attempt-` + `packIdentity([effectId, "1"])`, recorded before the adapter runs,
   one per Effect, never retried. The adapter's `invoke(request, report)` returns `undefined`; the first
-  report on that exact row wins and a throw is `failed`. Rows carry `admittedBy`, `handoff`
-  (operational only), `failure` and `evidence: "none"`; no receipt and no acceptance position
+  report on that exact row wins and a throw is `failed`. Rows carry `admittedBy`, `contract` (K2.2a),
+  `handoff` (operational only), `failure` and `evidence: "none"`; no receipt and no acceptance position
   ([017](017-known-limitations.md) L-49).
 - **Completion.** In Effect mode `complete` is refused while any intent exists
   (`completion_obligations_outstanding`); intents survive `fail` and cancellation.
 - **Dispatcher concept (Q-A, working answer).** No separate concept: a host-pumped facade method plus
   exact attempt ownership. The `OPEN(unassigned)` marker in `concepts/actions.md` stays; dispatch-epoch
-  ordering is K2.2's and persistence K3's.
+  ordering is K2.2b's and persistence K3's.
+
+## Operation contract (K2.2a)
+
+K2.2a implements [designs A-01 to A-03](work/K2.2/design-a-03.md) and
+[addendum 01](work/K2.2/design-a-03-addendum-01.md) under owner choices
+[A-01](work/K2.2/owner-choice-a-01.md), [A-02](work/K2.2/owner-choice-a-02.md) and
+[A-03](work/K2.2/owner-choice-a-03.md). It closes `OPEN(K2.2)` in
+[Operation](../../mental-model/concepts/actions.md#operation). This section is the one document of
+K22a-1: the validator, its profile and the enforced subset.
+
+**The validator.** An in-house interpreter for the eleven enforced keywords, independently written in
+the private package `@arrokothi/operation-contract` (owner choice A-01, decision 1). No validator is a
+dependency, and no validator source is copied or adapted. Profile `arrokothi.operation-contract/k2.2a/1`;
+the fingerprint of the tables below (SHA-256 of `subsetDocument()` in `src/contract/subset.ts`) is
+`sha256-86433d3554dfa091af0a330abbcf168293fc1cda9d677c3b7a9a1ac5e4285031`. A change to the gate's or the
+interpreter's meaning changes the profile tag; `packages/operation-contract/tests/subset.test.ts` pins
+both and checks that these tables equal the code's.
+
+**Dialect.** JSON Schema 2020-12. `$schema` is absent or one of
+`https://json-schema.org/draft/2020-12/schema`, `http://json-schema.org/draft-07/schema#` and
+`https://json-schema.org/draft-07/schema#`, at the root only, with one meaning under all three. All 61
+keywords of the 2020-12 vocabularies have a disposition; any other name is refused.
+
+| Vocabulary (meta-schema) | Enforced | Annotation | Dialect | Refused |
+|---|---|---|---|---|
+| `https://json-schema.org/draft/2020-12/meta/core` | | `$comment` | `$schema` | `$id` `$ref` `$anchor` `$dynamicRef` `$dynamicAnchor` `$vocabulary` `$defs` |
+| `https://json-schema.org/draft/2020-12/meta/applicator` | `items` `additionalProperties` `properties` | | | `prefixItems` `contains` `patternProperties` `dependentSchemas` `propertyNames` `if` `then` `else` `allOf` `anyOf` `oneOf` `not` |
+| `https://json-schema.org/draft/2020-12/meta/unevaluated` | | | | `unevaluatedItems` `unevaluatedProperties` |
+| `https://json-schema.org/draft/2020-12/meta/validation` | `type` `enum` `maximum` `minimum` `maxLength` `minLength` `maxItems` `required` | | | `const` `multipleOf` `exclusiveMaximum` `exclusiveMinimum` `pattern` `minItems` `uniqueItems` `maxContains` `minContains` `maxProperties` `minProperties` `dependentRequired` |
+| `https://json-schema.org/draft/2020-12/meta/meta-data` | | `title` `description` `deprecated` `examples` | | `default` `readOnly` `writeOnly` |
+| `https://json-schema.org/draft/2020-12/meta/format-annotation` | | | | `format` |
+| `https://json-schema.org/draft/2020-12/meta/content` | | | | `contentEncoding` `contentMediaType` `contentSchema` |
+| `https://json-schema.org/draft/2020-12/schema` (compatibility) | | | | `definitions` `dependencies` `$recursiveAnchor` `$recursiveRef` |
+
+| Keyword | Allowed on | Value |
+|---|---|---|
+| `type` | object, array, string, number, integer, boolean | type-name |
+| `properties` | object | schema-map |
+| `required` | object | distinct-declared-names |
+| `additionalProperties` | object | boolean |
+| `items` | array | schema |
+| `maxItems` | array | non-negative-integer |
+| `minLength` | string | non-negative-integer |
+| `maxLength` | string | non-negative-integer |
+| `enum` | string, enum | non-empty-distinct-strings |
+| `minimum` | number, integer | number |
+| `maximum` | number, integer | number |
+| `title` | any | string |
+| `description` | any | string |
+| `$comment` | any | string |
+| `examples` | any | array |
+| `deprecated` | any | boolean |
+
+- **Value rules.** A schema node is a JSON object. `type` is one string (`"null"` and arrays are
+  `unsupported_form`) and the root's is `"object"`; without `type`, a node with `enum` is a bare-enum
+  node (`enum` in the table). `required` names distinct own members of the sibling `properties`;
+  `additionalProperties` is a boolean (a schema value is `unsupported_form`); `items` is one schema node
+  and an array node needs it; `enum` is not combined with a length. Property names, and everything under
+  `examples` and `enum`, are data. Contradictory bounds are accepted: nothing passes.
+- **The gate's order.** Depth-first. At each node: the node must be an object; then its members in
+  `Object.keys` order, each member's own refusal before its subschemas (placement is judged against the
+  node's kind when its `type` is valid or it is a bare-enum node); then a missing `type`, a root bare-enum
+  node and a missing `items`. Codes: `unsupported_keyword`, `unsupported_dialect`, `unsupported_form`,
+  `malformed_keyword`, `misplaced_keyword`, `missing_keyword`, `conflicting_keywords`, `root_not_object`.
+- **The interpreter.** Own members only (`hasOwnProperty`, `Object.keys`), so `__proto__`,
+  `constructor` and `toString` are ordinary names. `type` first; then object: `required`, `properties`,
+  `additionalProperties: false`; array: `maxItems`, `items`; string: `minLength`, `maxLength` (code
+  points), `enum`; number: `minimum`, `maximum` (inclusive). `integer` is a number with no fractional
+  part. The first failure ends the check. It reads no clock, randomness, locale, regular expression or
+  network, and resolves no reference.
+- **Bounds.** At most c·V + O·(P+R) + M + A + T·E + U·(1+E) steps (addendum 01 §2): finite and
+  deterministic within the core limits (about 8.6 × 10⁹ at most), not small. No index or fuel limit.
+- **Diagnostics.** One issue per refusal: `<code> <exact|abbreviated> <location>`. The location is a
+  JSON Pointer, cut to its first 255 scalar values and marked `abbreviated` beyond 256; a refusal of the
+  bytes names the whole document (the empty pointer); identity arguments are `@operation` and
+  `@revision`; MCP locations are `@connection`, `@listing` and `@binding/<i>`. No instance value appears.
+
+**The catalog.** `createOperationCatalog()` returns `declare(operation, revision, schema: Uint8Array)`,
+`retire`, `check` and `inspect`. A declaration checks the two identity arguments, then the bytes through
+`validateCanonicalBytes` (one snapshot, copied with captured intrinsics), then the gate. Its contract is
+`sha256-` of the profile tag, a NUL, the length-prefixed `operation` and `revision`, and the canonical
+bytes. An identical re-declaration returns the same contract; other bytes are `revision_conflict`; a
+retired revision stays retired (`revision_retired`). `check` answers `unknown_operation`,
+`unknown_revision` or `retired_revision` first, then parses the Kernel's canonical input text with the
+same strict parser and answers `valid` or `invalid_input` with one issue.
+
+**Admission (Kernel).** `packages/kernel/src/operation-port.ts` (internal) defines the synchronous,
+verdict-only `OperationContractPort`, required by `createTestEffectCoordinator`; `check` is read once at
+installation. After the K2.1 answers and `refused`, `attemptEffect` calls contract check 1, then the
+test admission, then contract check 2, under the per-Effect guard. An unusable answer (a throw, a Proxy,
+an accessor, an unknown verdict, a non-text contract, more than 8 issues or one over 512 scalar values)
+is `contract_unavailable` and records nothing; so is a check 2 `valid` with another contract. A refusal
+verdict is recorded once, after the K1.2-DEC-19 re-check, as `{ effectId, verdict, contract, issues }`:
+permanent, never attempted, not pending, with no receipt or acceptance position (017 L-49). A valid
+answer records the attempt with check 2's contract. The adapter still receives the intent's own input.
+
+**Producers.** `@arrokothi/operation-contract/stock`'s `stockSchema(objectSchema)` projects a core
+`ObjectSchema` to bytes through two SDK captures, carrying values verbatim and sorting `required` by
+UTF-16 code units; it no longer claims to equal core's `toJsonSchema`. `@arrokothi/integration-mcp/contract`'s
+`mcpToolSchemas(client, bindings)` accepts only the `2026-07-28` era, makes one validated `tools/list`
+request (a cursor is `listing_paginated`), refuses a bound Tool's output schema, and returns each
+binding's original `inputSchema` bytes with a content revision, or one refusal and none.
 
 ## 1. Execution and Harness
 
@@ -1054,7 +1160,9 @@ invariants being tested. Historical engineering guidance is in [`003`](https://g
 and [`004`](https://github.com/ArrokothI/arrokothi/blob/9fd2faa71bc4e2b7b4798c53a0360b669c5d7b49/docs/legacy/development/2026-09-baseline/004-efficiency-and-developer-ergonomics.md).
 
 **Representative commands.** `npm test`, `npm run test:conformance`, `npm run test:mcp`,
-`npm run test:evals`, `npm run typecheck`.
+`npm run test:evals`, `npm run typecheck`. `npm run test:operation-contract` runs the operation-contract
+package's own tests, which `npm test` does not include
+([L-52](017-known-limitations.md)).
 
 **Major deferrals.** Orchestration-overhead reporting, durable/hosted benchmarks, and the
 whole-architecture release-readiness campaign in [`001`](001-current-status-and-roadmap.md).

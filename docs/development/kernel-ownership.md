@@ -10,7 +10,7 @@ own what the Kernel means. This file owns only *where code lives and what it may
 
 ## Zones
 
-Five owners, by repo-relative path prefix. A file belongs to the zone whose matching root is
+Seven owners, by repo-relative path prefix. A file belongs to the zone whose matching root is
 longest, so `legacy-bridge` owns its files and `host-sdk` owns the rest of `packages/sdk/src`; two
 zones with an equal-length matching root are refused (`zoneOf`). A path in no zone (tests,
 examples, scripts, docs) is unzoned and carries no new rule from this packet.
@@ -20,6 +20,8 @@ examples, scripts, docs) is unzoned and carries no new rule from this packet.
 | `target-kernel` | `packages/kernel/src` | New Kernel work under the target Activation/Outcome protocol. **K1.1 implements creation, input ingress, reservation and dispatch; K1.2 Outcome acceptance, takeover and the recovery holds; every later boundary refuses by name.** |
 | `legacy-core` | `packages/core/src` | The current 0.8.x `Harness`/controller implementation. Explicitly legacy, fully supported, unchanged by this packet. |
 | `runtime-integrations` | `packages/agents/strands/src`, `packages/models/gemini/src`, `packages/retrieval/local/src`, `packages/interoperability/mcp/src` | Provider and Runtime adapters. Depend inward on `legacy-core` today. |
+| `operation-contract` | `packages/operation-contract/src/contract` | K2.2a's operation catalog, subset gate and in-house interpreter behind the Kernel's internal operation-contract port (package entry `.`). Only tests import it. |
+| `operation-contract-stock` | `packages/operation-contract/src/stock` | K2.2a's stock schema producer (package entry `./stock`). Disjoint from `operation-contract`; only tests import it. |
 | `legacy-bridge` | `packages/sdk/src/legacy-bridge` | K1.4's legacy Driver: the 0.8.x `Harness` as a managed native job behind the Kernel's Driver protocol, with its lineage scheduler, root identity scope, codec, lineage classifier, commit-signalling store facade, batch ledger and the deprecated Harness view. Execution-side code, not Kernel code (DX-5, DX-6). |
 | `host-sdk` | `packages/sdk/src` | Application bootstrap and host composition. |
 
@@ -40,6 +42,11 @@ canonical-byte codec, value types and internal JSON transport adapter to the Ker
 and moves live-object capture plus its own-array helper to SDK internal code (6 files).
 COORD-REFACTOR-01 adds the plan union, the state owner and its record shapes (19 Kernel files).
 K1.3 adds the injected clock's reading (`time.ts`) and the pure wait semantics (`waits.ts`): 21 Kernel files.
+K2.1 adds the Effect records (`effect-dispatch.ts`) and K2.2a the internal operation-contract port
+(`operation-port.ts`): 24 Kernel files. K2.2a adds the two contract zones, each importing the Kernel
+only through its package root and the stock zone also the SDK's root (design A-03 §1.7), and MCP's
+direct import of the SDK root (its producer's codec); through the SDK, MCP reaches the Kernel only via
+the SDK's named importers.
 The core reaches no legacy, SDK or third-party module. The wrapper retains the unchanged
 `canonicalize@3.0.0` dependency and imports no Kernel or bridge module. K1.4 routes the SDK through
 the Kernel: the host and bridge files named in `SDK_KERNEL_IMPORTERS` reach `@arrokothi/kernel`
@@ -48,9 +55,11 @@ through its package root only, and `host-sdk` and `legacy-bridge` reach each oth
 
 | Zone | `.ts` files | Reaches `legacy-core` via | Reaches third-party |
 |---|---|---|---|
-| `target-kernel` | 23 | nothing | nothing |
+| `target-kernel` | 24 | nothing | nothing |
 | `legacy-core` | 143 | — | nothing |
-| `runtime-integrations` | 16 | `@arrokothi/core`, `@arrokothi/core/execution`, `@arrokothi/core/ports`, `@arrokothi/core/reference` | `@langchain/core/documents`, `@langchain/textsplitters`, `@modelcontextprotocol/client`, `@modelcontextprotocol/server`, `@strands-agents/sdk` |
+| `runtime-integrations` | 17 | `@arrokothi/core`, `@arrokothi/core/execution`, `@arrokothi/core/ports`, `@arrokothi/core/reference`, `@arrokothi/sdk` | `@langchain/core/documents`, `@langchain/textsplitters`, `@modelcontextprotocol/client`, `@modelcontextprotocol/server`, `@strands-agents/sdk` |
+| `operation-contract` | 7 | `@arrokothi/kernel` | nothing |
+| `operation-contract-stock` | 1 | `@arrokothi/kernel`, `@arrokothi/sdk` | nothing |
 | `legacy-bridge` | 8 | `@arrokothi/core`, `@arrokothi/core/ports`, `@arrokothi/kernel`, `host-sdk` | nothing |
 | `host-sdk` | 8 | `@arrokothi/core`, `@arrokothi/core/ports`, `@arrokothi/core/reference`, `@arrokothi/kernel`, `legacy-bridge` | `canonicalize` |
 
@@ -71,9 +80,10 @@ row relation against the manifests rather than checking that each name occurs so
 | `@arrokothi/integration-strands` | `.` | Yes |
 | `@arrokothi/provider-gemini` | `.` | Yes |
 | `@arrokothi/retrieval-local` | `.` | Yes |
-| `@arrokothi/integration-mcp` | `.` | Yes |
+| `@arrokothi/integration-mcp` | `.`, `./contract` | Yes |
+| `@arrokothi/operation-contract` | `.`, `./stock` | No (private) |
 
-Only `@arrokothi/kernel` is new. K1.4 makes `@arrokothi/sdk` private as well: it depends on the
+Only `@arrokothi/kernel` is new at K1.0; K2.2a adds the private `@arrokothi/operation-contract`. K1.4 makes `@arrokothi/sdk` private as well: it depends on the
 private Kernel, so it is unpublishable until a release packet decides how to publish both
 ([K1.4 owner choices 01](work/K1.4/owner-choices-01.md) Q1, [owner choices 02](work/K1.4/owner-choices-02.md) D).
 
@@ -175,6 +185,7 @@ specifier was added.
   from its own fields, validating each copied byte root once through `values.ts`. A general schema
   language adds nothing to that. The legacy module would also bring in its optional lossless coercion
   (`"420"` becoming `420`), which [values](../../mental-model/concepts/values.md) forbids at a Kernel
-  boundary: a value is validated, never repaired. The row stays open for the packet that first validates
-  operation arguments against a schema; K2.2 selects that validator and its enforced subset
-  (`OPEN(K2.2)` in [operation](../../mental-model/concepts/actions.md#operation)).
+  boundary: a value is validated, never repaired. K2.2a validates operation arguments with its own
+  in-house interpreter in `@arrokothi/operation-contract` ([operation](../../mental-model/concepts/actions.md#operation),
+  [BASELINE](002-implemented-kernel-baseline.md#operation-contract-k22a)), not with this module, so the
+  row stays open with no consumer.

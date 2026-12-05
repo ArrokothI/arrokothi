@@ -9,8 +9,10 @@
  * machinery through `effectModeAccess`.
  *
  * The admission is a **test** admission. It makes no production-admission claim, mints no receipt and
- * consumes no acceptance position (decision 9). K2.2 replaces it with ordered production admission and
- * its receipt before any public sending.
+ * consumes no acceptance position (decision 9). K2.2a puts the operation-contract check around it: the
+ * factory requires an operation-contract port (`operation-port.ts`), with no default and no permissive
+ * catalog. K2.2b replaces the test admission with ordered production admission and its receipt; the
+ * public entry refuses Effects until K2.3.
  */
 
 import { effectModeAccess, ExecutionCoordinator, type CoordinatorOptions } from "./coordinator.ts";
@@ -25,6 +27,7 @@ import {
 } from "./effect-dispatch.ts";
 import { hostMember } from "./envelope.ts";
 import type { AuthenticatedCaller } from "./identity.ts";
+import type { OperationContractPort } from "./operation-port.ts";
 import type { RefusalRecord } from "./refusal.ts";
 import type { Result } from "./result.ts";
 
@@ -36,6 +39,7 @@ export type {
   ActionReport,
   ActionRequest,
   ActionAttemptView,
+  ActionRefusalView,
   AdmissionView,
   EffectAttemptAnswer,
   EffectBindingView,
@@ -44,6 +48,7 @@ export type {
   EffectsView,
   TestAdmission,
 } from "./effect-dispatch.ts";
+export type { OperationCheckAnswer, OperationCheckRequest, OperationContractPort } from "./operation-port.ts";
 
 /** The Effect controls of one Effect-mode coordinator. */
 export interface EffectTestFacade {
@@ -58,6 +63,8 @@ export interface EffectTestFacade {
 export interface TestEffectConfiguration {
   readonly admission: TestAdmission;
   readonly adapter: ActionAdapter;
+  /** K2.2a: the operation-contract port. Required; `check` is read once at installation. */
+  readonly contracts: OperationContractPort;
   /** The declared most Effects one Outcome may carry. Default 256. */
   readonly effectsPerOutcome?: number;
 }
@@ -81,7 +88,7 @@ export function createTestEffectCoordinator(
   const access = effectModeAccess();
   const coordinator = new ExecutionCoordinator(options);
   const limit = hostMember(configuration, "effectsPerOutcome") ?? DEFAULT_EFFECTS_PER_OUTCOME;
-  access.install(coordinator, configuration.admission, configuration.adapter, limit as number);
+  access.install(coordinator, configuration.admission, configuration.adapter, configuration.contracts, limit as number);
   const effects: EffectTestFacade = PrimordialObjectFreeze({
     inspectEffects: (caller: AuthenticatedCaller, executionId: string): Result<EffectsView, RefusalRecord> => access.inspect(coordinator, caller, executionId),
     pendingEffects: (): EffectKey[] => access.pending(coordinator),

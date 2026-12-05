@@ -281,6 +281,10 @@
       "disposition": "U",
       "property": "Unaffected guard."
     },
+    "tests/conformance/architecture/operation-contract-boundaries.test.ts": {
+      "disposition": "U",
+      "property": "K2.2a module-graph guard for the operation contract and MCP; not Harness conformance."
+    },
     "tests/conformance/architecture/module-graph.ts": {
       "disposition": "U",
       "property": "Unaffected guard."

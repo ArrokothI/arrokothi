@@ -37,7 +37,7 @@
  */
 
 import type { Activation, ActivationEvent, SubmissionGrant } from "./driver.ts";
-import type { ActionAttemptView, AttemptHandoff, EffectBinding, EffectBindingView, EffectId, EffectIntentRecord, EffectIntentView, EffectsView } from "./effect-dispatch.ts";
+import type { ActionAttemptView, ActionRefusalView, AttemptHandoff, EffectBinding, EffectBindingView, EffectId, EffectIntentRecord, EffectIntentView, EffectsView } from "./effect-dispatch.ts";
 import { creationRequestIdKey, inputIdKey, mayReachScope, type AuthenticatedCaller, type InputId, type Receipt } from "./identity.ts";
 import type {
   ActivationView,
@@ -58,6 +58,7 @@ import {
   QUEUED,
   type AcceptedOutcome,
   type ActionAttemptPlan,
+  type ActionRefusalPlan,
   type ActionReportPlan,
   type CancellationPlan,
   type ControlPlan,
@@ -80,7 +81,7 @@ import {
   type TimerDiscardPlan,
 } from "./plan.ts";
 import type { RefusalRecord } from "./refusal.ts";
-import type { ActionAttempt, ActivationRecord, CancellationRecord, DeliveryAttempt, ExecutionRecord, MailboxEntry, ResolvedExchange } from "./state-records.ts";
+import type { ActionAttempt, ActionRefusal, ActivationRecord, CancellationRecord, DeliveryAttempt, ExecutionRecord, MailboxEntry, ResolvedExchange } from "./state-records.ts";
 import type { BoundaryValue, CanonicalValue } from "./value-types.ts";
 import type { SourceCategory } from "./waits.ts";
 
@@ -436,6 +437,11 @@ class ExecutionReader {
     return attemptOf(this.#record, effectId) !== null;
   }
 
+  /** K2.2a: whether a validation refusal of this Effect is recorded. */
+  refused(effectId: string): boolean {
+    return refusalOf(this.#record, effectId) !== null;
+  }
+
   /** K2.1: the handoff of one recorded attempt, or `null` when none has this attempt ID. */
   attemptHandoff(attemptId: string): AttemptHandoff | null {
     const row = attemptById(this.#record, attemptId);
@@ -445,6 +451,7 @@ class ExecutionReader {
   /**
    * K2.1: the committed intents with no attempt, in acceptance order: what the dispatcher may still
    * attempt. A terminal Execution has none, since nothing is attempted after it ends (decision 8).
+   * K2.2a: a refused intent is never attempted, so it is not pending.
    */
   pendingIntents(): EffectId[] {
     const record = this.#record;
@@ -453,19 +460,35 @@ class ExecutionReader {
     const intents = intentsOf(record);
     for (let index = 0; index < intents.length; index += 1) {
       const intent = readAt(intents, index) as EffectIntentRecord;
-      if (committedIn(record, intent) && attemptOf(record, intent.effectId) === null) appendOwn(pending, intent.effectId);
+      if (committedIn(record, intent) && attemptOf(record, intent.effectId) === null && refusalOf(record, intent.effectId) === null) appendOwn(pending, intent.effectId);
     }
     return pending;
   }
 
-  /** K2.1: a freshly built view of this Execution's intents, bindings and attempts. */
+  /** K2.1: a freshly built view of this Execution's intents, bindings and attempts (K2.2a: and refusals). */
   effectsView(): EffectsView {
     const record = this.#record;
     const intents: EffectIntentView[] = [];
     const bindings: EffectBindingView[] = [];
     PrimordialReflectApply(PrimordialMapForEach, record.acceptedOutcomes, [
       (stored: AcceptedOutcome) => {
-        appendAllOwn(intents, stored.intents);
+        // K2.2a: the view leaves out the intent's canonical input text, which only the port receives.
+        for (let index = 0; index < stored.intents.length; index += 1) {
+          const intent = readAt(stored.intents, index) as EffectIntentRecord;
+          appendOwn(
+            intents,
+            PrimordialObjectFreeze({
+              effectId: intent.effectId,
+              proposalKey: intent.proposalKey,
+              activationId: intent.activationId,
+              family: intent.family,
+              operation: intent.operation,
+              operationRevision: intent.operationRevision,
+              input: intent.input,
+              receipt: intent.receipt,
+            }),
+          );
+        }
         appendAllOwn(bindings, stored.bindings);
       },
     ]);
@@ -475,12 +498,21 @@ class ExecutionReader {
         effectId: row.effectId,
         ordinal: row.ordinal,
         admittedBy: row.admittedBy,
+        contract: row.contract,
         handoff: row.handoff,
         failure: row.failure,
         evidence: "none" as const,
       }),
     );
-    return PrimordialObjectFreeze({ intents: PrimordialObjectFreeze(intents), bindings: PrimordialObjectFreeze(bindings), attempts: PrimordialObjectFreeze(attempts) });
+    const refusals = mapOwn(record.actionRefusals, (row: ActionRefusal): ActionRefusalView =>
+      PrimordialObjectFreeze({ effectId: row.effectId, verdict: row.verdict, contract: row.contract, issues: row.issues }),
+    );
+    return PrimordialObjectFreeze({
+      intents: PrimordialObjectFreeze(intents),
+      bindings: PrimordialObjectFreeze(bindings),
+      attempts: PrimordialObjectFreeze(attempts),
+      refusals: PrimordialObjectFreeze(refusals),
+    });
   }
 }
 
@@ -519,6 +551,14 @@ const committedIn = (record: ExecutionRecord, intent: EffectIntentRecord): boole
 const attemptOf = (record: ExecutionRecord, effectId: string): ActionAttempt | null => {
   for (let index = 0; index < record.actionAttempts.length; index += 1) {
     const row = readAt(record.actionAttempts, index) as ActionAttempt;
+    if (row.effectId === effectId) return row;
+  }
+  return null;
+};
+
+const refusalOf = (record: ExecutionRecord, effectId: string): ActionRefusal | null => {
+  for (let index = 0; index < record.actionRefusals.length; index += 1) {
+    const row = readAt(record.actionRefusals, index) as ActionRefusal;
     if (row.effectId === effectId) return row;
   }
   return null;
@@ -666,6 +706,10 @@ export class KernelState {
       this.#applyActionReport(plan);
       return;
     }
+    if (plan.kind === "action_refusal") {
+      this.#applyActionRefusal(plan);
+      return;
+    }
     const unreachable: never = plan;
     throw new PrimordialError(`${STALE_PLAN}: unknown plan ${typeof unreachable}`);
   }
@@ -740,6 +784,7 @@ export class KernelState {
       cancellation: null,
       losingIndex: new PrimordialMap<string, LosingOutcomeView>(),
       actionAttempts: [],
+      actionRefusals: [],
       version: plan.basis + 1,
     };
     // The base case: the fresh record satisfies the post-state predicate before either index publishes it.
@@ -1160,17 +1205,37 @@ export class KernelState {
     const record = this.#resolve(plan.executionId, plan.basis);
     if (isTerminal(record.state)) throw new PrimordialError(`${STALE_PLAN} (${T1})`);
     const intent = intentOf(record, plan.effectId);
-    if (intent === null || !committedIn(record, intent) || attemptOf(record, plan.effectId) !== null) throw new PrimordialError(STALE_PLAN);
+    if (intent === null || !committedIn(record, intent) || attemptOf(record, plan.effectId) !== null || refusalOf(record, plan.effectId) !== null) {
+      throw new PrimordialError(STALE_PLAN);
+    }
     const row: ActionAttempt = {
       attemptId: plan.attemptId,
       effectId: plan.effectId,
       ordinal: plan.ordinal,
       admittedBy: plan.admittedBy,
+      contract: plan.contract,
       handoff: "pending",
       failure: null,
     };
     record.version = plan.basis + 1;
     appendOwn(record.actionAttempts, row);
+  }
+
+  /**
+   * K2.2a: records one permanent validation refusal (design A-01 §1.4). Refused unless the Execution is
+   * not terminal, the Effect is a committed intent of it, and it has neither an attempt nor a refusal:
+   * at most one refusal per Effect, never beside an attempt. No governed field changes.
+   */
+  #applyActionRefusal(plan: ActionRefusalPlan): void {
+    const record = this.#resolve(plan.executionId, plan.basis);
+    if (isTerminal(record.state)) throw new PrimordialError(`${STALE_PLAN} (${T1})`);
+    const intent = intentOf(record, plan.effectId);
+    if (intent === null || !committedIn(record, intent) || attemptOf(record, plan.effectId) !== null || refusalOf(record, plan.effectId) !== null) {
+      throw new PrimordialError(STALE_PLAN);
+    }
+    const row: ActionRefusal = { effectId: plan.effectId, verdict: plan.verdict, contract: plan.contract, issues: plan.issues };
+    record.version = plan.basis + 1;
+    appendOwn(record.actionRefusals, row);
   }
 
   /** K2.1: the first report on one exact attempt row; runs on terminal records, like delivery settlement. */

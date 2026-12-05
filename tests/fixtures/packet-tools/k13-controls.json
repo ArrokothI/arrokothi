@@ -82,7 +82,7 @@
         "packages/kernel/tests/waits-selection.test.ts",
         "packages/kernel/tests/control-commits.test.ts"
       ],
-      "test_count": 119,
+      "test_count": 121,
       "killers": [
         "Event wake, bound 1, U/E1/E2 present",
         "#applyDispatch: prepares without changing anything, then commits exactly its declared statements"
@@ -106,7 +106,7 @@
         "packages/kernel/tests/cancellation.test.ts",
         "packages/kernel/tests/control-commits.test.ts"
       ],
-      "test_count": 142,
+      "test_count": 144,
       "killers": [
         "READY with Event readiness",
         "#applyCancellation: prepares without changing anything, then commits exactly its declared statements"
