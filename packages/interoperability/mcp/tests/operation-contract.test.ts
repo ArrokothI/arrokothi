@@ -3,7 +3,8 @@
  * every template row the MCP producer takes, on the real `@modelcontextprotocol/client` 2.0.0 `Client`
  * over `InMemoryTransport`. A scripted peer answers with plain JSON parsed from text (so a `__proto__`
  * member is an own data property, as on the wire) and counts the `tools/list` and `tools/call`
- * requests it receives. The last test is the executed-set guard for this scope.
+ * requests it receives. This process installs its own throwing `fetch` spy, asserted at zero by the last
+ * test, which is the executed-set guard for this scope.
  */
 
 import { test } from "node:test";
@@ -14,9 +15,23 @@ import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import { createOperationCatalog } from "@arrokothi/operation-contract";
 import { objectSchemaFromJsonSchema, type McpToolBinding } from "@arrokothi/integration-mcp";
 import { mcpToolRevision, mcpToolSchemas, type McpToolSchemasResult } from "@arrokothi/integration-mcp/contract";
-import { caseId, expansions, guardViolations, M_ROWS, mcpDelivers, mcpTakes, TEMPLATES } from "../../../operation-contract/tests/cases.ts";
-import { bytesOf, committed, declarationObservation, instanceObservation, instanceText, recorder, sameBytes, textOf } from "../../../operation-contract/tests/support.ts";
+import { caseId, expansions, guardViolations, M_ROWS, MCP_REVISION_VECTORS, mcpDelivers, mcpTakes, REF_TEMPLATES, TEMPLATES } from "../../../operation-contract/tests/cases.ts";
+import {
+  assertNoFetch,
+  bytesOf,
+  committed,
+  declarationObservation,
+  fetchSpy,
+  instanceObservation,
+  instanceText,
+  recorder,
+  sameBytes,
+  textOf,
+  utf8,
+} from "../../../operation-contract/tests/support.ts";
 
+// This runner's own spy (K22A-R01-03): the declaration runner's spy is in another process.
+const fetches = fetchSpy();
 const { executed, record } = recorder();
 const ERA = "2026-07-28";
 const fresh = () => ({ resultType: "complete", ttlMs: 0, cacheScope: "private" });
@@ -148,14 +163,34 @@ const M_RUNS: Readonly<Record<string, () => Promise<string>>> = {
     return `${kept ? deliveredFrom(result, proto) : "1c __proto__ lost"} listing=${counts.list} calls=${counts.call}`;
   },
   "revision-changes-with-schema": async () => {
+    // Only the schema differs. The expected revisions are fixed vectors, not recomputed (K22A-R01-02).
     const first = await produce([page([tool("t", SIMPLE)])], [BIND]);
     const second = await produce([page([tool("t", '{"type":"object"}')])], [BIND]);
-    if (!first.result.ok || !second.result.ok) return "not delivered";
-    const a = first.result.schemas[0] as { revision: string; schema: Uint8Array };
-    const b = second.result.schemas[0] as { revision: string; schema: Uint8Array };
-    const recomputed = (await mcpToolRevision("t", a.schema)) === a.revision;
-    return a.revision !== b.revision && recomputed ? "1c new-revision" : "same revision";
+    return newRevision(vectorMismatch(first.result, "t-simple", "mcp.case"), vectorMismatch(second.result, "t-object", "mcp.case"));
   },
+  "revision-changes-with-name": async () => {
+    // Two equal-length names, the same schema and the explicit operation: only the name's contents differ.
+    const first = await produce([page([tool("alpha", '{"type":"object"}')])], [{ tool: "alpha", operation: "ext.lookup" }]);
+    const second = await produce([page([tool("omega", '{"type":"object"}')])], [{ tool: "omega", operation: "ext.lookup" }]);
+    return newRevision(vectorMismatch(first.result, "alpha", "ext.lookup"), vectorMismatch(second.result, "omega", "ext.lookup"));
+  },
+};
+
+/**
+ * Null when the one delivered schema has the vector's Tool, bytes and fixed revision and the binding's
+ * operation; otherwise what differs.
+ */
+function vectorMismatch(result: McpToolSchemasResult, vector: string, operation: string): string | null {
+  const expected = MCP_REVISION_VECTORS[vector] as { tool: string; document: string; revision: string };
+  if (!result.ok) return `${vector}: Pr ${result.issue}`;
+  const delivered = result.schemas[0] as { tool: string; operation: string; revision: string; schema: Uint8Array };
+  const same = delivered.tool === expected.tool && delivered.operation === operation && delivered.revision === expected.revision && sameBytes(delivered.schema, utf8(expected.document));
+  return same ? null : `${vector}: ${JSON.stringify({ tool: delivered.tool, operation: delivered.operation, revision: delivered.revision, schema: textOf(delivered.schema) })}`;
+}
+
+const newRevision = (...mismatches: (string | null)[]): string => {
+  const found = mismatches.filter((mismatch) => mismatch !== null);
+  return found.length === 0 ? "1c new-revision" : `differs ${found.join("; ")}`;
 };
 
 async function pair(pages: readonly (string | Error)[], bindings: readonly McpToolBinding[] = [BIND]): Promise<[McpToolSchemasResult, { list: number; call: number }]> {
@@ -210,7 +245,41 @@ test("direction check (K22a-4): every expanded row the legacy MCP translator ref
   assert.deepEqual(accepted, []);
 });
 
+test("revision vectors (K22A-R01-02): the revision covers the tag, the name's length and contents, and the schema bytes", async () => {
+  for (const [name, vector] of Object.entries(MCP_REVISION_VECTORS)) {
+    assert.equal(await mcpToolRevision(vector.tool, utf8(vector.document)), vector.revision, name);
+  }
+  const distinct = new Set(Object.values(MCP_REVISION_VECTORS).map((vector) => vector.revision));
+  assert.equal(distinct.size, Object.keys(MCP_REVISION_VECTORS).length, "no two vectors share a revision");
+});
+
+test("negative control (K22A-R01-03): a fetch attempt the producer swallows still fails the no-fetch assertion, with no network access", async () => {
+  const control = fetchSpy();
+  try {
+    assert.equal(globalThis.fetch, control.installed, "the control's spy is installed before any attempt");
+    // A listing client whose request attempts a fetch; the producer catches the spy's throw and refuses.
+    const listing = {
+      getNegotiatedProtocolVersion: () => ERA,
+      request: async () => {
+        await globalThis.fetch("http://fetch-spy.invalid/");
+        return {};
+      },
+    };
+    const result = await mcpToolSchemas(listing as never, [BIND]);
+    assert.deepEqual({ ...result }, { ok: false, issue: "listing_rejected exact @listing" }, "the producer swallowed the attempt");
+    assert.equal(control.calls(), 1);
+    assert.throws(() => assertNoFetch(control, "control"), /control: no reference is resolved, so the fetch spy saw no call/);
+  } finally {
+    control.restore();
+  }
+  assert.equal(globalThis.fetch, fetches.installed, "the runner's spy is installed again");
+});
+
 test("the MCP scope executed exactly its committed rows, each once, with the committed observation", () => {
+  // The three concrete reference rows ran in this process, under this process's spy (K22A-R01-03).
+  const references = REF_TEMPLATES.map((template) => caseId(template.family, template.name, "L-root", "mcp", "fixed"));
+  assert.deepEqual(references.filter((id) => executed.some((entry) => entry.id === id)), references);
+  assertNoFetch(fetches, "mcp");
   assert.ok(executed.length > 1000, `the runner is non-vacuous (${executed.length} records)`);
   assert.deepEqual(guardViolations(committed().rows, "mcp", executed), []);
 });

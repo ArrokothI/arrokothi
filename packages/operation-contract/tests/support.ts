@@ -56,12 +56,39 @@ export function recorder(): { readonly executed: Executed[]; record(id: string, 
   return { executed, record: (id, observation) => executed.push({ id, observation }) };
 }
 
-/** A global `fetch` that counts and throws, so any network reach fails the run. */
-export function fetchSpy(): { readonly calls: () => number } {
+/** A global `fetch` spy: the function it installed, its call count, and a way to put back the one it replaced. */
+export interface FetchSpy {
+  readonly installed: typeof fetch;
+  readonly calls: () => number;
+  restore(): void;
+}
+
+/**
+ * Installs a global `fetch` that counts and throws, so any network reach fails the run. It is installed in
+ * each runner's own process: the Node test runner runs every test file in a separate child (K22A-R01-03).
+ */
+export function fetchSpy(): FetchSpy {
   let calls = 0;
-  globalThis.fetch = (() => {
+  const replaced = globalThis.fetch;
+  const installed = (() => {
     calls += 1;
     throw new Error("K2.2a resolves no reference: fetch must not be called");
   }) as typeof fetch;
-  return { calls: () => calls };
+  globalThis.fetch = installed;
+  return {
+    installed,
+    calls: () => calls,
+    restore: () => {
+      globalThis.fetch = replaced;
+    },
+  };
+}
+
+/**
+ * A runner's no-fetch assertion: its spy is still the global `fetch`, and it counted no call. The count is
+ * asserted on its own, so a producer that catches the spy's throw cannot hide an attempt.
+ */
+export function assertNoFetch(spy: FetchSpy, scope: string): void {
+  assert.equal(globalThis.fetch, spy.installed, `${scope}: the fetch spy is still installed`);
+  assert.equal(spy.calls(), 0, `${scope}: no reference is resolved, so the fetch spy saw no call`);
 }

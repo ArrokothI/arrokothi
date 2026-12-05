@@ -4,7 +4,7 @@
   "require_direct_parent": false,
   "administrative_files": [
     "docs/development/007-work-packets.md",
-    "docs/development/work/K2.2/implementation-a-01.md"
+    "docs/development/work/K2.2/implementation-a-02.md"
   ],
   "preserve": [
     {
@@ -383,7 +383,7 @@
         "todo": "^[#ℹ] todo (\\d+)$"
       },
       "minimum_counts": {
-        "tests": 5593
+        "tests": 5595
       },
       "exact_counts": {
         "fail": 0,
@@ -679,8 +679,8 @@
     }
   ],
   "limits": [
-    "K2.2a (operation contract), round 1: design A-03 as amended by addendum 01 under owner choice A-03 (decisions 1-5; no fourth design check), with designs A-01 and A-02 where A-03 marks a section unchanged. The in-house interpreter lives in the private package @arrokothi/operation-contract; the Kernel's operation-contract port (packages/kernel/src/operation-port.ts) is internal and reached only through the internal test factory. The package entry, ExecutionCoordinator's public members and the SDK are unchanged, which packages/kernel/tests/effects-surface.test.ts checks against K2.1's base.",
+    "K2.2a (operation contract), round 2: design A-03 as amended by addendum 01 under owner choice A-03 (decisions 1-5; no fourth design check), with designs A-01 and A-02 where A-03 marks a section unchanged; owner choice A-04 makes round 2 a test-only correction of review A-01's findings, with production source byte-identical to round 1's C 0b201575fed4f99d50ee10e478ec75e9fb02bcf5. The in-house interpreter lives in the private package @arrokothi/operation-contract; the Kernel's operation-contract port (packages/kernel/src/operation-port.ts) is internal and reached only through the internal test factory. The package entry, ExecutionCoordinator's public members and the SDK are unchanged, which packages/kernel/tests/effects-surface.test.ts checks against K2.1's base.",
     "Preserved at B: the sealed K0 suites and fixture, packages/sdk, packages/core, scripts, tests/tooling, examples, tests/archive, tsconfig.json, K2.2's brief and release, and every other packet's records. package.json and package-lock.json change only to add the workspace, its test scripts and MCP's @arrokothi/sdk dependency. The packet-tool fixtures change only as the report lists.",
-    "The case manifest (packages/operation-contract/tests/expected-cases.json) is closed by its executed-set guard in three scopes; the fault sweep's K2.2a attempt scenarios are judged by attemptDecisions, outside the four-control exit inventory, bounded by 017 L-28. Limits L-46 to L-51 are recorded in 017."
+    "The case manifest (packages/operation-contract/tests/expected-cases.json) is closed by its executed-set guard in three scopes; the fault sweep's K2.2a attempt scenarios are judged by attemptDecisions, outside the four-control exit inventory, bounded by 017 L-28. Limits L-46 to L-52 are recorded in 017."
   ]
 }

@@ -328,7 +328,9 @@ export const S_TEMPLATES: readonly Template[] = [
   },
   { family: "S", name: "S06", schema: '{"type":"string","minLength":3,"maxLength":1}', locations: LEAF, stock: form('{"kind":"string","minLength":3,"maxLength":1}'), instances: [fail("f0", '"ab"', "minLength"), fail("f1", '"abcd"', "maxLength")] },
   { family: "S", name: "S07", schema: '{"type":"string","enum":["a","b"]}', locations: LEAF, stock: form('{"kind":"enum","choices":["a","b"]}'), instances: [pass("p0", '"a"'), fail("f0", '"c"', "enum"), fail("f1", '"A"', "enum"), fail("f2", "1", "type")] },
-  { family: "S", name: "S08", schema: '{"enum":["a"]}', locations: LEAF, stock: NO_KIND, instances: [pass("p0", '"a"'), fail("f0", "1", "enum"), fail("f1", "null", "enum")] },
+  // S08's f2 is a string outside the bare enum (K22A-R01-01): with p0, the member string, it separates
+  // membership from the string-type test, which alone would refuse f0 and f1.
+  { family: "S", name: "S08", schema: '{"enum":["a"]}', locations: LEAF, stock: NO_KIND, instances: [pass("p0", '"a"'), fail("f0", "1", "enum"), fail("f1", "null", "enum"), fail("f2", '"b"', "enum")] },
   {
     family: "S", name: "S09", schema: '{"type":"number","minimum":-1.5,"maximum":2}', locations: LEAF, stock: form('{"kind":"number","min":-1.5,"max":2}'),
     instances: [pass("p0", "-1.5"), pass("p1", "2"), pass("p2", "0.5"), fail("f0", "-2", "minimum"), fail("f1", "2.5", "maximum"), fail("f2", '"1"', "type")],
@@ -419,6 +421,23 @@ export const DA_ROWS: readonly (readonly [string, string, string])[] = [
  */
 export const DIGEST_VECTOR = { operation: "op", revision: "r1", document: '{"type":"object"}', contract: "sha256-d5766d526ea8958095c6e94f7a425c1649999c96a4ce80a51e52eba8f0b01842" };
 
+/**
+ * The MCP revision vectors (K22A-R01-02): the revision of a published Tool name and schema bytes S, computed
+ * outside the implementation with Python `hashlib.sha256` over the framing of design A-02 §1.6: the tag
+ * `arrokothi.mcp-tool-revision/1`, a NUL byte, the UTF-8 name's length as four big-endian bytes, the name,
+ * then S. `alpha` and `omega` differ only in the name's contents, at equal length; `t` with two schemas
+ * differs only in S; `split-ab` and `split-a` frame the same byte sequence after the length, so only the
+ * length separates them. The documents are canonical text, as the producer captures them.
+ */
+export const MCP_REVISION_VECTORS: Readonly<Record<string, { readonly tool: string; readonly document: string; readonly revision: string }>> = {
+  alpha: { tool: "alpha", document: '{"type":"object"}', revision: "sha256-ebe1f2fcda43966095ff9abd8083eda6486ce8a59a12b8b34344348399ac190b" },
+  omega: { tool: "omega", document: '{"type":"object"}', revision: "sha256-da4dfcfda415aea8f510c1126e6a62ca03c5c01765eb1d7e943ecb8ab4d2c401" },
+  "t-object": { tool: "t", document: '{"type":"object"}', revision: "sha256-252a04e7b550e00eeab0b2c6a73fa320a043018646465389d5da9e8b6bd93c44" },
+  "t-simple": { tool: "t", document: '{"properties":{"a":{"type":"string"}},"type":"object"}', revision: "sha256-9bfff4f6fa6df677f18768035c157f68a48700f9a0282501942318d331cfe517" },
+  "split-ab": { tool: "ab", document: '{"type":"object"}', revision: "sha256-d9bdf1ed7951d2fabd7d737b308f479b05e96aa3ba7576ae31fa732850dd6ea3" },
+  "split-a": { tool: "a", document: 'b{"type":"object"}', revision: "sha256-3f4fc291ba876166e6e1e6579bc4b4709e1bf13ce94c8c2f59096bba138b8cce" },
+};
+
 /** DR: re-declaration, retirement and the snapshot boundary. */
 export const DR_ROWS: readonly (readonly [string, string])[] = [
   ["identical", "1c same-contract"],
@@ -495,6 +514,7 @@ export const M_ROWS: Readonly<Record<string, string>> = {
   "unbound-output-schema": "1c delivered listing=1 calls=0",
   "proto-request-path": "1c delivered listing=1 calls=0",
   "revision-changes-with-schema": "1c new-revision",
+  "revision-changes-with-name": "1c new-revision",
 };
 
 // -- Kernel families -------------------------------------------------------------------------------------

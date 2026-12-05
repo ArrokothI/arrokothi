@@ -26,7 +26,7 @@ import {
   TEMPLATES,
   type Template,
 } from "./cases.ts";
-import { bytesOf, committed, declarationObservation, fetchSpy, instanceObservation, instanceText, recorder, sameBytes, textOf, utf8 } from "./support.ts";
+import { assertNoFetch, bytesOf, committed, declarationObservation, fetchSpy, instanceObservation, instanceText, recorder, sameBytes, textOf, utf8 } from "./support.ts";
 
 const fetches = fetchSpy();
 const { executed, record } = recorder();
@@ -285,7 +285,7 @@ test("the backtracking pattern ^(a+)+$ is refused at declaration, so no instance
 // -- The executed-set guard for this scope ---------------------------------------------------------------
 
 test("the contract scope executed exactly its committed rows, each once, with the committed observation", () => {
-  assert.equal(fetches.calls(), 0, "no reference is resolved: the fetch spy saw no call");
+  assertNoFetch(fetches, "contract");
   assert.ok(executed.length > 1000, `the runner is non-vacuous (${executed.length} records)`);
   assert.deepEqual(guardViolations(committed().rows, "contract", executed), []);
 });
