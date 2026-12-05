@@ -153,3 +153,6 @@ integrated, and it needs its own release. All six recommendations stand as writt
 - no Prompt E for K2.2a;
 - a fresh Claude Opus 5.5 at high effort implements, and GPT-6 does the design checks, full reviews
   and cleanups.
+
+**K2.2b release (2026-12-05).** [Release 02](release-02.md) releases K2.2b after K2.2a's integration,
+with these criteria and decisions 3 to 6, and bounds its design check and correction reviews.
