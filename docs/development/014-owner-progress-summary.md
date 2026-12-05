@@ -1,12 +1,13 @@
 # Owner progress summary
 
-Snapshot: checked 2026-12-05 against remote main `f06255adea229d1764c8264e2f0340ae74ab642a`
-(PR #79, the K2.2 split and K2.2a release), which is K2.2a's base B, and the accepted K2.2a
-candidate H2 `5c038a6e1239e97cd493995ef160361f5e3ee9cd`, payload C2
+Snapshot: checked 2026-12-05 against remote main / K2.2a integration
+`7ccf588bd00214b5295cb26704a05a546a6978f8` (PR #80), tree-identical to cleanup head
+`660e96d179337d7156143f6bc553801da66efdb4`, over base B `f06255adea229d1764c8264e2f0340ae74ab642a`
+(PR #79, the K2.2 split and K2.2a release), and the accepted K2.2a candidate H2 `5c038a6e1239e97cd493995ef160361f5e3ee9cd`, payload C2
 `6b733723ccb5c472ae5dbd6b22e148dd875c369a`, review commit `7e1970f7d0385a8afdf9f824b0affd95b4c6bac2`
 and acceptance record A `60dea71445dfff239a4a921f8fdfec960a9f5942`. [Review A-02](work/K2.2/review-a-02.md)
 accepts H2; [cleanup 01](work/K2.2/cleanup-01.md) records the fresh-A checks and unchanged payload.
-K2.2a's integration is pending the owner's merge. K2.1 is integrated at `fc845a3d` (PR #77;
+K2.2a is integrated ([receipt](work/K2.2/integration-01.md)); owner discussion/closure remain unrecorded. K2.1 is integrated at `fc845a3d` (PR #77;
 [receipt](work/K2.1/integration-01.md)); owner discussion/closure remain unrecorded. K1 remains
 owner-closed under its [receipt](work/K1.4-gate/integration-01.md). `next_release: none`.
 
@@ -31,7 +32,7 @@ owner-closed under its [receipt](work/K1.4-gate/integration-01.md). `next_releas
 | K1.4-candidate | Independently accepted at H `a734d03a` (review 04). Integrated at `e0064da4` (PR #71; [receipt](work/K1.4-candidate/integration-01.md)); owner closure not recorded. The real-Kernel candidate captured by the benchmark's accepted E1 |
 | K1.4-gate | Independently accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8` ([review 01](work/K1.4-gate/review-01.md)); integrated at `7a685b1a` (PR #74) and owner-closed. The accepted benchmark E1 result reproduces with every pinned path unchanged; no Kernel code changes. K2.1's separate release was integrated at `4c66af47` (PR #76), and K2.2a's at `f06255ad` (PR #79); no later packet is released |
 | K2.1 | Independently accepted at H `67f4be7dff21b0b20ec57baccdd3f042c5d75fe4` ([review 01](work/K2.1/review-01.md)); cleanup complete ([record](work/K2.1/cleanup-01.md)); integrated at `fc845a3d` (PR #77); owner closure not recorded. `next_release: none` |
-| K2.2a / K2.2b | K2.2 is split (2026-12-03). K2.2a, the operation contract, is independently accepted at H2 `5c038a6e1239e97cd493995ef160361f5e3ee9cd` ([review A-02](work/K2.2/review-a-02.md)); cleanup complete ([record](work/K2.2/cleanup-01.md)); integration pending owner merge. K2.2b, authority and admission, is held and not released. `next_release: none` |
+| K2.2a / K2.2b | K2.2 is split (2026-12-03). K2.2a, the operation contract, is independently accepted at H2 `5c038a6e1239e97cd493995ef160361f5e3ee9cd` ([review A-02](work/K2.2/review-a-02.md)); cleanup complete ([record](work/K2.2/cleanup-01.md)); integrated at `7ccf588b` (PR #80); owner closure not recorded. K2.2b, authority and admission, is held and not released. `next_release: none` |
 | K1 / E1 | K1.4-gate is accepted at H `a82b0afea8be963bee95aeb25e703d6ccd9982c8`; integrated at `7a685b1a` (PR #74) and owner-closed. The reproduced K1 matrix has 12 PASS, zero invariant violations, and 3 declared exclusions REFUSED. K1 milestone is owner-closed. The exclusions remain with K2.4's K2/E2 gate; the benchmark calls that part E1's K2 extension. K2.1's separate release was integrated at `4c66af47` (PR #76), and K2.2a's at `f06255ad` (PR #79); no later packet is released |
 
 ## What has been achieved
@@ -68,7 +69,7 @@ assertion.
 
 Status: independently accepted at H2 `5c038a6e1239e97cd493995ef160361f5e3ee9cd` by a bounded delta
 review, with the first review's other passes carried forward by owner choice; cleanup complete;
-integration pending owner merge. The fresh-A checks passed, and the full
+integrated at `7ccf588b` (PR #80); owner closure not recorded. The fresh-A checks passed, and the full
 [Packet verify run](https://github.com/ArrokothI/arrokothi/actions/runs/47519556132) at C2 passed 21/21.
 Limits: this is still K2.1's internal test factory, with the public entry refusing Effects and the
 SDK unchanged. It establishes no grants, consent, production admission or admission receipt (K2.2b),
@@ -483,9 +484,8 @@ obligations. The plan is accepted, integrated and owner-closed; it implements no
 ## The next few steps
 
 K1 is closed. K2.1 is integrated with a verified [receipt](work/K2.1/integration-01.md);
-the owner next discusses/closes its result. K2.2a, the operation contract, is independently accepted
-and its cleanup is complete; the owner next merges `claude/k2.2a` manually and discusses the result,
-and a verified merge gets its own integration receipt. K2.2b, authority and admission, is held until
+the owner next discusses/closes its result. K2.2a, the operation contract, is integrated with a
+verified [receipt](work/K2.2/integration-01.md); the owner next discusses/closes its result. K2.2b, authority and admission, is held until
 the owner releases it. The accepted benchmark E1 is available, with its three declared exclusions
 still assigned to K2.4's K2/E2 gate. Neither K2.1 nor K2.2a recaptures E1 or closes K2.
 The evidence.md rewrite remains a separate task after K1 closure. Earlier packets' separate
