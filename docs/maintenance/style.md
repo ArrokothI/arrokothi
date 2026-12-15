@@ -63,10 +63,14 @@ Readers forget. A page that is understood paragraph by paragraph can still blur 
 
 1. *Read first*, then what this page covers and why it matters, in a short paragraph.
 2. A first example: the weekly report, followed through this page's subject.
-3. Terms: the term in bold, a one-sentence definition, then the explanation.
-4. Rules: each rule on its own line or table row, the rule first, exceptions after.
-5. What this page does not cover, with links to the pages that do.
-6. What to remember.
+3. Terms: the term in bold, a one-sentence definition, then the explanation, and the main rules that make the idea work.
+4. What this page does not cover, with links to the pages that do.
+5. What to remember.
+6. *Exact rules*: precedence orders, edge cases, crash windows and long rule tables, under a heading that tells the reader they can skip it on a first reading. Each exact rule still appears only once.
+
+A first reader should be able to stop at *What to remember* and know every idea on the page. The *Exact rules* part is for the reader who needs the precise answer.
+
+**Tell each story once.** A scenario, such as a takeover or a lost reply, is told in full on the page that owns it. Another page that needs it says what happened in one sentence and links there. Within one page, an idea is explained once; later sections refer back to it.
 
 **Article:**
 
