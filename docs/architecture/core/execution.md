@@ -132,7 +132,7 @@ The Driver translates in both directions, but the two happen at different moment
 
 ### Reporting that the hand-off arrived
 
-Between those two moments, the Kernel is missing one fact: did the hand-off reach the Runtime? The Driver answers that question explicitly, through a fresh reporting handle that the Kernel supplies with each delivery. The answer does not travel as the hand-off's return value, because a return value is easily mistaken for the result of the work. A separate report keeps "I delivered it" apart from "the work finished".
+Between those two moments, the Kernel is missing one fact: did the hand-off reach the Runtime? The Driver answers that question explicitly, through a fresh reporting capability, a one-delivery way to report back, that the Kernel supplies with each delivery. The answer does not travel as the hand-off's return value, because a return value is easily mistaken for the result of the work. A separate report keeps "I delivered it" apart from "the work finished".
 
 The report stays small on purpose. It says the hand-off was acknowledged, or that it was not. It does not say the Runtime finished. It does not say any Outcome was accepted. A reported failure does not prove that the Runtime's work never started. The [delivery reporting boundary](exchange.md#delivery-reporting-boundary) owns the exact rule, including what a missing or late report means. The [Driver article](../../articles/driver.md) covers what a Driver's translation must preserve.
 
