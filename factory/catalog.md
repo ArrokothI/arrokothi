@@ -15,7 +15,7 @@ This catalog lists every public function of ArrokothI's version 1: the execution
 | ID | Story | Version |
 | --- | --- | --- |
 | S1 | A small business owner rebuilds Agenerateor's lead-collection agent: it collects contact fields, shows them for review, and sends one email to the business after the owner approves. A server restart in the middle neither loses the lead nor sends the email twice. | v1 (factory acceptance target) |
-| S2 | A lawyer with no programming background builds a client-intake agent from a description, using their own model API key, tests it, and embeds it on their website. | v1 |
+| S2 | A lawyer with no programming background builds a client-intake agent from a description, using their own model API key, tests it, and embeds it on their website. Later they ask the assistant to improve it, and the conversations they saved as tests must still pass before the change is applied. | v1 |
 | S3 | Someone builds an FAQ agent that answers from uploaded documents and links, without setting chunk sizes or embeddings. | v1 |
 | S4 | A researcher builds "node agents" for papers: each holds a distilled skill pack, and agents query each other's knowledge. | later |
 | S5 | A game designer builds a world of agents that act on shared world events. | later |
@@ -65,7 +65,7 @@ A blueprint is the versioned description of an agent or workflow; a published bl
 | --- | --- | --- | --- | --- |
 | `test.chat` | Runs a draft in a preview chat. Simulated actions are labelled as simulated in the chat and the trace. | outside actions are simulated, not sent; the builder can opt in to real sends per run | S2 | v1 |
 | `test.add_scenario` | Saves a conversation and the result it should reach. | — | Google ADK, Copilot Studio; Agenerateor | v1 |
-| `test.run` | Runs saved scenarios against a draft and reports pass, fail or inconclusive. | — | Agenerateor only: needs a story or a second system | v1 |
+| `test.run` | Runs saved scenarios against a draft and reports pass, fail or inconclusive. | — | S2; Agenerateor | v1 |
 | `keys.set_provider_key` | Stores the builder's own model API key. | — | S2 | v1 |
 | `deploy.endpoint` | Exposes a published version as an HTTP API with caller keys. | — | S2; Dify, n8n | v1 |
 | `deploy.embed` | Produces a chat widget snippet for a website. | — | S2; Dify, Flowise | v1 |
@@ -79,7 +79,7 @@ Each aggregate is a recipe over the functions above. The UI shows the calls it i
 | --- | --- | --- |
 | `wizard.from_description` | The assistant reads a description and proposes `blueprint.create`, `set_instructions`, `set_fields`, `add_tool` and `set_guardrails` calls; the person accepts or edits them. | S2; Copilot Studio and Custom GPTs draft from a description, but proposing fields and guardrails as reviewable calls is *ours* |
 | `template.use` | `blueprint.create` followed by the calls stored in a template, such as Agenerateor's lead-collection presets. | S1 |
-| `assistant.improve` | The assistant proposes edits to a draft; `test.run` must not regress before they are applied. | Agenerateor only: needs a story or a second system |
+| `assistant.improve` | The assistant proposes edits to a draft; `test.run` must not regress before they are applied. | S2; Agenerateor |
 | `operator.inbox` | The builder's daily view: `execution.list` and `execution.inspect` for recent work, `approval.list` and `approval.decide` for waiting actions, `effect.resolve_unknown` for uncertain ones, `execution.cancel` to stop one. | S1 |
 | `publish_and_share` | `blueprint.validate`, `test.run`, `blueprint.publish`, `deploy.endpoint`, `deploy.embed`. | S2; Dify and Langflow publish and share, but validation and tests in the same action are *ours* |
 
