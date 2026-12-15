@@ -1,5 +1,7 @@
 # Agent and Workflow Function Survey (2026-12)
 
+> **Read with the [check](2026-12-function-survey-check.md).** Use this survey for its list of functions, its Agenerateor facts and its observations on aggregations and where users stall. Do not cite its per-system cells, defaults or deep links without re-checking them: in a sample of 25 functions none was fully correct, and about one link in four returns 404.
+
 - **Product:** Antigravity
 - **Model:** Gemini 4 Neon
 - **Effort:** Extra-high (XHigh, 1.00)
