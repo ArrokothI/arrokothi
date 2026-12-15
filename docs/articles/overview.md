@@ -36,7 +36,7 @@ Two messages move the work forward.
 
 An **Activation** is the Kernel's request: "advance this Execution, starting from this saved progress, taking these new inputs into account." The Kernel fixes the inputs of an Activation when it prepares it, before sending. Nothing is added to it later.
 
-An **Outcome** is the Runtime's answer. It proposes everything at once: the new progress to save, any output, any actions it wants the Kernel to carry out, and one next step. The next step is to continue, to wait for something, to complete, or to fail. The Kernel checks the Outcome and then accepts all of it as one decision, or rejects all of it. It never accepts half.
+An **Outcome** is the Runtime's answer. It proposes everything at once: the new progress to save, any output, any actions it wants done through the Kernel, and one next step. The next step is to continue, to wait for something, to complete, or to fail. The Kernel checks the Outcome and then accepts all of it as one decision, or rejects all of it. It never accepts half.
 
 Other signals also cross between the two sides, such as a request to cancel. They keep the exchange running, but only an accepted Outcome changes what the Kernel records as done.
 
@@ -57,7 +57,7 @@ The application talks to the Kernel through four requests: create an Execution, 
 
 An agent acts on the world through tools. To the model, sending the email is an ordinary tool, `send_email`, with a recipient and a body. The difference is what happens when the model calls it.
 
-The Driver does not run the tool. It pauses the agent at that tool call, saves the agent's state, and returns an Outcome that proposes an **Effect**: a request for the Kernel to carry out this exact action. When the action's result arrives, a later Activation hands the result back to the paused agent, which carries on as if the tool had just returned.
+The Driver does not run the tool. It pauses the agent at that tool call, saves the agent's state, and returns an Outcome that proposes an **Effect**: a request for this exact action to go through the Kernel. The Kernel decides whether it may happen and records what came of it; a trusted adapter performs it. When the action's result arrives, a later Activation hands the result back to the paused agent, which carries on as if the tool had just returned.
 
 Not every tool has to work this way. A tool that only reads, or whose repetition does no harm, can stay native and run inside the Runtime. Only actions that go through the Kernel get the Kernel's guarantees. Which tools to route through the Kernel is a decision for whoever builds the agent.
 

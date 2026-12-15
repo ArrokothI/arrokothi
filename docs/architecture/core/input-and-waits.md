@@ -18,7 +18,7 @@ The rest of this page takes each step in turn: what an Event is, how it waits, w
 
 ## What arrives
 
-Everything the Runtime needs from outside reaches it the same way. The editor's correction, the service's result and a reply from another Execution are each accepted as an Event, held in the mailbox, and carried to the Runtime in a batch.
+Everything that reaches the Runtime through the Kernel arrives the same way. The editor's correction, the result of a mediated action and a reply from another Execution are each accepted as an Event, held in the mailbox, and carried to the Runtime in a batch. (A Runtime can also get results directly, from a native call to a provider or service. Those never pass through the Kernel and are not Events.)
 
 ### Event
 
@@ -106,7 +106,7 @@ Put plainly, readiness is the Kernel's record that an Execution is due for anoth
 
 The gap between those two moments is the reason the term exists. An Event may end a wait at one instant. The Activation that carries it may be prepared a moment later, after a restart, or on a different [Kernel Worker](hosts-and-resources.md#kernel-worker), a process playing the Kernel's role. Something has to carry "this Execution is due, and here is why" across that gap. Readiness does, and it is accepted state rather than only a notice to the scheduler. It survives a crash inside the gap under a [persistent operating profile](hosts-and-resources.md#operating-profile-and-durability) whose storage survives that failure.
 
-An Execution can become ready in more than one way. An Execution whose Runtime just proposed `continue` has *ordinary readiness*, and its next batch is drawn from whatever is queued. An Execution whose wait just ended needs more care, which [the batch after a wait](#the-batch-after-a-wait) covers.
+An Execution can become ready in more than one way. An Execution whose Runtime's `continue` was just accepted has *ordinary readiness*, and its next batch is drawn from whatever is queued. An Execution whose wait just ended needs more care, which [the batch after a wait](#the-batch-after-a-wait) covers.
 
 Readiness is consumed by the one dispatch it describes. It does not accumulate, and it does not span two exchanges. It does not re-arm when an Activation is redelivered or taken over, because both of those reuse the batch that was already pinned.
 
@@ -142,7 +142,7 @@ In the report example, "the publication result for intent P" is a dependency alt
 
 So [`WAITING`](lifecycle.md) is the Kernel's bookkeeping about dispatch, not a report about a process. It means the Kernel will not send another Activation until the declared observation arrives or the wait's deadline expires. A wait whose answer is already in the mailbox never reaches `WAITING`: the Execution is ready again at once. [Registering a wait](#registering-a-wait) decides which of the two happens.
 
-Waiting holds nothing open. No store lock survives an external call or a human wait, and a stored wait needs no worker standing over it. A long human wait may last indefinitely, while stored state and autonomous work stay bounded. Admission fairness and load limits are [operating claims](hosts-and-resources.md#operating-profile-and-durability), not something that follows from work being asynchronous.
+Waiting holds no Kernel resources open. No store lock survives an external call or a human wait, and a stored wait needs no worker standing over it. (Native resources are another matter: a Runtime's own connection, process or provider slot may stay occupied during a wait, and that is the Runtime's and the deployment's concern.) A long human wait may last indefinitely, while stored state and autonomous work stay bounded. Admission fairness and load limits are [operating claims](hosts-and-resources.md#operating-profile-and-durability), not something that follows from work being asynchronous.
 
 A generation belongs to the registration, not to the work being awaited. If the Runtime later registers a similar wait, that is a new generation, even though the publication it waits on is the same external thing. Generations let the Kernel recognize artifacts made for one registration, above all a timer, after that registration has been retired and replaced. Without them, a timer set for an earlier, long-finished wait could expire and appear to answer the current one. [Ending a wait](#ending-a-wait) owns retirement and the fencing that depends on generations.
 
@@ -164,7 +164,7 @@ A dependency alternative selects Events that are neither application input nor t
 
 Every field an alternative supplies must match. Any one matching alternative can qualify an Event.
 
-An Outcome that proposes [Effects](actions.md#effect), actions for the Kernel to carry out, may instead name one of them in an alternative by its local proposal key. [Outcome acceptance](exchange.md#outcome-acceptance) binds that reference to the Effect ID. Which Events a bound reference matches is not fixed yet; it will be fixed together with how Effect results arrive. Until then, if every dependency alternative of a wait is such a reference, those alternatives cannot end it: the wait ends only by its deadline or by cancellation. Its input subscriptions, if it has any, keep their eligibility.
+An Outcome that proposes [Effects](actions.md#effect), actions that go through the Kernel's checks and records, may instead name one of them in an alternative by its local proposal key. [Outcome acceptance](exchange.md#outcome-acceptance) binds that reference to the Effect ID. Which Events a bound reference matches is not fixed yet; it will be fixed together with how Effect results arrive. Until then, a wait made up only of such references, with no other alternative and no input subscription, ends only by its deadline or by cancellation. In a wait that also has other alternatives or input subscriptions, those keep their eligibility and can end it as usual.
 
 These are invalid: an empty alternative, and an empty supplied set of kinds. These are unsupported: selectors on the payload, labels as extra fields, ranges, prefixes, regular expressions, arbitrary predicates, negation, and requiring all of several alternatives.
 
@@ -358,7 +358,7 @@ A **human input request** is an [Effect](actions.md#effect) that fixes these thi
 
 The Kernel accepts the request's intent and the wait for its answer together, in the same Outcome. Then:
 
-- If admission authorizes the request, exactly one request opens, stored durably so it can always be found again.
+- If admission authorizes the request, exactly one request opens. It is stored durably, so it can be found again for as long as the deployment's storage and retention keep it.
 - If admission is denied or refused, the Kernel creates an observation correlated to the request. Otherwise the wait would hang on a request that never opened, until its deadline, or forever if it has none.
 
 Permission to create or disclose the request is separate from eligibility to respond to it. How the request is shown to people belongs to the application's interface and authentication.
@@ -395,7 +395,7 @@ Ordinary application input cannot settle the request.
 
 Human feedback is not [exact consent](authority.md#exact-action-consent), the approval a person binds to one exact action.
 
-A framework's own form keeps one owner. A [Driver](execution.md#driver) maps that form's dependency onto the Kernel's wait. It does not create a second form that could resume the same work independently.
+A framework's own form keeps one owner, the one that resumes it. Where the form has a durable way to be matched or queried, a [Driver](execution.md#driver) can map its dependency onto a Kernel wait. Where it does not, the Driver can keep polling natively while the Execution stays `RUNNING`. Either way, it does not create a second form that could resume the same work independently.
 
 A conversational Execution can produce output and wait many times. An application may instead create one Execution per turn, and group the turns into a session outside the Kernel. Neither choice silently renews authority or spending limits.
 

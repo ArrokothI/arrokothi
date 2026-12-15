@@ -71,7 +71,7 @@ stateDiagram-v2
 
 ### What RUNNING and WAITING do not say
 
-`RUNNING` means an Activation is unresolved. It does not mean a process is healthy. A process that dies is not an accepted decision, so the Execution stays `RUNNING`. Work lost that way can remain visibly [recovery-held](state-and-recovery.md#recovery-and-re-execution): still `RUNNING`, held with a reason anyone can inspect, because no way of continuing it can be shown to be safe.
+`RUNNING` means an Activation is unresolved. It does not mean a process is healthy. A process that dies is not an accepted decision, so the Execution stays `RUNNING`. Work lost that way can remain visibly [recovery-held](state-and-recovery.md#recovery-and-re-execution): still `RUNNING`, held with a reason that those allowed to inspect the Execution can read, because no way of continuing it can be shown to be safe.
 
 `WAITING` exists only for an accepted dependency the Runtime declared on something the Kernel can observe. A Runtime that is waiting on its own model call has declared nothing to the Kernel, so its Execution stays `RUNNING`.
 
@@ -115,7 +115,7 @@ The Kernel records the losing proposal. The record holds:
 
 An exact, authenticated retry of the losing Outcome returns that same recorded rejection. This holds even after cancellation completes. The retry never manufactures an acceptance [receipt](requests-and-identity.md#acceptance-boundary-and-receipt), the evidence that a request was accepted.
 
-[Retention](state-and-recovery.md#retention-pin-and-tombstone) is the declared period for which a record stays available. Retention expiry never removes the terminal fence.
+[Retention](state-and-recovery.md#retention-pin-and-tombstone) is the declared period or condition for which a record stays available, such as "while an accepted reference still needs it". Retention expiry never removes the terminal fence.
 
 An Outcome accepted *before* cancellation is a different case. A retry of it still returns its original acceptance receipt, and it changes nothing.
 
@@ -133,7 +133,7 @@ So a Runtime that has forgotten a child it spawned cannot complete. Neither can 
 
 An Outcome proposing completion must meet two rules.
 
-1. It proposes no new [Effects](actions.md#effect). An Effect is a request for the Kernel to carry out an action.
+1. It proposes no new [Effects](actions.md#effect). An Effect is a request for an action that goes through the Kernel: the Kernel decides whether it may happen and records what came of it, and a trusted adapter performs it.
 2. The required actions and [children](children-and-messages.md#child-and-ownership) this Execution owns have known dispositions. A child is an Execution created by another Execution, which owns it. Their relevant results are accounted for in Events that earlier accepted Outcomes acknowledged, or in this Outcome's batch.
 
 Exception to rule 2: responsibility for that work was explicitly transferred, or abandoned under policy.
@@ -151,7 +151,7 @@ Three further points apply to the check.
 
 ### Failure and cancellation may leave work outstanding
 
-Unlike completion, failure and cancellation may go ahead while external work is still unknown. The Kernel keeps that work's evidence. It also keeps the work's owner in the application for reconciliation or supervision. *Reconciliation* asks the outside service, through a trusted path, what actually happened. [*Supervision*](children-and-messages.md#finite-expansion-and-supervision) is the declared policy for a child that fails, and for a live child whose parent ends.
+Failure and cancellation may go ahead while external work is still unknown. Completion may not, unless a named durable owner has accepted responsibility for that work or policy has explicitly abandoned it. The Kernel keeps that work's evidence. It also keeps the work's owner in the application for reconciliation or supervision. *Reconciliation* asks the outside service, through a trusted path, what actually happened. [*Supervision*](children-and-messages.md#finite-expansion-and-supervision) is the declared policy for a child that fails, and for a live child whose parent ends.
 
 Late trusted [settlements](actions.md#settlement-and-reconciliation) update their original action records. They do not reopen the Execution. They do not replace its terminal result.
 
@@ -182,5 +182,5 @@ External delivery, getting the result to someone outside, may still be pending a
 - An Execution is in one of six states: `READY`, `RUNNING`, `WAITING`, and the terminal `COMPLETED`, `FAILED` and `CANCELLED`. Only an accepted Kernel decision moves it; a Runtime only proposes.
 - `RUNNING` means an Activation is unresolved, not that a process is healthy. `WAITING` means an accepted, Runtime-declared wait on something the Kernel can observe.
 - A terminal state never reopens. Doing the work again creates a new Execution with a new identity.
-- Cancellation and an in-flight Outcome are ordered by which one the Kernel accepted first. The loser is rejected in full, and its exact retry gets the same rejection.
+- Cancellation and an in-flight Outcome are ordered by which one the Kernel accepted first. If cancellation wins, the Outcome is rejected in full, and its exact retry gets the same rejection. If the Outcome wins, cancellation then acts on the state it produced, or reports the result if that state is final.
 - `complete` is a claim the Kernel checks: no new Effects, and all required work accounted for. Acknowledging an unknown result does not account for it.

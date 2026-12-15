@@ -12,7 +12,7 @@ Before sending anything, the Kernel writes the question down exactly. Start from
 
 In the same decision, the Kernel records who may answer A1: the first attempt, under writer epoch 1. It gives that attempt a proof, its submission authority, that nobody else holds. Only then does the Kernel hand A1 and the proof to the Driver, which passes A1 on to the Runtime.
 
-The Runtime drafts the report. It cannot go further until the editor sends a correction. Its Outcome proposes progress revision 1, which holds the draft, and the next step `await`: wait for the editor's correction. The Driver submits that Outcome together with the attempt's proof. The Kernel checks it. Then it accepts the new progress, the wait and the Execution's next state together, as one decision.
+The Runtime drafts the report. It cannot go further until the editor sends a correction. Its Outcome proposes new progress, which holds the draft, built on base progress revision 0, and the next step `await`: wait for the editor's correction. The Driver submits that Outcome together with the attempt's proof. The Kernel checks it. Then it accepts the new progress, the wait and the Execution's next state together, as one decision. Accepting the progress gives it revision 1; the Kernel assigns that number, not the Runtime.
 
 Later the correction arrives as an Event. The Kernel asks a new question, Activation A2, which carries the correction and starts from progress revision 1.
 
@@ -50,7 +50,7 @@ An Activation is a question, not a physical send. So its identity survives event
 - An **ordinary delivery retry** sends the same dispatch again, because the first send may not have arrived. It keeps the Activation ID and the pinned input. It also keeps the [writer epoch](#writer-epoch), the number that says which attempt may commit.
 - An **authorized takeover** happens when recovery has decided that the original attempt may no longer commit. It keeps the same Activation ID and the same pinned input, and advances only the writer epoch. It is a new attempt at the same question, not a new question.
 
-Because the question stays the same, a late Outcome can be checked against what was pinned. It is then either recognized as a harmless duplicate or [rejected as stale](#outcome-acceptance). [Retry versus takeover](#retry-versus-takeover) sets these two cases beside a new exchange.
+Because the question stays the same, a late Outcome can be checked against what was pinned. If no answer has been accepted yet and it comes from the current attempt, it can still be accepted. If it repeats an answer already accepted, it is recognized as a harmless duplicate. If it differs from an accepted answer, or comes from a replaced attempt, it is [rejected](#outcome-acceptance). [Retry versus takeover](#retry-versus-takeover) sets these two cases beside a new exchange.
 
 ### Only one answer can count
 
@@ -62,7 +62,7 @@ An Activation is not a conversation turn, a model call or a native run. A Driver
 
 ## Outcome
 
-An **Outcome** is the Runtime's proposal that ends an Activation. It holds new progress, [Emissions](observing.md#emission-result-and-output-obligation) (output the Runtime produced), [Effects](actions.md#effect) (actions it asks the Kernel to carry out) and one next step: `continue`, `await`, `complete` or `fail`.
+An **Outcome** is the Runtime's proposal that ends an Activation. It holds new progress, [Emissions](observing.md#emission-result-and-output-obligation) (output the Runtime produced), [Effects](actions.md#effect) (actions it asks for through the Kernel, which checks and records them while a trusted adapter performs them) and one next step: `continue`, `await`, `complete` or `fail`.
 
 ### An Outcome is only a proposal
 
@@ -83,7 +83,7 @@ Neither record describes a decision anyone actually made.
 
 ### Rejection is not an undo
 
-When the Kernel rejects an Outcome, it records none of it. But while computing, the Runtime has already done whatever it did. It may have called a model, written a file or moved a native session forward. Rejecting its proposal undoes none of that. The Kernel decides what counts as accepted; it cannot reverse what has already happened. [Outcome acceptance](#outcome-acceptance) owns what a rejection records.
+When the Kernel rejects an Outcome, none of it becomes accepted state. (In some cases the Kernel keeps a record of the rejected proposal, so that an exact retry gets the same answer; [Outcome acceptance](#outcome-acceptance) says when.) But while computing, the Runtime has already done whatever it did. It may have called a model, written a file or moved a native session forward. Rejecting its proposal undoes none of that. The Kernel decides what counts as accepted; it cannot reverse what has already happened. [Outcome acceptance](#outcome-acceptance) owns what a rejection records.
 
 ### The four next steps
 
@@ -270,7 +270,7 @@ As one decision, the Kernel atomically reserves the exact Event [batch](input-an
 - the accepted [progress](state-and-recovery.md#progress) and its base revision, the revision this exchange starts from;
 - the progress [codec](values.md#codec), which says how progress is stored;
 - the pinned Runtime contract and [Definition](execution.md#definition) revisions;
-- the supplied authorized [execution view](context-and-memory.md#view-and-disclosure), the fields and objects this Runtime is authorized to read and write.
+- the supplied authorized [execution view](context-and-memory.md#view-and-disclosure): which fields and objects the current principal may read, and, separately, which targets the Runtime may write.
 
 The same decision fixes the current [Runtime attempt](#runtime-attempt), with its [submission authority](#submission-authority). It makes the Execution `RUNNING`. The accepted intent can be reconstructed even if the notification about it is lost.
 
@@ -311,7 +311,6 @@ Ownership is split. The Kernel owns the record of each delivery attempt. The Dri
 
 **The first report wins.** `pending` becomes `delivered` or `failed` once.
 
-- If the hand-off call itself raises an error, that counts as a failure report under the same first-report rule. So a report followed by an error keeps the report, and an error followed by a late report keeps the failure.
 - Repeated or contradictory reports change nothing.
 - With no report at all, the delivery attempt stays `pending`. That neither blocks another Execution nor creates a wait the Kernel can see.
 - A Driver that never gives up the processor is a deployment concern, not something this rule prevents.

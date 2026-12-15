@@ -102,7 +102,7 @@ After:
 
 > The Kernel never decides on its own that a Runtime is dead. Silence proves nothing. A worker advancing an Execution holds a *lease*: an exclusive claim on it that lasts a limited time. When a lease runs out or a host stops answering, the Runtime may still be running, and its last action may have succeeded.
 >
-> So when the Driver cannot show that continuing is safe, the Kernel holds the Execution. It stays `RUNNING`, marked as held, with a reason anyone can read, such as "native job unreachable, replay not authorized". It is neither resumed nor abandoned until someone decides.
+> So when the Driver cannot show that continuing is safe, the Kernel holds the Execution. It stays `RUNNING`, marked as held, with a reason that anyone allowed to inspect it can read, such as "native job unreachable, replay not authorized". It is neither resumed nor abandoned until someone decides.
 
 The facts are the same. The second version says one thing per sentence, explains *lease* where it is used, and gives the conclusion its own paragraph.
 
