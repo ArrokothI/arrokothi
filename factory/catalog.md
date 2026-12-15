@@ -63,7 +63,7 @@ A blueprint is the versioned description of an agent or workflow; a published bl
 
 | Function | What it does | Defaults | Why | Version |
 | --- | --- | --- | --- | --- |
-| `test.chat` | Runs a draft in a preview chat. | outside actions are simulated, not sent | S2; every builder | v1 |
+| `test.chat` | Runs a draft in a preview chat. Simulated actions are labelled as simulated in the chat and the trace. | outside actions are simulated, not sent; the builder can opt in to real sends per run | S2; every builder | v1 |
 | `test.add_scenario` | Saves a conversation and the result it should reach. | — | Agenerateor; Pydantic Evals (unverified) | v1 |
 | `test.run` | Runs saved scenarios against a draft and reports pass, fail or inconclusive. | — | Agenerateor | v1 |
 | `keys.set_provider_key` | Stores the builder's own model API key. | — | S2 | v1 |
@@ -87,9 +87,3 @@ Each aggregate is a recipe over the functions above. The UI shows the calls it i
 
 Kept out of version 1 until a story moves to v1: messages between agents and shared state (S4, S5), world events (S5), exposing a blueprint over A2A or as an MCP server, retry and durability settings shown to builders, checkpoint replay, and graph workflows.
 
-## Open for the owner
-
-1. Where the catalog lives: `factory/` beside `mental-model/`, or inside `mental-model/`.
-2. Whether v1 workflows are linear (as Agenerateor's were) with graphs later.
-3. Whether preview runs simulate outside actions by default.
-4. Whether S1–S5 are the right stories, and which are v1.
