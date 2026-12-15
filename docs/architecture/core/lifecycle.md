@@ -117,7 +117,7 @@ So a Runtime that has forgotten a child it spawned cannot complete. Neither can 
 An Outcome proposing completion must meet two rules.
 
 1. It proposes no new [Effects](actions.md#effect). An Effect is a request for an action that goes through the Kernel: the Kernel decides whether it may happen and records what came of it, and a trusted adapter performs it.
-2. The required actions and [children](children-and-messages.md#child-and-ownership) this Execution owns have known dispositions. A child is an Execution created by another Execution, which owns it. [Child and ownership](children-and-messages.md#child-and-ownership) says which work counts as required. Their relevant results are accounted for in Events that earlier accepted Outcomes acknowledged, or in this Outcome's batch.
+2. The required actions and [children](children-and-messages.md#child-and-ownership) this Execution owns have known dispositions: each one's end state is known. A child is an Execution created by another Execution, which owns it. [Child and ownership](children-and-messages.md#child-and-ownership) says which work counts as required. Their relevant results are accounted for in Events that earlier accepted Outcomes acknowledged, or in this Outcome's batch.
 
 Exception to rule 2: responsibility for that work was explicitly transferred, or abandoned under policy.
 

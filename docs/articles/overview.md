@@ -70,10 +70,10 @@ Here is the same lead, step by step.
 3. Once it has all three fields, the agent drafts the email and calls `send_email`. Its Outcome proposes the Effect, proposes saving its progress, and asks to wait for the result.
 4. The Kernel accepts that Outcome. From this moment, the saved progress and the request to send exist together; there is no point at which one is recorded without the other.
 5. The send needs the owner's approval. The owner is shown the exact email, and the Kernel binds their yes to that exact request. A change that alters what the email says or who receives it makes it a different request, which needs a new yes. Waiting for that yes does not need the Runtime to be running.
-6. With the yes recorded, the Kernel admits the send: it checks permissions once more and records the attempt. Then an adapter, the trusted code that talks to the email service, sends the exact approved request.
+6. With the yes recorded, the Kernel admits the send: it checks permissions once more and records that it is about to send. Then an adapter, the trusted code that talks to the email service, sends the exact approved request.
 7. The service's authenticated confirmation comes back as a new Event. A later Activation hands it to the agent, which proposes completing the Execution. The Kernel accepts that, and the work is done.
 
-Now restart the server at the worst moment: after the attempt was recorded, before any confirmation came back. The Kernel recorded the attempt *before* the adapter sent, so its records cannot say whether the email went out. The process may have died just before the send or just after it. So the result is **unknown**.
+Now restart the server at the worst moment: after the Kernel recorded the send, before any confirmation came back. The Kernel recorded the send *before* the adapter sent it, so its records cannot say whether the email went out. The process may have died just before the send or just after it. So the result is **unknown**.
 
 The Kernel does not send again to find out, because sending again is exactly how the lead arrived twice. If there is an authorized way to ask the email service what happened, the Kernel asks. If there is none, the result stays "unknown", the Kernel reports it to the application, and the email stays an open item until someone resolves it.
 
@@ -83,13 +83,13 @@ The same restart no longer loses the lead either, provided the Kernel's records 
 
 ## What ArrokothI guarantees
 
-- **Only the current attempt's answer counts.** One run of the Runtime answering one Activation is an *attempt*. If an attempt loses its connection, an authorized takeover can give the same Activation to a replacement attempt. If the old attempt reconnects later and returns an answer, that answer is refused; it cannot overwrite what the replacement got accepted. Many Executions can run at once, and each still has only one current line of work.
+- **Only the current attempt's answer counts.** One run of the Runtime answering one Activation is a *Runtime attempt*, or *attempt* for short. If an attempt loses its connection, an authorized takeover can give the same Activation to a replacement attempt. If the old attempt reconnects later and returns an answer, that answer is refused; it cannot overwrite what the replacement got accepted. Many Executions can run at once, and each still has only one current line of work.
 - **Progress and requested actions are saved together.** Accepting an Outcome records its progress and its requested actions in one step. The actions themselves happen afterward. Nothing can roll back an email once a service has sent it.
 - **Every accepted input is accounted for.** An input that arrives early is kept until the Runtime can handle it. Handing an input to the Runtime is one fact; the Runtime's accepted Outcome confirming it took the input into account is another. An Execution that ends with inputs never handled has to say what became of each one.
 - **Recovery happens in two steps.** First the Kernel restores what it had accepted, provided its records survive the restart. Then the Driver decides whether the Runtime's own work can safely continue. When nobody can show that continuing is safe, the Execution is held with a visible reason rather than resumed on a guess.
 - **Permissions apply to actions that go through the Kernel.** An Effect is checked against current permissions and required approvals. A native tool that reads files or calls the network directly is outside these checks. Keeping such tools contained is the deployment's job.
 
-Ending an Execution records how it ended: a result if it completed, an error if it failed. It does not prove that the result reached anyone, that every process working on it has stopped, or that an action whose result is unknown failed. Each of those is a separate fact that needs its own evidence.
+Ending an Execution records how it ended: a result if it completed, an error if it failed. It does not prove three things. The result may not have reached anyone yet. Some process working on it may still be running. And an action whose result is unknown is still unknown, not failed. Each of those is a separate fact that needs its own evidence.
 
 ## Pieces, not machines
 

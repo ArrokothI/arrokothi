@@ -59,7 +59,16 @@ An **Outcome** is the Runtime's proposal that ends an Activation. It holds new p
 
 ### An Outcome is only a proposal
 
-Nothing in an Outcome is true because the Runtime said it. It becomes accepted state only through [Outcome acceptance](#outcome-acceptance), a fixed sequence of checks given under *Exact rules*. There the Kernel validates the whole submitted Outcome, called its *envelope*, and then commits every part of it in one step.
+Nothing in an Outcome is true because the Runtime said it. It becomes accepted state only through [Outcome acceptance](#outcome-acceptance), a fixed sequence of checks. In short, the Kernel:
+
+1. checks who is submitting, before reading anything;
+2. looks for an Outcome it already accepted for this exchange, so an exact retry gets the same answer and different content is a conflict;
+3. checks that the Outcome still answers the current exchange; an answer to a replaced attempt or an old question is refused as *stale*;
+4. checks that it comes from the attempt allowed to answer; a current answer without that permission is refused as *unauthorized*;
+5. checks the content itself;
+6. commits every part of it in one step.
+
+The order matters: each check runs before anything it could leak or misjudge. *Exact rules* gives every step in full.
 
 The gap between submission and acceptance is where staleness, duplication and cancellation are decided. Removing that gap would remove the only place those questions can be answered.
 
@@ -254,7 +263,7 @@ Two named hops need the distinction. Activation delivery to the Driver may be a 
 
 The route Kernel → Driver → Runtime is about responsibility, not machines. Naming two hops does not imply two physical sends; one process can hold all three roles. Neither hop is Outcome acceptance. Bytes arriving somewhere is a property of a transport, not a decision of the Kernel.
 
-Between send and answer, the Kernel wants exactly one fact from the Driver: did the hand-off reach the Runtime? The Driver reports it explicitly. The Kernel does not infer it from whatever the dispatching call happened to return. [The delivery reporting boundary](#delivery-reporting-boundary) owns how that fact is reported, what a missing or late report means, and how little either kind of report proves about the native work itself.
+Between send and answer, the Kernel wants exactly one fact from the Driver: did the hand-off reach the Runtime? The Driver reports it explicitly. The Kernel does not infer it from whatever the dispatching call happened to return. [The delivery reporting boundary](#delivery-reporting-boundary) owns how that fact is reported and how little a report proves about the native work itself; [delivery reports: edge cases](#delivery-reports-edge-cases) says what a missing or late report means.
 
 ### Delivery reporting boundary
 
@@ -421,12 +430,12 @@ The Kernel performs these steps in order.
    - Different content under the accepted identity is a conflict.
    - Only a well-formed [Activation identity](#how-an-activation-id-is-represented), under the binding's producer-compatible rule, addresses an accepted Outcome. A missing, malformed or unobservable one matches none, and the proposal continues as fresh.
    - This lookup comes before all fresh validation, including after later policy changes or cancellation.
-3. **Validate a new proposal.** Validate the whole envelope, in three groups, in this order:
+3. **Validate a new proposal.** Validate the whole submitted Outcome, in three groups, in this order:
    - *The exchange:* the [cancellation](lifecycle.md#cancellation-order) fence (the recorded line after which the Kernel accepts no new progress, because a cancellation was accepted) or a terminal state, the current Activation, the writer epoch and the base progress revision.
    - *The attempt:* the current attempt's [submission authority](#submission-authority).
    - *The content:* bounded values, unique proposal and emission keys, a supported next step, wait references and completion obligations ([what a `complete` Outcome must account for](lifecycle.md#what-a-complete-outcome-must-account-for)).
 
-   The refusals follow from that order. The exchange is identified by three *coordinates*: the Activation identity, the writer epoch and the base progress revision.
+   The refusals follow from that order. A proposal states which exchange and attempt it answers through three *coordinates*, which the Kernel compares with its records: the Activation identity, the writer epoch and the base progress revision.
    - A proposal that no longer answers the current exchange is refused as stale, whatever authority it presents. Only a current proposal without the current authority is refused as unauthorized.
    - Only Kernel state and well-formed coordinates decide an exchange refusal.
    - Each coordinate is checked independently. When no exchange is unresolved, or when a well-formed coordinate does not match the unresolved exchange, the whole proposal is refused as stale. That holds even when another coordinate is missing or malformed, and whatever submission authority or content the proposal carries.
@@ -445,7 +454,7 @@ Exception: an invalid response from the current Runtime that cannot be classifie
 
 In every case, rejection does not roll back native mutations.
 
-[Cancellation](lifecycle.md#cancellation-order) owns what an exact retry returns when the Outcome was rejected because a cancellation was accepted first. Do not confuse it with a retry of an already accepted Outcome.
+[What a losing Outcome leaves behind](lifecycle.md#what-a-losing-outcome-leaves-behind) owns what an exact retry returns when the Outcome was rejected because a cancellation was accepted first. Do not confuse it with a retry of an already accepted Outcome.
 
 **Accepted intents are separate records.** Operation-specific validation, or a policy denial at [admission](actions.md#admission-and-sending), can later settle one accepted intent without discarding the others.
 
