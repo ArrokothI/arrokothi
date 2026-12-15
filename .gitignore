@@ -1,0 +1,14 @@
+node_modules/
+.pnpm-store/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-journal
+tsconfig.tsbuildinfo
+
+# Owner-uploaded historical snapshots; keep outside future Git commits.
+/ultimate-legacy-*.tar.gz
+/ultimate-legacy-*.tar.gz.sha256
