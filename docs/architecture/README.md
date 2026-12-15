@@ -6,7 +6,7 @@ To look up where a term is defined, use the [reference index](reference.md).
 
 ## Reading path
 
-The pages under `core/` describe the execution layer. Read them in this order: each page assumes the ones before it in its group, and the first group is assumed by everything after it.
+The pages under `core/` describe the execution layer, and the pages under `factory/` describe the factory built on it. Read them in this order: each page assumes the ones before it in its group, and the first group is assumed by everything after it.
 
 **How one Execution runs.** Read these first, in order.
 
@@ -40,6 +40,11 @@ The pages under `core/` describe the execution layer. Read them in this order: e
 13. [Agents, workflows and other Runtime patterns](core/runtime-patterns.md)
 14. [Context and memory](core/context-and-memory.md)
 
+**The factory.** Read after the first two groups.
+
+15. [The factory](factory/README.md): what the factory is for, and the ideas it is built on.
+16. [Function catalog](factory/catalog.md): every function the factory offers, and why each one is there.
+
 **When exactness matters.**
 
-15. [Values, codecs and canonicalization](core/values.md): the encoding and equality rules the other pages assume. Read it when a question turns on exact bytes, not to follow the shape of the system.
+17. [Values, codecs and canonicalization](core/values.md): the encoding and equality rules the other pages assume. Read it when a question turns on exact bytes, not to follow the shape of the system.

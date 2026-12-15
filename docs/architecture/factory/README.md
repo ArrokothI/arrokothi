@@ -1,6 +1,6 @@
 # The factory
 
-The factory is the part of ArrokothI where people build agents and workflows. A person describes what they want, an AI assistant helps turn that into a **blueprint**, and the person tests it and puts it on a website or behind an API. The [execution layer](../mental-model/README.md) underneath runs what they built. This page explains what the factory is for and the few ideas it is built on. The [function catalog](catalog.md) lists what it can do.
+The factory is the part of ArrokothI where people build agents and workflows. A person describes what they want, an AI assistant helps turn that into a **blueprint**, and the person tests it and puts it on a website or behind an API. The [execution layer](../../articles/overview.md) underneath runs what they built. This page explains what the factory is for and the few ideas it is built on. The [function catalog](catalog.md) lists what it can do.
 
 ## Who it is for
 
@@ -14,7 +14,7 @@ One design has to serve both. The rest of this page is how.
 
 ArrokothI grew out of Agenerateor, an earlier agent builder for non-technical users with an AI wizard. Agenerateor's builder worked; what failed was underneath it. Without a reliable layer to run agents, it was cut back to two hard-coded products: an FAQ agent and a linear lead-collection agent that emails the business after the owner confirms. The factory is that builder again, on a layer that can carry it.
 
-Existing builders were not the answer either. Dify and OpenClaw were too hard to learn for people who do not already think in agents, and the [function survey](../research/2026-12-function-survey.md) found where builders in general lose such people: expression languages and JSON schemas, setting up tool sign-ins, several overlapping ways to do one thing, state that is hidden until it breaks, retrieval settings, and products that change or close under their users.
+Existing builders were not the answer either. Dify and OpenClaw were too hard to learn for people who do not already think in agents, and the [function survey](../../research/2026-12-function-survey.md) found where builders in general lose such people: expression languages and JSON schemas, setting up tool sign-ins, several overlapping ways to do one thing, state that is hidden until it breaks, retrieval settings, and products that change or close under their users.
 
 ## Everything is a function
 
@@ -34,7 +34,7 @@ This is also how the catalog stays honest. A function enters only when a user st
 
 A **blueprint** is the versioned description of one agent or workflow: its instructions, model, fields, tools, knowledge, skills and safety presets, or, for a workflow, its steps. Version 1 blueprints do not nest. Nesting — a workflow step that runs an agent, an agent that calls a workflow — comes later, together with child Executions, which give each nested part a lifetime of its own that can be inspected and cancelled.
 
-A blueprint has a draft and published versions. The draft is what the person edits and tests. Publishing freezes the draft as a new version that never changes. When someone starts work with a published version, that work keeps the version it started with for its whole life, however many times the blueprint is edited and republished meanwhile. A published blueprint version is what an Execution pins as its [Definition](../mental-model/concepts/core.md#definition).
+A blueprint has a draft and published versions. The draft is what the person edits and tests. Publishing freezes the draft as a new version that never changes. When someone starts work with a published version, that work keeps the version it started with for its whole life, however many times the blueprint is edited and republished meanwhile. A published blueprint version is what an Execution pins as its [Definition](../core/execution.md#definition).
 
 In version 1 a workflow is a list of steps in order. Branching graphs come later, when a story needs them.
 
