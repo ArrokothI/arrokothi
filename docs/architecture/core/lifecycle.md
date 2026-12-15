@@ -104,24 +104,7 @@ Whichever decision the Kernel accepts first wins outright. The two never partly 
 - If the Outcome wins, its complete atomic result stands. A later cancellation acts on the state that result left, if that state is nonterminal. If the result is terminal, the cancellation reports it.
 - If cancellation wins, every new losing Outcome is rejected in full, whatever its next step: `continue`, `await`, `complete` or `fail`. No part of it is accepted.
 
-### What a losing Outcome leaves behind
-
-The Kernel records the losing proposal. The record holds:
-
-- the proposal's scoped coordinates: its Execution, its Activation, its [writer epoch](exchange.md#writer-epoch) (the number that says which attempt may commit) and its base progress revision;
-- its [canonical content](values.md#canonical-form), the one fixed byte form used to compare values exactly;
-- the classification `cancellation/terminal-conflict`;
-- the reason "cancellation accepted before Outcome acceptance".
-
-An exact, authenticated retry of the losing Outcome returns that same recorded rejection. This holds even after cancellation completes. The retry never manufactures an acceptance [receipt](requests-and-identity.md#acceptance-boundary-and-receipt), the evidence that a request was accepted.
-
-[Retention](state-and-recovery.md#retention-pin-and-tombstone) is the declared period or condition for which a record stays available, such as "while an accepted reference still needs it". Retention expiry never removes the terminal fence.
-
-An Outcome accepted *before* cancellation is a different case. A retry of it still returns its original acceptance receipt, and it changes nothing.
-
-The losing Outcome's reserved [batch](input-and-waits.md#batch-reservation-and-acknowledgment), the fixed set of Events its Activation carried, stays unacknowledged. The cancellation control path gives every unprocessed Event an explicit terminal disposition. That disposition records that the Execution ended before anything processed the Event.
-
-An operational marker may show that the cancellation is pending or applied. Such a marker cannot delay the fence. It cannot install the losing Outcome's progress. It does not add a lifecycle state.
+[What a losing Outcome leaves behind](#what-a-losing-outcome-leaves-behind), in the exact rules, says what the Kernel records for the loser, how a retry of it is answered, and what happens to the Events it carried.
 
 ## Completion is an accounting check
 
@@ -134,7 +117,7 @@ So a Runtime that has forgotten a child it spawned cannot complete. Neither can 
 An Outcome proposing completion must meet two rules.
 
 1. It proposes no new [Effects](actions.md#effect). An Effect is a request for an action that goes through the Kernel: the Kernel decides whether it may happen and records what came of it, and a trusted adapter performs it.
-2. The required actions and [children](children-and-messages.md#child-and-ownership) this Execution owns have known dispositions. A child is an Execution created by another Execution, which owns it. Their relevant results are accounted for in Events that earlier accepted Outcomes acknowledged, or in this Outcome's batch.
+2. The required actions and [children](children-and-messages.md#child-and-ownership) this Execution owns have known dispositions. A child is an Execution created by another Execution, which owns it. [Child and ownership](children-and-messages.md#child-and-ownership) says which work counts as required. Their relevant results are accounted for in Events that earlier accepted Outcomes acknowledged, or in this Outcome's batch.
 
 Exception to rule 2: responsibility for that work was explicitly transferred, or abandoned under policy.
 
@@ -146,24 +129,24 @@ Two situations look like accounting and are not.
 Three further points apply to the check.
 
 - A child failure can be accounted for without implying that the application succeeded. The Runtime decides what that failure means.
-- An implementation may refuse arbitrary *detachment*, which hands responsibility to another owner. It may refuse until a durable recipient of that responsibility is defined.
+- *Detachment* is the explicit transfer that the exception to rule 2 allows: it hands responsibility to another owner. An implementation may refuse arbitrary detachment. It may refuse until a durable recipient of that responsibility is defined, meaning a named durable owner that accepts it.
 - A deployment whose [operating profile](hosts-and-resources.md#operating-profile-and-durability) supports no Effects still enforces the check when it accepts an Outcome.
 
 ### Failure and cancellation may leave work outstanding
 
-Failure and cancellation may go ahead while external work is still unknown. Completion may not, unless a named durable owner has accepted responsibility for that work or policy has explicitly abandoned it. The Kernel keeps that work's evidence. It also keeps the work's owner in the application for reconciliation or supervision. *Reconciliation* asks the outside service, through a trusted path, what actually happened. [*Supervision*](children-and-messages.md#finite-expansion-and-supervision) is the declared policy for a child that fails, and for a live child whose parent ends.
+Failure and cancellation may go ahead while external work is still unknown. Completion may not, unless a named durable owner has accepted responsibility for that work or policy has explicitly abandoned it. The Kernel keeps that work's evidence. It also keeps the work's owner in the application for reconciliation or supervision. *Reconciliation* queries or inspects existing external work, through a trusted path, to find out what actually happened. [*Supervision*](children-and-messages.md#finite-expansion-and-supervision) is the declared policy for a child that fails, and for a live child whose parent ends.
 
 Late trusted [settlements](actions.md#settlement-and-reconciliation) update their original action records. They do not reopen the Execution. They do not replace its terminal result.
 
-Physical termination, child cancellation, compensation and cleanup each follow separately declared policies. Compensation is a new action meant to counter an earlier one. Logical cancellation, the `CANCELLED` state the Kernel records, cannot promise that all of them succeeded.
+Physical termination, child cancellation, compensation and cleanup each follow separately declared policies. Compensation is a new authorized action meant to counter an earlier one. Logical cancellation, the `CANCELLED` state the Kernel records, cannot promise that all of them succeeded.
 
-A parent can reach a terminal state while a child is still live. The parent's terminal transition preserves the owner responsible for the live child, and any follow-up obligation that supervision defines. It does not depend on a final callback from the parent's Runtime. Closing the parent's wait, or abandoning its interest in a reply, cannot erase the child's independent lifetime. It cannot erase the reconciliation responsibility that remains either.
+A parent can reach a terminal state while a child is still live. The parent's terminal transition preserves the owner responsible for the live child, and any follow-up obligation that supervision defines. It does not depend on a final callback from the parent's Runtime. Closing the parent's wait, or abandoning its interest in a reply, cannot erase the child's independent lifetime. Nor can it erase the reconciliation responsibility that remains with the application.
 
 ### What completion records
 
 Completion records the terminal result together with its [output obligation](observing.md#emission-result-and-output-obligation). That obligation makes the result available for authorized reading and replay, for as long as retention allows.
 
-An Execution may be a child whose result must be [routed to its parent](children-and-messages.md#children). That required routing commits with the completion, or as a durable routing intent. It is not another Effect the Runtime proposes at completion.
+An Execution may be a child whose result must be [routed to its parent](children-and-messages.md#children). That required routing commits with the completion, or as a durable routing intent: a [routing obligation](observing.md#observation-cursor-and-routing), the recorded duty to deliver the result later. It is not another Effect the Runtime proposes at completion.
 
 External delivery, getting the result to someone outside, may still be pending after completion. If business success requires delivery, the Runtime must request that delivery as an action, and account for it, before completing.
 
@@ -184,3 +167,26 @@ External delivery, getting the result to someone outside, may still be pending a
 - A terminal state never reopens. Doing the work again creates a new Execution with a new identity.
 - Cancellation and an in-flight Outcome are ordered by which one the Kernel accepted first. If cancellation wins, the Outcome is rejected in full, and its exact retry gets the same rejection. If the Outcome wins, cancellation then acts on the state it produced, or reports the result if that state is final.
 - `complete` is a claim the Kernel checks: no new Effects, and all required work accounted for. Acknowledging an unknown result does not account for it.
+
+## Exact rules
+
+This part gives what a cancellation leaves behind for a losing Outcome: its record, the answer to its retries, its batch, and any operational marker. A first reader can skip it.
+
+### What a losing Outcome leaves behind
+
+The Kernel records the losing proposal. The record holds:
+
+- the proposal's scoped coordinates: its Execution, its Activation, its [writer epoch](exchange.md#writer-epoch) (the marker of which attempt may commit) and its base progress revision;
+- its [canonical content](values.md#canonical-form), the one fixed byte form used to compare values exactly;
+- the classification `cancellation/terminal-conflict`;
+- the reason "cancellation accepted before Outcome acceptance".
+
+An exact, authenticated retry of the losing Outcome returns that same recorded rejection. This holds even after the cancellation's later steps, such as the native interrupt, are done. The retry never manufactures an acceptance [receipt](requests-and-identity.md#acceptance-boundary-and-receipt), the evidence that a request was accepted.
+
+[Retention](state-and-recovery.md#retention-pin-and-tombstone) is the declared period or condition for which a record stays available, such as "while an accepted reference still needs it". Retention expiry never removes the terminal fence.
+
+An Outcome accepted *before* cancellation is a different case. A retry of it still returns its original acceptance receipt, and it changes nothing.
+
+The losing Outcome's reserved [batch](input-and-waits.md#batch-reservation-and-acknowledgment), the fixed set of Events its Activation carried, stays unacknowledged. The cancellation control path gives every unprocessed Event an explicit terminal disposition. That disposition records that the Execution ended before anything processed the Event.
+
+An implementation may keep an operational marker: bookkeeping of its own that shows the cancellation as pending or applied. Such a marker cannot delay the fence. It cannot install the losing Outcome's progress. It does not add a lifecycle state.
