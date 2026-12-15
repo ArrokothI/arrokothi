@@ -142,14 +142,9 @@ An Execution or an Activation does not have to match one native run, session or 
 
 ### How many Executions one Driver serves
 
-This is not decided yet. <!-- OPEN(unassigned): how many Executions one Driver serves. Only the two facts below are settled. Whoever assigns an owner: state the rule here and delete this marker; until then prose must not imply an arrangement. open-choices.md §4 -->
+A Driver adapts one particular Runtime, not one particular Execution. Any number of Executions can share one Driver.
 
-Two facts are settled:
-
-- A Driver adapts one particular Runtime, not one particular Execution.
-- What an Execution is fixed to at [creation](requests-and-identity.md#one-atomic-creation) are versions, such as its Definition and its Runtime contract, both defined below. None of them names a Driver. So creation neither requires nor forbids a Driver per Execution.
-
-A deployment might share one Driver across many Executions, build one per Execution, or replace the Driver behind a long-lived Execution. None of these is decided here. The missing rule is an open question, not permission to assume whichever arrangement is convenient.
+What an Execution is fixed to at [creation](requests-and-identity.md#one-atomic-creation) are versions, such as its Definition and its [Runtime contract](#runtime-contract), both defined below. None of them names a Driver. So the Driver behind an Execution can be replaced, including in the middle of a long-lived Execution, provided the new Driver follows the same Runtime contract revision. Whether the work may then continue is still decided by [recovery](state-and-recovery.md#decide-permission-before-replacing-work).
 
 ## Definition
 

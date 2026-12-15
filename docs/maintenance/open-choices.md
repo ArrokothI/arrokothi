@@ -358,20 +358,18 @@ naming an `OPEN(...)` marker claim that one exists.
   registers expires in that decision, and a live wait's deadline or an Execution deadline when the host
   fires it; no lease model yet (K3).
 - Batch maximum (only "finite, ≥ 1" is fixed) — `concepts/core.md#batch-reservation-and-acknowledgment`.
-- **The exact form a Definition and its pinned revision take** — one `OPEN(unassigned)` covering both,
-  in `concepts/core.md#definition`.
+- **The exact form a Definition and its pinned revision take.** Decided by the owner on 2026-12-15:
+  an Execution the factory creates pins a published blueprint version. Stated in
+  `docs/architecture/core/execution.md#definition`.
 - **A defining section for trusted ingress provenance** — `OPEN(unassigned)` in `concepts/core.md#event`.
 - API spelling generally: `concepts/identity.md` states its names are conceptual and do not freeze
   API or wire spelling.
 
 **Unassigned or deferred ownership**
 
-- **Driver-to-Execution cardinality.** No `mental-model/` page fixes how many Executions one Driver
-  serves; `concepts/core.md#execution-driver` carries an `OPEN(unassigned)` marker for it. `MM/kernel.md` "What it owns" lists no Driver among an Execution's accepted records — what is
-  pinned is the Runtime contract revision — and `integration.md#support-record` makes the
-  Execution/Activation ↔ native run/session mapping a per-Driver declaration. K1.1's coordinator takes a
-  single `driver` in `CoordinatorOptions`, which is an implementation choice of the in-memory profile,
-  not a protocol rule.
+- **Driver-to-Execution cardinality.** Decided by the owner on 2026-12-15: any number of Executions
+  can share one Driver, and a replacement Driver may take over an Execution if it follows the same
+  Runtime contract revision. Stated in `docs/architecture/core/execution.md#how-many-executions-one-driver-serves`.
 - Concrete policy/consent representation, grant language, remote policy backend, actual remote
   freshness — K2 (`mechanisms/authority.md` preamble; K0/K1 promise none). The in-process binding's
   rule language, consent record and one policy contract are recorded in BASELINE #admission-k22b; its
