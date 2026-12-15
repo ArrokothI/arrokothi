@@ -140,19 +140,180 @@ In the report example, "the publication result for intent P" is a dependency alt
 
 *Kernel-visible* is the word that gives a wait its meaning. A wait does not mean "the Runtime is blocked". It means "the Runtime has told the Kernel it needs something the Kernel can observe and deliver". A Runtime waiting on its own model API call is not waiting in this sense. That call is not mediated, which means it does not go through the Kernel's admission and settlement. The Kernel was never asked to coordinate it and has no record of it.
 
-So [`WAITING`](lifecycle.md) is the Kernel's bookkeeping about dispatch, not a report about a process. It means the Kernel will not send another Activation until the declared observation arrives or the wait's deadline expires. A wait whose answer is already in the mailbox never reaches `WAITING`: the Execution is ready again at once. [Registering a wait](#registering-a-wait) decides which of the two happens.
+So [`WAITING`](lifecycle.md) is the Kernel's bookkeeping about dispatch, not a report about a process. It means the Kernel will not send another Activation until the declared observation arrives or the wait's deadline expires. A wait whose answer is already in the mailbox never reaches `WAITING`: the Execution is ready again at once. [Registering a wait](#registering-a-wait), in Exact rules, gives the order in which the Kernel decides.
 
-Waiting holds no Kernel resources open. No store lock survives an external call or a human wait, and a stored wait needs no worker standing over it. (Native resources are another matter: a Runtime's own connection, process or provider slot may stay occupied during a wait, and that is the Runtime's and the deployment's concern.) A long human wait may last indefinitely, while stored state and autonomous work stay bounded. Admission fairness and load limits are [operating claims](hosts-and-resources.md#operating-profile-and-durability), not something that follows from work being asynchronous.
+Waiting holds no Kernel resources open. No store lock survives an external call or a human wait, and a stored wait needs no worker standing over it. (Native resources are another matter: a Runtime's own connection, process or provider slot may stay occupied during a wait, and that is the Runtime's and the deployment's concern.) A long human wait may last indefinitely. Even so, stored state and autonomous work stay bounded. Work being asynchronous does not by itself make admission fair or limit load. Those are [operating claims](hosts-and-resources.md#operating-profile-and-durability): promises a deployment's published operating profile makes.
 
 A generation belongs to the registration, not to the work being awaited. If the Runtime later registers a similar wait, that is a new generation, even though the publication it waits on is the same external thing. Generations let the Kernel recognize artifacts made for one registration, above all a timer, after that registration has been retired and replaced. Without them, a timer set for an earlier, long-finished wait could expire and appear to answer the current one. [Ending a wait](#ending-a-wait) owns retirement and the fencing that depends on generations.
 
+### Eligibility comes from trusted source category
+
+An Event is eligible to end a wait according to its [source category](#event) first. Only then do the selectors of that category apply:
+
+| Source category | Eligible exactly when |
+| --- | --- |
+| Ordinary application input | At least one declared input subscription matches |
+| Kernel [timeout Event](#timeout-event) | Never through matching; expiry supplies it as a mandatory member of the next batch |
+| Every other trusted Kernel Event (settlement, child result, peer message, and so on) | At least one dependency alternative matches |
+
+Three consequences follow:
+
+- A kind string cannot change the category.
+- A dependency alternative cannot bypass the subscription requirement for application input.
+- A subscription cannot match a peer message or a settlement.
+
+The two lists guard against different mistakes. Application input is untrusted and freely shaped. If it could satisfy a dependency alternative, any caller who learned a correlation ID could send input that imitates a service's settlement and wake a wait meant for the real one. Kernel-minted and routed Events are already trusted, so their selectors can safely use identity, kind and correlation. Deciding by the arrival path rather than by the payload keeps the two apart even when the payloads are identical.
+
+Some examples, where a child is an Execution created and owned by another Execution, and a peer is another existing Execution:
+
+- Waiting for child C and for an application correction uses a child-result dependency plus a correction subscription.
+- Waiting for a peer's question uses a peer-message dependency.
+- "Continue when the editor replies" can be a subscription-only wait, with no dependencies.
+- Choosing `kind: external.input` as a dependency alone does not wake on ordinary application input.
+
+## How a wait ends
+
+A wait ends in one of three ways: an eligible Event arrives, its deadline expires, or the Execution is cancelled. This section says what each leaves behind, and which Events the next Activation then carries.
+
+### Ending a wait
+
+A generation is live exactly while the Execution is `WAITING`. Any eligible wake retires the **entire** registration, not only the selector that matched. A wait naming both the publication result and an editor correction is over once either one arrives, and the other selector retires unsatisfied. No partial "dependency satisfied" flag survives. If work is still needed, the Runtime registers it again in its next Outcome, under a new generation.
+
+If the publication result arrives while the Runtime is still handling the correction, it waits in the mailbox like any accepted Event. When the next Outcome registers a new wait that names it, [registration](#registering-a-wait) finds it there, and the Execution is ready again at once.
+
+Retiring everything at once is deliberate, because only the Runtime knows what a partly satisfied wait means. Waking on the editor's correction may make the pending publication irrelevant, or it may not. The Runtime says which by what it registers next.
+
+[What each way of ending a wait commits](#what-each-way-of-ending-a-wait-commits) lists the four triggers that end a wait and make the Execution ready, and the facts each one commits together.
+
+[Cancellation](lifecycle.md#cancellation-order), including cancellation when the Execution's own deadline expires, also ends a live wait. It creates no wait-ended readiness and permits no further Activation.
+
+Generation fencing applies to artifacts a wait created, such as timers. It does **not apply to ordinary authenticated results**. A late result stays an accepted fact in the mailbox. It can match a later wait that is explicitly correlated to it. It is not discarded because an earlier wait ended.
+
+### Timeout Event
+
+A **timeout Event** is a Kernel-minted observation that one wait generation expired. It has a stable Event identity, a destination, a distinct timeout class, exact correlation to its generation, and trusted timer provenance.
+
+It is an Event by design. Every member of a batch is an accepted Event; there is one kind of member, not two. So the object that tells a Runtime "your deadline passed" has to be an Event too. Otherwise batches would need a second kind of member, with its own acknowledgment rules, its own disposition and its own place in the accepted order. As an ordinary Event, the timeout is acknowledged, disposed of and ordered like every other member.
+
+The timeout is a mandatory member of the next batch, not something a dependency alternative or subscription selects. Nothing matches it, and nothing needs to. The Kernel knows which wait expired because it minted the timeout for that generation. That correlation to the generation is also what makes a timer for a replaced registration recognizable as stale.
+
+A timeout Event says that a deadline passed, and nothing else. In particular, it says nothing about whether the external work succeeded. If the report's publication had a deadline that expired, the publication may have succeeded a moment later, may have failed, or may be in an unknown state that only [settlement or reconciliation](actions.md#settlement-and-reconciliation) can resolve. The wait ended; the world did not report in. Treating expiry as evidence of failure is how a system records a confident answer it never obtained. [Three clocks](#three-clocks) makes the same point about the other two deadlines an Execution lives under.
+
+### The batch after a wait
+
+**Wait-ended readiness** is the one-dispatch selection information the Kernel keeps when an eligible Event or wait expiry ends a wait and makes the Execution ready. It holds the retired selectors and, for expiry, the mandatory timeout Event.
+
+Keeping the retired selectors stops an Execution being woken for one thing and then handed another. Return to the report. The Execution is waiting for the publication result. An unrelated editor correction has been in the mailbox since before that wait was registered. The publication result arrives, ends the wait, and the Execution becomes ready.
+
+When the Kernel prepares the next Activation, the wait itself is gone, because ending a wait retires it. The obvious rule, oldest Events first, would hand the Runtime the old correction and leave the publication result queued. Wait-ended readiness prevents that. It carries the retired selectors forward, so the next batch is assembled under the rule the wait actually stated, and the publication result is what the Runtime receives.
+
+So the batch after a wait follows three ideas. It always carries what ended the wait: the earliest eligible Event, or the timeout Event. It carries only Events the retired wait would have accepted, even when there is room for more. And it lists its members in acceptance order, whichever one had to be there. [Batch selection after a wait](#batch-selection-after-a-wait) gives the exact procedure, and [small distinguishing examples](#small-distinguishing-examples) shows why each part of it is needed.
+
+## Time
+
+Three different questions in this architecture have a time limit, and each is answered by its own clock.
+
+### Three clocks
+
+| Clock | The question it bounds | What expiry does |
+| --- | --- | --- |
+| Wait deadline | How long one wait registration stays open | Ends that wait and produces a [timeout Event](#timeout-event) |
+| Execution deadline | How long the logical Execution may live | Sends the Execution into ordered [cancellation](lifecycle.md#cancellation-order) |
+| Scheduler lease | How long one worker's exclusive claim on advancing the Execution lasts | Lets [recovery](state-and-recovery.md) inspect the claim and, if warranted, reassign it |
+
+These are the three clocks the Kernel's own rules turn on. They are not an inventory of every timer in a deployment. A Driver's heartbeat, a provider's call timeout, a request's expiry and a cleanup schedule can all run alongside them. None of those is one of these three, and none inherits what these three mean.
+
+The report shows why they stay apart. Its wait for the editor is measured in days. Its Execution deadline is measured in months. Each lease that a process holds while advancing it is measured in seconds. Nothing renews that lease across the dormant week: while the report waits for the editor, no process needs a claim on it. The lease is short because a claim to be working on something now should lapse quickly when the claimant goes quiet.
+
+Fold the three into one "timeout" field and something breaks at once. Either the editor's week-long wait expires every thirty seconds, or a dead worker's claim stands unchallenged for a week while nothing advances the report. No single duration is right for both, because they bound unrelated things.
+
+Each expiry also proves less than it seems to. These three non-inferences are the ones that cause real defects.
+
+**A wait deadline expiring proves that one [wait](#wait-subscription-and-generation) generation ran out of time, and nothing else.** It does not prove that the editor refused, that the publication service failed, or that the external work is dead; [Timeout Event](#timeout-event) explains why. The Runtime decides what the timeout means, because the Kernel has no way to know. The wait deadline is checked only at registration and while its generation is live in `WAITING`.
+
+**An Execution deadline is set when the Execution is created**, as part of its [creation](requests-and-identity.md) content. It cannot change afterward. **An Execution deadline expiring is a cancellation, not a wake.** Expiry runs through the same control path as an application's cancellation request. So it is ordered against [Outcome acceptance](exchange.md#outcome-acceptance) the same way: whichever decision the Kernel accepted first wins outright. Unlike a wait deadline, it mints no timeout Event and leads to no further Activation. An Execution that was `WAITING` ends up [cancelled](lifecycle.md#cancellation-order), not runnable.
+
+**A scheduler lease expiring proves that time passed.** A lease lapses when its term runs out. That is equally consistent with a dead worker and with a slow one still writing; to a clock the two look identical. So expiry makes recovery inspection and reassignment *eligible*, and decides nothing by itself.
+
+- It does not move the [writer epoch](exchange.md#writer-epoch), the number that says which attempt's Outcome may be accepted. Only an accepted takeover does that.
+- It does not license replacing native work. [Deciding permission before replacing work](state-and-recovery.md#decide-permission-before-replacing-work) needs a guarantee from the Driver, and a lapsed timer cannot supply one.
+
+Treating either as proof is a guess about a process that may still be running. [Shared mutation](hosts-and-resources.md#shared-mutation) owns what a wrong guess costs.
+
+How the clocks are represented is left to the implementation: units, precision, where the current time comes from, and whether a lease is renewed by heartbeat or runs a fixed term. The architecture fixes only three things. The three clocks are distinct. They mean different things. And no implementation may serve two of them from one field.
+
+<!-- OPEN(implementation): clock units, precision, the instant source, and the lease expiry model (heartbeat renewal or a fixed TTL; WS §4 "Left open"). The architecture fixes only the three clocks' separate identities and expiry consequences; all four representations are settled by each implementation for itself. The durations used in this section (a week, a quarter, thirty seconds) are illustrative and fix no unit, precision, lease term or renewal interval. An implementation that settles any of them: record its answer here as that implementation's choice, with a pointer to where it is written down, and leave this marker in place — the architecture still fixes nothing. Only a later decision to fix a representation architecturally deletes it. open-choices.md §4 -->
+
+## Human input requests
+
+A person is not a service. The answer may come in seconds or next week, and the process holding the question will probably restart in between. The same question must not turn into two forms that could each resume the work. So a question to a person is a durable request with one owner, not a callback.
+
+A **human input request** is an [Effect](actions.md#effect) that fixes these things:
+
+- the response schema and its revision, which cannot change;
+- who is eligible to respond;
+- an expiry, if one is used;
+- the requesting Execution;
+- one resume owner, so that no second form can resume the same work.
+
+### Opening the request
+
+The Kernel accepts the request's intent and the wait for its answer together, in the same Outcome. Then:
+
+- If admission authorizes the request, exactly one request opens. It is stored durably, so it can be found again for as long as the deployment's storage and retention keep it.
+- If admission is denied or refused, the Kernel creates an observation correlated to the request. Otherwise the wait would hang on a request that never opened, until its deadline, or forever if it has none.
+
+Permission to create or disclose the request is separate from eligibility to respond to it. How the request is shown to people belongs to the application's interface and authentication.
+
+### Answering the request
+
+An authenticated response that is valid under the schema does four things, either in one atomic step or through an idempotent routing obligation, a recorded duty to deliver that is safe to repeat:
+
+1. It binds a stable response identity and content.
+2. It closes the request.
+3. It settles the request's dependency.
+4. It records the resulting Event and [readiness](#readiness).
+
+A restart reconstructs the same request. Showing it again does not create a new one. The form a person sees is a view of the durable request. Rendering it twice costs nothing, and answering it twice is refused because the request has already closed. An exact retry of a response returns the original receipt or disposition, within [retention](state-and-recovery.md#retention-pin-and-tombstone).
+
+[Responses the Kernel refuses](#responses-the-kernel-refuses) and [when the request or the wait ends first](#when-the-request-or-the-wait-ends-first) give the edge cases.
+
+### What a human input request is not
+
+Human feedback is not [exact consent](authority.md#exact-action-consent), the approval a person binds to one exact action.
+
+An agent framework may have its own form for asking a person. That form keeps one owner, the one that resumes it. Where the form has a durable way to be matched or queried, a [Driver](execution.md#driver) can map its dependency onto a Kernel wait. Where it does not, the Driver can keep polling natively while the Execution stays `RUNNING`. Either way, it does not create a second form that could resume the same work independently.
+
+A conversational Execution can produce output and wait many times. An application may instead create one Execution per turn, and group the turns into a session outside the Kernel. Neither choice silently renews authority or spending limits.
+
+## What this page does not cover
+
+- How an input request is identified and retried, and what a receipt proves: [Requests, identity and receipts](requests-and-identity.md).
+- Dispatch intent, Outcome acceptance and the writer epoch: [One exchange](exchange.md).
+- The states `READY`, `RUNNING`, `WAITING` and the terminal states, and the cancellation path: [lifecycle](lifecycle.md).
+- Effects, admission and settlement: [Actions on the outside world](actions.md).
+- Routing results between Executions: [Children and messages](children-and-messages.md) and [routing obligations](observing.md#observation-cursor-and-routing).
+- Recovery after a crash and the lease's role in it: [Saved state and recovery](state-and-recovery.md).
+
+## What to remember
+
+- An Event is an observation whose arrival path the Kernel has already authenticated, and which it has checked and recorded. Its source category comes from the path it arrived by, never from its content.
+- The mailbox keeps a disposition per Event, so nothing is marked handled because something newer was. An accepted Outcome acknowledges its whole batch; the Kernel judges accounting, never compliance.
+- A wait names Kernel-visible observations: dependency alternatives for trusted results, subscriptions for application input. Any eligible Event retires the whole registration, and the next batch is chosen by the retired wait's rule.
+- A timeout Event says only that a deadline passed. Wait deadline, Execution deadline and scheduler lease are three clocks that mean three different things.
+- A human input request is one durable request with one owner. Showing it again creates nothing, and it is answered at most once.
+
+## Exact rules
+
+This part gives the precise rules behind the ideas above: the grammar of a wait, the order of checks at registration, what each way of ending a wait commits, batch selection after a wait, and the edge cases of human input requests. A first reader can skip it.
+
 ### Declare what can wake the Execution
 
-A wait contains two finite lists, **dependency alternatives** and **declared input subscriptions**, plus an optional deadline and its generation.
+A [wait](#wait-subscription-and-generation) holds two finite lists, dependency alternatives and declared input subscriptions. These rules govern them:
 
 - Either list may be empty.
 - Both empty is malformed, even with a deadline.
-- There is no third list, no arm for work local to the Runtime, and no `interleave` field.
+- There is no third list. No entry waits on work local to the Runtime, and there is no `interleave` field, a name from the earlier implementation's vocabulary ([common search terms](../reference.md#common-search-terms)).
 
 A dependency alternative selects Events that are neither application input nor timeouts. Each alternative supplies a nonempty subset of these fields:
 
@@ -174,32 +335,7 @@ The two lists are separate kinds of rule, not one generic facility, because they
 
 Well-formedness is structural. It is **not a test that the wait can ever be satisfied**. A valid alternative naming an application-input or timeout kind is inert: it can never match. It still counts toward a nonempty declaration. So a well-formed wait with only inert alternatives and no deadline can remain waiting indefinitely. The Kernel does not infer what the Runtime meant, and it does not guarantee general deadlock prevention.
 
-### Eligibility comes from trusted source category
-
-An Event is eligible to end a wait according to its [source category](#event) first. Only then do the selectors of that category apply:
-
-| Source category | Eligible exactly when |
-| --- | --- |
-| Ordinary application input | At least one declared input subscription matches |
-| Kernel [timeout Event](#timeout-event) | Never through matching; expiry supplies it as a mandatory member of the next batch |
-| Every other trusted Kernel Event (settlement, child result, peer message, and so on) | At least one dependency alternative matches |
-
-Three consequences follow:
-
-- A kind string cannot change the category.
-- A dependency alternative cannot bypass the subscription requirement for application input.
-- A subscription cannot match a peer message or a settlement.
-
-The two lists guard against different mistakes. Application input is untrusted and freely shaped. If it could satisfy a dependency alternative, any caller who learned a correlation ID could send input that imitates a service's settlement and wake a wait meant for the real one. Kernel-minted and routed Events are already trusted, so their selectors can safely use identity, kind and correlation. Deciding by the arrival path rather than by the payload keeps the two apart even when the payloads are identical.
-
 Any later extension for subscribing to peers needs explicit versioning, and must refuse semantics that are not supported.
-
-Some examples, where a child is an Execution created and owned by another Execution, and a peer is another existing Execution:
-
-- Waiting for child C and for an application correction uses a child-result dependency plus a correction subscription.
-- Waiting for a peer's question uses a peer-message dependency.
-- "Continue when the editor replies" can be a subscription-only wait, with no dependencies.
-- Choosing `kind: external.input` as a dependency alone does not wake on ordinary application input.
 
 ### Registering a wait
 
@@ -216,15 +352,7 @@ These are ordered evaluations, not four separately observable commits. Three con
 - The current batch cannot wake the wait it just registered, because step 1 acknowledges it first.
 - The check in step 2 applies to subscription-only waits too.
 
-## How a wait ends
-
-A wait ends in one of three ways: an eligible Event arrives, its deadline expires, or the Execution is cancelled. This section says what each leaves behind, and which Events the next Activation then carries.
-
-### Ending a wait
-
-A generation is live exactly while the Execution is `WAITING`. Any eligible wake retires the **entire** registration, not only the selector that matched. A wait naming both the publication result and an editor correction is over once either one arrives, and the other selector retires unsatisfied. No partial "dependency satisfied" flag survives. If work is still needed, the Runtime registers it again in its next Outcome, under a new generation.
-
-Retiring everything at once is deliberate, because only the Runtime knows what a partly satisfied wait means. Waking on the editor's correction may make the pending publication irrelevant, or it may not. The Runtime says which by what it registers next.
+### What each way of ending a wait commits
 
 Four triggers end a wait and make the Execution ready. Each commits its facts together:
 
@@ -235,9 +363,7 @@ Four triggers end a wait and make the Execution ready. Each commits its facts to
 | Registration finds no eligible Event, and the deadline is due | The Outcome's accepted set, plus create and retire the wait, plus a timeout Event, plus deadline readiness | That timeout Event |
 | The current live generation expires | A Kernel timeout Event, plus retiring the wait, plus deadline readiness | That timeout Event |
 
-The second row belongs to acceptance at the destination. A [child's](children-and-messages.md#child-and-ownership) [routing obligation](observing.md#observation-cursor-and-routing), the child's recorded duty to deliver its result later, cannot wake the parent on its own. Readiness starts only when the Event actually exists at the destination. Durable routing may bridge the two transactions.
-
-[Cancellation](lifecycle.md#cancellation-order), including cancellation when the Execution's own deadline expires, also ends a live wait. It creates no wait-ended readiness and permits no further Activation.
+In the second row, the wake belongs to the Event's acceptance at its destination. A [child's](children-and-messages.md#child-and-ownership) [routing obligation](observing.md#observation-cursor-and-routing), the child's recorded duty to deliver its result later, cannot wake the parent on its own. Readiness starts only when the Event actually exists at the destination. Durable routing may bridge the two transactions.
 
 Expiry creates at most one timeout Event per generation:
 
@@ -245,27 +371,9 @@ Expiry creates at most one timeout Event per generation:
 - A timer for a retired or replaced generation does nothing.
 - Accepting a timeout is internal to the Kernel. It is not a seventh [receipt](requests-and-identity.md#acceptance-boundary-and-receipt) boundary for callers.
 
-Generation fencing applies to artifacts a wait created, such as timers. It does **not apply to ordinary authenticated results**. A late result stays an accepted fact in the mailbox. It can match a later wait that is explicitly correlated to it. It is not discarded because an earlier wait ended.
+Events that arrive while the Execution is `READY` or `RUNNING` create no further wait-ended readiness, and they do not change a batch already reserved. New ordinary input to a terminal Execution is refused. Late evidence that is still permitted follows its [terminal disposition](lifecycle.md). Only retiring a live or newly created registration can create wait-ended readiness.
 
-Events that arrive while the Execution is `READY` or `RUNNING` create no further wait-ended readiness, and they do not change a batch already reserved. Ordinary input to a terminal Execution is refused. Late evidence that is still permitted follows its [terminal disposition](lifecycle.md). Only retiring a live or newly created registration can create wait-ended readiness.
-
-### Timeout Event
-
-A **timeout Event** is a Kernel-minted observation that one wait generation expired. It has a stable Event identity, a destination, a distinct timeout class, exact correlation to its generation, and trusted timer provenance.
-
-It is an Event by design. Every member of a batch is an accepted Event; there is one kind of member, not two. So the object that tells a Runtime "your deadline passed" has to be an Event too. Otherwise batches would need a second kind of member, with its own acknowledgment rules, its own disposition and its own place in the accepted order. As an ordinary Event, the timeout is acknowledged, disposed of and ordered like every other member.
-
-The timeout is a mandatory member of the next batch, not something a dependency alternative or subscription selects. Nothing matches it, and nothing needs to. The Kernel knows which wait expired because it minted the timeout for that generation. That correlation to the generation is also what makes a timer for a replaced registration recognizable as stale.
-
-A timeout Event says that a deadline passed, and nothing else. In particular, it says nothing about whether the external work succeeded. If the report's publication had a deadline that expired, the publication may have succeeded a moment later, may have failed, or may be in an unknown state that only [settlement or reconciliation](actions.md#settlement-and-reconciliation) can resolve. The wait ended; the world did not report in. Treating expiry as evidence of failure is how a system records a confident answer it never obtained. [Three clocks](#three-clocks) makes the same point about the other two deadlines an Execution lives under.
-
-### The batch after a wait
-
-**Wait-ended readiness** is the one-dispatch selection information the Kernel keeps when an eligible Event or wait expiry ends a wait and makes the Execution ready. It holds the retired selectors and, for expiry, the mandatory timeout Event.
-
-Keeping the retired selectors stops an Execution being woken for one thing and then handed another. Return to the report. The Execution is waiting for the publication result. An unrelated editor correction has been in the mailbox since before that wait was registered. The publication result arrives, ends the wait, and the Execution becomes ready.
-
-When the Kernel prepares the next Activation, the wait itself is gone, because ending a wait retires it. The obvious rule, oldest Events first, would hand the Runtime the old correction and leave the publication result queued. Wait-ended readiness prevents that. It carries the retired selectors forward, so the next batch is assembled under the rule the wait actually stated, and the publication result is what the Runtime receives.
+### Batch selection after a wait
 
 For this one reservation, the candidates are the Events unacknowledged **at reservation** that pass the retired wait's eligibility rule. For deadline-triggered readiness, the timeout Event is also included, whether or not it matches. Then the Kernel:
 
@@ -273,11 +381,11 @@ For this one reservation, the candidates are the Events unacknowledged **at rese
 2. Fills the remaining capacity with the earliest-accepted remaining eligible candidates.
 3. Presents the selected batch in acceptance order, whichever member was mandatory.
 
-Ineligible backlog is never a candidate, even when there is spare capacity. Which members are selected and the order they are presented in are separate rules. A batch after a wait is never empty. Exception: an accepted terminal decision can suppress the dispatch entirely.
+Ineligible backlog is never a candidate, even when there is spare capacity. Which members are selected and the order they are presented in are separate rules.
 
-Wait-ended readiness [survives a crash](state-and-recovery.md) and is consumed at **durable reservation**. A redelivery or takeover uses the batch already pinned, so wait-ended readiness never re-arms for them and never spans two exchanges.
+Wait-ended readiness [survives a crash](state-and-recovery.md) and is consumed at **durable reservation**. Like all [readiness](#readiness), it never re-arms for a redelivery or takeover, which use the batch already pinned, and it never spans two exchanges.
 
-A retired selector is finished, not paused. After a wake or an expiry it survives only inside wait-ended readiness, where its one remaining job is to filter the next batch, and it is consumed along with that readiness. After the next Outcome, `continue` produces ordinary readiness, and another `await` needs a new registration. If the Runtime still needs what it did not get, such as a publication result that never came before the deadline, its next Outcome registers a new wait under a new generation. The need may be word for word the same; the registration is new regardless. So nothing can be sent to a retired selector or re-armed. Nothing about it can be inspected to answer "is this dependency still outstanding?" That answer lives in whatever the Runtime registered most recently.
+A retired selector is finished, not paused. After a wake or an expiry it survives only inside wait-ended readiness, where its one remaining job is to filter the next batch, and it is consumed along with that readiness. After the next Outcome, `continue` produces ordinary readiness, and another `await` needs a new registration under a new [generation](#wait-subscription-and-generation), even for a need that is word for word the same. So nothing can be sent to a retired selector or re-armed. Nothing about it can be inspected to answer "is this dependency still outstanding?" That answer lives in whatever the Runtime registered most recently.
 
 An implementation may store the candidate set instead of evaluating the selectors at reservation. It may do so only if the result stays equivalent to evaluating the selectors through reservation, including eligible Events that arrive after the wake. A snapshot taken at the wake and left to go stale is not enough.
 
@@ -303,76 +411,11 @@ Each row isolates one thing:
 
 A single bound-1 example would pass an implementation that ignored eligibility, froze its candidates at the wake, or left the timeout out of the batch. These five rows catch each of those.
 
-They cannot separate "keep the mandatory member first" from "sort the correct candidates and truncate". Registration checks queued Events before it creates a timeout, and an eligible arrival ends a live wait before any timer can. So every eligible Event beside a real timeout arrived after it, and on histories that can actually occur, both orderings select the same batch. The mandatory-first rule still holds.
+One difference these rows cannot show. An implementation could instead sort the eligible candidates in acceptance order and keep the first ones that fit. On every history that can actually occur, that picks the same batch as "keep the mandatory member first". The reason is timing. Registration checks queued Events before it creates a timeout, and an eligible arrival ends a live wait before any timer can. So every eligible Event beside a real timeout was accepted after it. The mandatory-first rule still holds.
 
 Two races remain. If R ends the live wait *before* its timer is accepted, the timer is stale and no T exists. If T was accepted first, a later R does not retract it. Both facts survive, and neither establishes that the external work failed. If [cancellation](lifecycle.md#cancellation-order) wins before reservation, every unacknowledged Event receives a terminal disposition and no Activation is dispatched.
 
-## Time
-
-Three different questions in this architecture have a time limit, and each is answered by its own clock.
-
-### Three clocks
-
-| Clock | The question it bounds | What expiry does |
-| --- | --- | --- |
-| Wait deadline | How long one wait registration stays open | Ends that wait and produces a [timeout Event](#timeout-event) |
-| Execution deadline | How long the logical Execution may live | Sends the Execution into ordered [cancellation](lifecycle.md#cancellation-order) |
-| Scheduler lease | How long one worker's exclusive claim on advancing the Execution lasts | Lets [recovery](state-and-recovery.md) inspect the claim and, if warranted, reassign it |
-
-These are the three clocks the Kernel's own rules turn on. They are not an inventory of every timer in a deployment. A Driver's heartbeat, a provider's call timeout, a request's expiry and a cleanup schedule can all run alongside them. None of those is one of these three, and none inherits what these three mean.
-
-The report shows why they stay apart. Its wait for the editor is measured in days. Its Execution deadline is measured in months. Each lease that a process holds while advancing it is measured in seconds. Nothing renews that lease across the dormant week: while the report waits for the editor, no process needs a claim on it. The lease is short because a claim to be working on something now should lapse quickly when the claimant goes quiet.
-
-Fold the three into one "timeout" field and something breaks at once. Either the editor's week-long wait expires every thirty seconds, or a dead worker's claim stands unchallenged for a week while nothing advances the report. No single duration is right for both, because they bound unrelated things.
-
-Each expiry also proves less than it seems to. These three non-inferences are the ones that cause real defects.
-
-**A wait deadline expiring proves that one [wait](#wait-subscription-and-generation) generation ran out of time, and nothing else.** It does not prove that the editor refused, that the publication service failed, or that the external work is dead. Only the Execution's side of the arrangement has changed. Expiry produces an ordinary Event, carried as a mandatory member of the next batch. The Runtime decides what it means, because the Kernel has no way to know. The wait deadline is checked only at registration and while its generation is live in `WAITING`.
-
-**An Execution deadline is set when the Execution is created**, as part of its [creation](requests-and-identity.md) content. It cannot change afterward. **An Execution deadline expiring is a cancellation, not a wake.** Expiry runs through the same control path as an application's cancellation request. So it is ordered against [Outcome acceptance](exchange.md#outcome-acceptance) the same way: whichever decision the Kernel accepted first wins outright. Unlike a wait deadline, it mints no timeout Event and leads to no further Activation. An Execution that was `WAITING` ends up [cancelled](lifecycle.md#cancellation-order), not runnable.
-
-**A scheduler lease expiring proves that time passed.** A lease lapses when its term runs out. That is equally consistent with a dead worker and with a slow one still writing; to a clock the two look identical. So expiry makes recovery inspection and reassignment *eligible*, and decides nothing by itself.
-
-- It does not move the [writer epoch](exchange.md#writer-epoch), the number that says which attempt's Outcome may be accepted. Only an accepted takeover does that.
-- It does not license replacing native work. [Deciding permission before replacing work](state-and-recovery.md#decide-permission-before-replacing-work) needs a guarantee from the Driver, and a lapsed timer cannot supply one.
-
-Treating either as proof is a guess about a process that may still be running. [Shared mutation](hosts-and-resources.md#shared-mutation) owns what a wrong guess costs.
-
-How the clocks are represented is left to the implementation: units, precision, where the current time comes from, and whether a lease is renewed by heartbeat or runs a fixed term. The architecture fixes only three things. The three clocks are distinct. They mean different things. And no implementation may serve two of them from one field.
-
-<!-- OPEN(implementation): clock units, precision, the instant source, and the lease expiry model (heartbeat renewal or a fixed TTL; WS §4 "Left open"). The architecture fixes only the three clocks' separate identities and expiry consequences; all four representations are settled by each implementation for itself. The durations used in this section (a week, a quarter, thirty seconds) are illustrative and fix no unit, precision, lease term or renewal interval. An implementation that settles any of them: record its answer here as that implementation's choice, with a pointer to where it is written down, and leave this marker in place — the architecture still fixes nothing. Only a later decision to fix a representation architecturally deletes it. open-choices.md §4 -->
-
-## Human input requests
-
-A person is not a service. The answer may come in seconds or next week, and the process holding the question will probably restart in between. The same question must not turn into two forms that could each resume the work. So a question to a person is a durable request with one owner, not a callback.
-
-A **human input request** is an [Effect](actions.md#effect) that fixes these things:
-
-- the response schema and its revision, which cannot change;
-- who is eligible to respond;
-- an expiry, if one is used;
-- the requesting Execution;
-- one resume owner.
-
-### Opening the request
-
-The Kernel accepts the request's intent and the wait for its answer together, in the same Outcome. Then:
-
-- If admission authorizes the request, exactly one request opens. It is stored durably, so it can be found again for as long as the deployment's storage and retention keep it.
-- If admission is denied or refused, the Kernel creates an observation correlated to the request. Otherwise the wait would hang on a request that never opened, until its deadline, or forever if it has none.
-
-Permission to create or disclose the request is separate from eligibility to respond to it. How the request is shown to people belongs to the application's interface and authentication.
-
-### Answering the request
-
-An authenticated response that is valid under the schema does four things, either in one atomic step or through an idempotent routing obligation, a recorded duty to deliver that is safe to repeat:
-
-1. It binds a stable response identity and content.
-2. It closes the request.
-3. It settles the request's dependency.
-4. It records the resulting Event and [readiness](#readiness).
-
-A restart reconstructs the same request. Showing it again does not create a new one. The form a person sees is a view of the durable request. Rendering it twice costs nothing, and answering it twice is refused because the request has already closed. An exact retry of a response returns the original receipt or disposition, within [retention](state-and-recovery.md#retention-pin-and-tombstone).
+### Responses the Kernel refuses
 
 The Kernel refuses:
 
@@ -390,28 +433,3 @@ Ordinary application input cannot settle the request.
 - A later accepted response may wake a current wait that is deliberately correlated to the still-open request. It cannot revive an unrelated generation.
 - Cancellation or terminal disposition closes or abandons pending requests under policy. A late response does not reopen the Execution.
 - Showing a form is neither a response nor an acknowledgment that the Runtime processed anything.
-
-### What a human input request is not
-
-Human feedback is not [exact consent](authority.md#exact-action-consent), the approval a person binds to one exact action.
-
-A framework's own form keeps one owner, the one that resumes it. Where the form has a durable way to be matched or queried, a [Driver](execution.md#driver) can map its dependency onto a Kernel wait. Where it does not, the Driver can keep polling natively while the Execution stays `RUNNING`. Either way, it does not create a second form that could resume the same work independently.
-
-A conversational Execution can produce output and wait many times. An application may instead create one Execution per turn, and group the turns into a session outside the Kernel. Neither choice silently renews authority or spending limits.
-
-## What this page does not cover
-
-- How an input request is identified and retried, and what a receipt proves: [Requests, identity and receipts](requests-and-identity.md).
-- Dispatch intent, Outcome acceptance and the writer epoch: [One exchange](exchange.md).
-- The states `READY`, `RUNNING`, `WAITING` and the terminal states, and the cancellation path: [lifecycle](lifecycle.md).
-- Effects, admission and settlement: [Actions on the outside world](actions.md).
-- Routing results between Executions: [Children and messages](children-and-messages.md) and [routing obligations](observing.md#observation-cursor-and-routing).
-- Recovery after a crash and the lease's role in it: [Saved state and recovery](state-and-recovery.md).
-
-## What to remember
-
-- An Event is an observation the Kernel has already authenticated, checked and recorded. Its source category comes from the path it arrived by, never from its content.
-- The mailbox keeps a disposition per Event, so nothing is marked handled because something newer was. An accepted Outcome acknowledges its whole batch; the Kernel judges accounting, never compliance.
-- A wait names Kernel-visible observations: dependency alternatives for trusted results, subscriptions for application input. Any eligible Event retires the whole registration, and the next batch is chosen by the retired wait's rule.
-- A timeout Event says only that a deadline passed. Wait deadline, Execution deadline and scheduler lease are three clocks that mean three different things.
-- A human input request is one durable request with one owner. Showing it again creates nothing, and it is answered at most once.
