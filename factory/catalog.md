@@ -38,7 +38,7 @@ These functions are the thin layer's whole public surface. The factory calls the
 
 ## Factory: building blueprints (level 3)
 
-A blueprint is the versioned description of an agent or workflow; a published blueprint version is what `execution.create` pins. Blueprints nest: a workflow step can be an agent, and an agent can call a workflow.
+A blueprint is the versioned description of an agent or workflow; a published blueprint version is what `execution.create` pins. Version 1 blueprints do not nest; nesting arrives with child Executions (see [Later](#later)).
 
 | Function | What it does | Defaults | Why | Version |
 | --- | --- | --- | --- | --- |
@@ -52,7 +52,7 @@ A blueprint is the versioned description of an agent or workflow; a published bl
 | `blueprint.add_knowledge` | Attaches files or links the agent answers from. | automatic retrieval, no settings shown | S3; Claude Projects, Copilot Studio | v1 |
 | `blueprint.add_skill` | Attaches a skill package in the `SKILL.md` format. | — | Claude Skills, Google ADK | v1 |
 | `blueprint.set_guardrails` | Chooses safety presets, such as masking personal data. | preset `personal-data` on | S1, S2 | v1 |
-| `blueprint.add_step` | Adds a step to a workflow: an agent, a tool call, a question to a person, or a nested blueprint. | appended at the end | S1 (collect, review, send) | v1 |
+| `blueprint.add_step` | Adds a step to a workflow: a model call, a tool call or a question to a person. | appended at the end | S1 (collect, review, send) | v1 |
 | `blueprint.connect` | Connects workflow steps, with an optional condition. | linear order | CrewAI, Google ADK | later; v1 workflows are linear |
 | `blueprint.validate` | Reports what stops a draft from running. | — | S2 | v1 |
 | `blueprint.publish` | Freezes the draft as a new immutable version. Running Executions keep the version they started with. | — | S1; Agenerateor | v1 |
@@ -85,5 +85,5 @@ Each aggregate is a recipe over the functions above. The UI shows the calls it i
 
 ## Later
 
-Kept out of version 1 until a story moves to v1: messages between agents and shared state (S4, S5), world events (S5), exposing a blueprint over A2A or as an MCP server, retry and durability settings shown to builders, checkpoint replay, and graph workflows.
+Kept out of version 1 until a story moves to v1: nested blueprints (a workflow step that runs an agent, an agent that calls a workflow), which arrive with child Executions; messages between agents and shared state (S4, S5), world events (S5), exposing a blueprint over A2A or as an MCP server, retry and durability settings shown to builders, checkpoint replay, and graph workflows.
 
