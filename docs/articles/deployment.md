@@ -1,6 +1,6 @@
 # Deployment: making logical promises physical
 
-Deployment chooses where the [Kernel](../architecture/core/execution.md#kernel), [Driver](../architecture/core/execution.md#execution-driver) and [Runtime](../architecture/core/execution.md#execution-runtime) execute, where state survives, and what access the Runtime actually has. It is an operating view of the same logical architecture, rather than another execution engine.
+Deployment chooses where the [Kernel](../architecture/core/execution.md#kernel), [Driver](../architecture/core/execution.md#driver) and [Runtime](../architecture/core/execution.md#runtime) execute, where state survives, and what access the Runtime actually has. It is an operating view of the same logical architecture, rather than another execution engine.
 
 ## Roles are not required services
 

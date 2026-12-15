@@ -1,7 +1,7 @@
 # Saved state and recovery
 
 
-The pages before this one followed the weekly report through its exchanges: what the [Kernel](execution.md#kernel) accepts, what an action is, which identities make a retry recognizable, where code runs, and how a [Runtime](execution.md#execution-runtime) is built on the inside. This page asks the same report a different question: **what does it keep, and who stands behind each thing it keeps?**
+The pages before this one followed the weekly report through its exchanges: what the [Kernel](execution.md#kernel) accepts, what an action is, which identities make a retry recognizable, where code runs, and how a [Runtime](execution.md#runtime) is built on the inside. This page asks the same report a different question: **what does it keep, and who stands behind each thing it keeps?**
 
 A running Execution gathers information of many kinds. There is the point the Runtime had reached, and the record of what the Kernel decided. There are facts the application vouches for, conclusions a model drew from a document, and reminders the Runtime left for itself. There is a draft in a document store and a workspace full of downloaded figures. Once stored, these all look much the same — records with fields, objects with names — and it is tempting to call the lot "state" or "memory" and keep it all in one place. But they differ in the two ways that decide how each may be used: **who is answerable for the information**, and **what anyone may conclude from holding it**.
 
@@ -46,7 +46,7 @@ Go down the list again and ask what is still there.
 - **The note** is gone with the host's memory. Nothing the Kernel accepted was lost, but whoever continues the work will not know to recheck Finance's sheet.
 - **The two headcounts** are both unchanged. The crash has made neither of them more true or less true.
 
-The Kernel now has to decide what happens to the unanswered Activation, and it does not simply start the work again. Rebuilding the accepted records was the easy half; those records are what survived. The other half is a question only the [Driver](execution.md#execution-driver) can answer: can the native work continue safely? For this Runtime, everything it needs to continue is in the accepted progress and the pinned batch, and there is no running job to reconnect to.
+The Kernel now has to decide what happens to the unanswered Activation, and it does not simply start the work again. Rebuilding the accepted records was the easy half; those records are what survived. The other half is a question only the [Driver](execution.md#driver) can answer: can the native work continue safely? For this Runtime, everything it needs to continue is in the accepted progress and the pinned batch, and there is no running job to reconnect to.
 
 Suppose this Runtime's Driver declares that an exchange in this phase reaches nothing outside the Runtime except model calls and new draft objects in the store. Suppose also that the application has accepted the cost of repeating those. Then **replay** is safe. A replacement attempt is given the same exchange: the same Activation, the same pinned progress, the same batch. The dead host's attempt is [fenced](exchange.md#writer-epoch) off, so the Kernel will refuse anything it submits if it ever returns. The Driver's declaration made that decision possible; the lapse of a lease could not have.
 
@@ -168,7 +168,7 @@ Recovery is two jobs that are tempting to treat as one. Reconstructing accepted 
 
 1. Reconstruct accepted Kernel records, including [readiness](input-and-waits.md#readiness) and unresolved obligations.
 2. Establish current ownership, compatible Runtime/[Definition](execution.md#definition)/progress [codec](values.md#codec), resources, [principal](authority.md#principal-and-authority) binding and current authority/disclosure permission.
-3. Apply the [Driver's](execution.md#execution-driver) contract for the exact native phase: reattach, resume [checkpoint](#checkpoint-and-locator), proven-safe replay, same-process continuation only, or hold/refuse.
+3. Apply the [Driver's](execution.md#driver) contract for the exact native phase: reattach, resume [checkpoint](#checkpoint-and-locator), proven-safe replay, same-process continuation only, or hold/refuse.
 4. Only after permission is established, authorize replacement and [fence](exchange.md#writer-epoch) the old attempt.
 
 A [lease](input-and-waits.md#three-clocks) expiring proves neither process death nor action failure. A lease bounds a claim, not a process: it expires because time passed, which is equally consistent with a dead worker and a slow one still writing. A native job may outlive its host. Do not automatically rerun all `RUNNING` records at startup or fail over an unavailable store to an empty in-memory Kernel. The first persistent profile assumes storage survives process failure.

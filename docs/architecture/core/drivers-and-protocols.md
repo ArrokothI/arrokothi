@@ -2,7 +2,7 @@
 
 ## Adapting a native Runtime faithfully
 
-The [Driver](execution.md#execution-driver) translates selected contracts while the native system keeps its algorithms and state. This page owns integration support claims; [recovery](state-and-recovery.md) owns the common continuation protocol.
+The [Driver](execution.md#driver) translates selected contracts while the native system keeps its algorithms and state. This page owns integration support claims; [recovery](state-and-recovery.md) owns the common continuation protocol.
 
 **Status:** Per-Driver obligation, not Kernel semantics. Introduced by R1; supported versions frozen at S1. K1.4's legacy bridge uses only the managed-native-job shape below and earns no support record here. This is target specification, not shipped behavior.
 
@@ -79,7 +79,7 @@ R1 begins after K1, uses K2 for mediation and constrains K3 before persistence f
 
 ## Mapping external protocols and services
 
-Protocol adapters sit at application, [Driver](execution.md#execution-driver) or [operation](actions.md#operation) interfaces. They do not become additional Kernel lifecycle writers. This page defines mapping obligations, not a blanket MCP/A2A standards-support claim. Which adapters exist in code today is a status question the [implemented baseline](https://github.com/ArrokothI/arrokothi-2026/blob/5a4b2a47/docs/development/002-implemented-kernel-baseline.md) answers, not this page.
+Protocol adapters sit at application, [Driver](execution.md#driver) or [operation](actions.md#operation) interfaces. They do not become additional Kernel lifecycle writers. This page defines mapping obligations, not a blanket MCP/A2A standards-support claim. Which adapters exist in code today is a status question the [implemented baseline](https://github.com/ArrokothI/arrokothi-2026/blob/5a4b2a47/docs/development/002-implemented-kernel-baseline.md) answers, not this page.
 
 **Status:** Adapter obligation, demand-gated. No broad protocol parity before S1 states the tested subset. This is target specification, not shipped behavior.
 

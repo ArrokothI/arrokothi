@@ -6,11 +6,11 @@ The [Kernel](../architecture/core/execution.md#kernel) coordinates independently
 
 For each Execution, the Kernel keeps its identity, current [lifecycle state](../architecture/core/lifecycle.md), accepted [progress](../architecture/core/state-and-recovery.md#progress), its [queued observations](../architecture/core/input-and-waits.md#mailbox), [mediated action](../architecture/core/authority.md#exposure-and-mediation) records and eventual result. Its accepted decisions and observations form the [Execution History](../architecture/core/state-and-recovery.md#execution-history).
 
-It also records the [Definition](../architecture/core/execution.md#definition) that pins which code or configuration this Execution runs, and the [Runtime contract](../architecture/core/execution.md#runtime-contract) that separately pins how the [Driver](../architecture/core/execution.md#execution-driver) reads its [Activation](../architecture/core/exchange.md#activation), [Outcome](../architecture/core/exchange.md#outcome) and progress. Finally, it records the Execution's [authority](../architecture/core/authority.md#principal-and-authority) binding: the bound on what the Execution may access or do through mediated actions.
+It also records the [Definition](../architecture/core/execution.md#definition) that pins which code or configuration this Execution runs, and the [Runtime contract](../architecture/core/execution.md#runtime-contract) that separately pins how the [Driver](../architecture/core/execution.md#driver) reads its [Activation](../architecture/core/exchange.md#activation), [Outcome](../architecture/core/exchange.md#outcome) and progress. Finally, it records the Execution's [authority](../architecture/core/authority.md#principal-and-authority) binding: the bound on what the Execution may access or do through mediated actions.
 
 ## What it does not own
 
-The Kernel does not need a model transcript, Workflow graph or Agent/Workflow type tag to do this job. Those belong to the [Runtime](../architecture/core/execution.md#execution-runtime). The saved continuation can be opaque to the Kernel while its identity, compatibility and retention requirements remain explicit.
+The Kernel does not need a model transcript, Workflow graph or Agent/Workflow type tag to do this job. Those belong to the [Runtime](../architecture/core/execution.md#runtime). The saved continuation can be opaque to the Kernel while its identity, compatibility and retention requirements remain explicit.
 
 ## What it exchanges
 

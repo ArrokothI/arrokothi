@@ -1,6 +1,6 @@
 # Driver: preserving behavior across the protocol
 
-An [Execution Driver](../architecture/core/execution.md#execution-driver) adapts the [Kernel](../architecture/core/execution.md#kernel)'s [Activation](../architecture/core/exchange.md#activation) and [Outcome](../architecture/core/exchange.md#outcome) exchange to a particular [Runtime](../architecture/core/execution.md#execution-runtime). It can be an in-process function, subprocess client or remote-job adapter. It exists to preserve native behavior while giving the Kernel an explicit coordination contract.
+An [Execution Driver](../architecture/core/execution.md#driver) adapts the [Kernel](../architecture/core/execution.md#kernel)'s [Activation](../architecture/core/exchange.md#activation) and [Outcome](../architecture/core/exchange.md#outcome) exchange to a particular [Runtime](../architecture/core/execution.md#runtime). It can be an in-process function, subprocess client or remote-job adapter. It exists to preserve native behavior while giving the Kernel an explicit coordination contract.
 
 ## The translation it owns
 
