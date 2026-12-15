@@ -1,91 +1,115 @@
-# ArrokothI: coordinating work without owning its algorithms
+# ArrokothI: an overview
 
-ArrokothI lets an application manage work performed by different agent frameworks, workflow engines or ordinary code. It gives that work a stable identity, records its accepted progress and coordinates the actions it asks the application to perform.
+*Read first:* nothing. This is the first page.
 
-The central division is simple: **the Kernel manages execution; the Runtime decides how to do the work.** A Runtime can keep its own model loop, graph, tools and memory. Sharing this coordination layer is intended to reduce integration failures. Whether that is better than using a native framework directly remains a product question to test.
+## An email that went out twice
 
-## Four pieces to remember
+A small business owner puts a chat agent on their website. The agent talks to visitors and collects a name, a phone number and a short description of the job. When it has all three, it drafts an email to the business with the new lead. The owner reads the draft, clicks approve, and the agent sends it.
 
-An [Execution](../architecture/core/execution.md#execution) is one independently managed piece of work, such as "prepare this report." The application decides its lifetime. A chat session can contain several Executions, whereas a whole multi-agent workflow can be one Execution.
+Now restart the server at the wrong moment. The agent has called the email service, and the service has sent the email. Before the agent can save the fact that it sent it, the process dies. When the server comes back, the agent framework resumes from its last saved point, which is just before the send. So it sends again, and the business gets the same lead twice.
 
-The [Kernel](../architecture/core/execution.md#kernel) records what has been accepted for that Execution. The [Runtime](../architecture/core/execution.md#execution-runtime) performs its computation. The [Driver](../architecture/core/execution.md#execution-driver) adapts their communication to the Runtime's native API. A Driver can be a small function; it need not be another service.
+Restart it a second earlier instead, and the agent may decide the send never happened when it did, or happened when it did not. Change the timing once more: the owner approves the draft, then the agent edits a sentence before sending. The email that goes out is not the one the owner approved.
 
-*Native*, here and on every later page, means belonging to the Runtime's own framework or service rather than to ArrokothI: a native API, a native session, a native tool call. The Kernel never looks inside native work; the Driver is where the two meet.
+None of these is a bug in the model or the prompt. Each one is a question the agent framework was never asked to answer: what has really happened so far, and which actions outside the program have really been done?
+
+## One place decides what happened
+
+ArrokothI answers those two questions and leaves everything else to existing tools. It splits the work in two:
+
+- The **Kernel** records what has been accepted: which steps are done, which inputs have been taken into account, and which actions were requested, approved, sent, and confirmed.
+- The **Runtime** does the work: the model calls, the tools, the graph, the memory. A Runtime can be an agent framework such as Pydantic AI or LangGraph, a workflow engine, or ordinary code.
+
+In one line: **the Kernel manages execution; the Runtime decides how to do the work.** The Kernel never looks inside the Runtime's work. The Runtime never decides on its own that an action is done.
+
+Two more pieces complete the picture.
+
+- An **Execution** is one piece of work that is managed on its own, such as "handle this website visitor". The application decides how big one is. A chat session can hold several Executions, and a whole multi-agent workflow can be one.
+- The **Driver** connects the Kernel to one kind of Runtime. It translates between the Kernel's messages and the Runtime's own API. A Driver can be a small function; it does not have to be a separate service.
+
+The rest of these documents uses the word *native* for anything that belongs to the Runtime's own framework or service rather than to ArrokothI: a native API, a native session, a native tool call. The Driver is the only place where native work and the Kernel meet.
+
+## How the two sides talk
+
+The Kernel and the Runtime exchange two kinds of message.
+
+An **Activation** is the Kernel's request: "advance this Execution, starting from this saved progress, taking these new inputs into account." The inputs in an Activation are fixed when it is sent. Nothing is added to it later.
+
+An **Outcome** is the Runtime's answer. It proposes everything at once: the new progress to save, any output, any actions it wants done outside, and what the Execution should wait for next. The Kernel checks the Outcome and then accepts all of it as one decision, or rejects all of it. It never accepts half.
 
 ```mermaid
 flowchart TD
   App[Application: create, input, inspect, cancel] --> K[Kernel]
   K -->|Activation: advance this work| D[Driver]
-  D --> R[Runtime: code, Agent or Workflow]
+  D --> R[Runtime: code, agent or workflow]
   R --> D
   D -->|Outcome: proposed progress and next step| K
   K -->|Admitted action| S[Application or external service]
   S -->|Authenticated result| K
 ```
 
-An [Activation](../architecture/core/exchange.md#activation) asks the Runtime to advance one Execution from a fixed set of inputs. The Runtime eventually submits an [Outcome](../architecture/core/exchange.md#outcome): its proposed progress, output, requested actions and next step. The Kernel checks that proposal and then accepts all of it as one decision, or rejects all of it. Sending the Activation does not require the Kernel to wait for the computation to finish.
+The Kernel does not sit and wait while the Runtime computes. It sends the Activation and records the Outcome when it arrives, which may be seconds or hours later.
 
-## Example: a report that needs publication
+## The email again, with ArrokothI
 
-1. An application creates "prepare the weekly report" with its initial input.
-2. The Kernel sends an Activation through the Driver. The Runtime gathers data, calls models and writes a draft using its own implementation.
-3. To publish through an application-controlled service, the Runtime can propose an [Effect](../architecture/core/actions.md#effect) in its Outcome — a request for the Kernel to mediate that action. The Runtime saves enough progress to continue in a later Activation, submits the Outcome, and asks to wait for the publication result.
-4. Accepting this Outcome records the progress and the [action intent](../architecture/core/actions.md#logical-action-and-intent) together. The Kernel then checks the exact action against current permissions and any required approval.
-5. The service's authenticated result becomes an [Event](../architecture/core/input-and-waits.md#event), an accepted observation addressed to this Execution. A later Activation supplies it to the Runtime, which can account for the result and complete the report.
+Here is the same lead, step by step.
 
-A UI can also observe accepted output without publishing it to an external destination. The [worked protocol trace](../architecture/core/exchange.md#worked-trace) adds identities, lost replies and retries when you need those details.
+1. A visitor opens the chat. The application asks the Kernel to create an Execution for this conversation.
+2. Each message the visitor sends is recorded by the Kernel as an **Event**: an input that has been accepted for this Execution. The Kernel sends an Activation carrying the new Events. The Runtime replies, asks for the next field, and returns an Outcome that says "wait for the visitor's next message".
+3. Once it has all three fields, the Runtime drafts the email. It does not send it. Its Outcome instead proposes an **Effect**: a request for the Kernel to perform the action on its behalf. The same Outcome saves the Runtime's progress and says "wait for the result of this Effect".
+4. The Kernel accepts that Outcome. From this moment, the saved progress and the request to send exist together; there is no point at which one is recorded without the other.
+5. The send needs the owner's approval. The owner is shown the exact email, and the Kernel binds their yes to that exact request. If anything about it changes later, even one sentence, it is a different request and needs a new yes.
+6. The Kernel sends the email through the email service. The service's confirmation comes back as a new Event, and a later Activation hands it to the Runtime, which records the lead as done.
 
-This example describes the target design. [Target, not shipped](#target-not-shipped) below says where to look for what exists today.
+Now restart the server again at the worst moment: after the Kernel sent the email, before the confirmation arrived. When the server comes back, the Kernel's records say the send was attempted and the result never arrived. That result is **unknown**. The Kernel does not send again to find out, because sending again is exactly how the lead arrived twice. It asks the email service what happened, if the service can say. If the service can't, the Kernel records the answer as "unknown", where the owner can see it. A retry is allowed only when the email service itself guarantees that a repeated request is ignored, or when there is proof that the first one never ran.
 
-## What this arrangement guarantees
+The same restart no longer loses the lead either. Each visitor message the Kernel accepted is still recorded, and the Runtime's last accepted progress is still saved, so the conversation continues from there.
 
-- **One accepted continuation at a time per Execution.** Several Executions may compute concurrently, but only one continuation for a given Execution can remain current. For example, if one Runtime attempt becomes disconnected and a replacement attempt takes over the same Execution, the old attempt may later reconnect and return a result. That late result cannot overwrite the state accepted from the current attempt.
-- **Progress and requested actions agree.** Accepting an Outcome records its progress and action intents together. External actions happen later; there is no rollback transaction spanning arbitrary services.
-- **Accepted input is accounted for.** An early result is retained until it can be handled. Reading input is distinct from acknowledging that the Runtime accounted for it.
-- **Recovery has two parts.** If the deployment keeps the Kernel's accepted state in storage that survives a process restart, the Kernel can restore the accepted state of an Execution after that restart. Separately, the Driver must establish whether the Runtime's native work can safely continue. The Kernel does not own the Runtime's internal state; it interacts with the Runtime through the Driver. If safe continuation cannot be established, recovery should be held visibly rather than guessed.
-- **Permissions apply to mediated actions.** Native tools with ambient filesystem or network access remain the deployment's responsibility. Physical isolation requires actual containment, independently of the Kernel's action checks.
+## What ArrokothI guarantees
 
-Completing an Execution records its result. It does not prove that a user received it, that every remote process stopped, or that an unknown external action failed. Those facts are tracked separately and require their own evidence.
+- **One current line of work per Execution.** Many Executions can run at once, but for any one Execution only one attempt's answer can be accepted. Suppose an attempt loses its connection and a replacement takes over. If the old attempt reconnects later and returns an answer, that answer cannot overwrite what the replacement already got accepted.
+- **Progress and requested actions are saved together.** Accepting an Outcome records its progress and its requested actions in one step. The actions themselves happen afterward. Nothing can roll back an email once a service has sent it.
+- **Every accepted input is accounted for.** An input that arrives early is kept until the Runtime can handle it. The Runtime receiving an input is a separate fact from the Runtime confirming it took that input into account.
+- **Recovery happens in two steps.** First the Kernel restores what it had accepted, provided its records are kept in storage that survives a restart. Then the Driver decides whether the Runtime's own work can safely continue. When nobody can show that continuing is safe, the Execution is held with a visible reason rather than resumed on a guess.
+- **Permissions apply to actions that go through the Kernel.** An action proposed as an Effect is checked against current permissions and required approvals. A tool that reads files or calls the network directly, without going through the Kernel, is outside these checks. Keeping such tools contained is the deployment's job.
 
-## Logical pieces and physical deployment
+Finishing an Execution records its result. It does not prove that anyone read that result, that every remote process stopped, or that an action whose result is unknown failed. Each of those is a separate fact that needs its own evidence.
 
-The diagram describes responsibilities, not machines. One backend process can run the Kernel, Driver and Runtime together. Another deployment can run Runtime code on a separate host while keeping accepted state in a persistent store. A process can host many Executions. Moving a box to another process does not automatically make its state durable or its actions safe to retry.
+## Pieces, not machines
 
-Applications own user identity, business policy, resources and UI. Runtimes own model calls, graph steps, context and memory. Add a Kernel concept only when the Kernel needs it to uphold a coordination guarantee; useful internal Runtime features can stay internal.
+The diagram above shows responsibilities, not servers. One backend process can run the Kernel, the Driver and the Runtime together. Another deployment can run the Runtime on a separate host and keep the Kernel's records in a database. One process can host many Executions.
 
-## Continue reading
+Moving a piece to another process changes where it runs, nothing more. It does not make that piece's state survive a crash, and it does not make its actions safe to retry.
 
-Read the major abstractions in this order. Each page ends by pointing at the next one.
+## What stays outside ArrokothI
 
-1. [Kernel](kernel.md): how accepted state coordinates work.
-2. [Runtime](runtime.md): how computation stays native.
-3. [Driver](driver.md): what translation and recovery must preserve.
-4. [Deployment](deployment.md): where code runs and which guarantees a profile can claim.
+The application owns its users, its business rules, its resources and its screens. The Runtime owns model calls, prompts, graph steps, context and memory. ArrokothI imports the parts other projects already do well, such as the agent loop, model providers, MCP and storage.
 
-After those four, the exact vocabulary begins with the [concept reading path](../architecture/README.md#reading-path), and the interacting rules follow in the [mechanism reading path](../architecture/README.md). You do not yet need to know the identity fields, wait selector grammar or checkpoint publication protocol; those pages teach them where they become useful. If you already know the architecture and want one term or rule, the [reference index](../architecture/reference.md) names its owner.
+The Kernel gains a new idea only when it needs that idea to keep one of the guarantees above. A feature that is useful inside a Runtime can stay inside the Runtime.
 
-## How these pages are organized
+## How these documents are organized
 
-Three layers, from least to most detail. Other documents refer to them by number.
+There are two kinds of page.
 
-| Layer | Pages | What it does | Change it when |
-|---|---|---|---|
-| 1 | this page | One deliberately incomplete picture of the whole system | The whole-system model changes |
-| 2 | [kernel](kernel.md), [runtime](runtime.md), [driver](driver.md), [deployment](deployment.md) | One major abstraction each, at reading depth | A major abstraction changes |
-| 3 | everything under `concepts/` and `mechanisms/` | Each term defined once; each interaction specified once | Accepted work changes a rule |
+**Articles**, like this one, explain how to think about ArrokothI, one angle at a time. They may repeat an idea that another article also covers, because each tells it from its own side.
 
-Layers 1 and 2 summarize Layer 3. They are not second places to state a rule, so when they disagree with a Layer-3 page, the Layer-3 page is right and the summary is the defect.
+**Architecture pages** state exactly what ArrokothI promises. Each term and each rule is defined on one page only, and the other pages link to it. When an article and an architecture page disagree, the architecture page is right, and the article needs fixing.
 
-Three pages sit outside the layers because they are navigation rather than specification: the [reference index](../architecture/reference.md) points at owners, [sources](../maintenance/sources.md) records where the rules came from and what is still undecided, and the [roadmap mapping](../plan/roadmap.md) says which Layer-3 pages a given piece of accepted work is expected to maintain.
+Neither kind says what has been built. The [roadmap](../plan/roadmap.md) says what each version builds, and [withdrawn claims](../plan/withdrawn.md) lists what ArrokothI no longer promises.
 
-**No page in these layers records current build or acceptance status.** A specification page states a contract and names the gate that introduces it. Whether that contract has been implemented, independently accepted or integrated is a different and much faster-moving fact, owned by two documents under `docs/development/`: the [status ledger](https://github.com/ArrokothI/arrokothi-2026/blob/5a4b2a47/docs/development/007-work-packets.md) records what each packet has had independently accepted and what has been integrated, and the [implemented baseline](https://github.com/ArrokothI/arrokothi-2026/blob/5a4b2a47/docs/development/002-implemented-kernel-baseline.md) lists the API surface that exists today. The navigation pages may record provenance — which decision a rule came from, which packet is expected to maintain which page — but for the current state of any of it they defer to those two.
+## What to remember
 
-This is a single-owner rule for the same reason each term is defined once. A status sentence copied onto a specification page reads as helpful on the day it is written, and nothing in the page's own subject reveals it later when the status moves. If you find yourself adding "accepted", "implemented" or a commit identity to a page under `concepts/` or `mechanisms/`, it belongs in the ledger or the baseline instead.
+- The Kernel records what has been accepted. The Runtime does the work. The Driver connects them.
+- An Activation asks the Runtime to advance one Execution. An Outcome is the Runtime's answer, accepted whole or not at all.
+- Actions outside the program are Effects. The Kernel sends them, binds approval to the exact request, and keeps "unknown" as an honest answer instead of sending twice.
+- Recovery restores the Kernel's records first, then asks whether the Runtime's work can safely continue.
 
-## Target, not shipped
+## Read next
 
-Everything in these pages is specification. Each Layer-3 mechanism page carries a **Status** line naming the kind of obligation it states and the development gate that introduces it; concept pages carry none. [How pages are named](../architecture/reference.md#how-pages-are-named) owns that convention. Those gates — K1, K2, R1 and so on — are the milestones in the [development roadmap](https://github.com/ArrokothI/arrokothi-2026/blob/5a4b2a47/docs/development/001-current-status-and-roadmap.md).
+The next four articles each take one piece and look at it closely. Read them in this order:
 
-**A gate named on a page is the contract for that gate, not a claim that the gate has shipped.** Some of this is built and some of it is not, and the split moves. Check the ledger and the baseline named above before relying on anything here, and keep their two facts apart: work can be independently accepted for some time before it is integrated.
+1. [The Kernel](kernel.md): how accepted records coordinate the work.
+2. [The Runtime](runtime.md): how the work stays in the Runtime's own framework.
+3. [The Driver](driver.md): what translation and recovery must preserve.
+4. [Deployment](deployment.md): where code runs, and what each setup can promise.
 
-For rough orientation, and in terms of which gate owns what rather than what has shipped: K0.1 settles the protocol decisions and K0.2 the public controls; K1.0 prepares a private target package whose structure carries none of the protocol; the first protocol boundaries in that package — creation, input ingress, batch reservation and asynchronous dispatch — are K1.1's. Outcome acceptance, waits and cancellation, Effects, persistence, composition, real Drivers and operability belong to later gates. That private package is not the supported surface — current application users start from the [guides](https://github.com/ArrokothI/arrokothi-2026/blob/5a4b2a47/docs/guides/README.md), which describe the existing 0.8.x SDK.
+After those, the [architecture reading path](../architecture/README.md#reading-path) gives the exact rules in order. To look up one term, use the [reference index](../architecture/reference.md).
