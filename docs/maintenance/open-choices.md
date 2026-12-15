@@ -465,7 +465,7 @@ examples explain why a check was added and do not establish current build status
     physical redelivery from Kernel deduplication. Check the owner's conditions for
     retry and provider-side idempotency. Owner: `mechanisms/actions.md#retrying-an-action`.
 15. **Inferring API parameters from an atomic semantic binding.** Creation binding Execution ID,
-    Runtime contract, Definition revision, progress codec version, authority context and initial
+    Runtime contract, Definition revision, progress codec version, authority binding and initial
     input in one accepted decision fixes *atomicity*, not a signature, a field list or a wire
     shape. Owners: `creation.md#one-atomic-creation` for the binding; `concepts/identity.md`'s
     opening (names never fix API, wire or storage spelling) and `#acceptance-boundary-and-receipt`

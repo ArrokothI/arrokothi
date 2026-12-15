@@ -284,7 +284,7 @@ Why fixed numbers, rather than a setting for each deployment? The limits are sta
 
 ## Canonical-bytes core
 
-Every core value-root consumer takes a `Uint8Array`: creation authority context and initial input,
+Every core value-root consumer takes a `Uint8Array`: creation authority binding and initial input,
 ingress payload, the three recovery availability lists, Outcome progress, each Emission, and result
 or error. Before validation the core copies the exact view using captured native typed-array
 operations. A length preflight refuses more than 1 MiB before allocation. Proxy or non-byte views,

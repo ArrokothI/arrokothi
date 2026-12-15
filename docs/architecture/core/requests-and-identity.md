@@ -59,15 +59,14 @@ The difference between them is meaning, not shape. An Input ID has three compone
 
 These are three unrelated uses of one English word. They are not three views of a shared "scope" object; no such object exists. Across all three, holding an identity grants no access to what it names.
 
-### Three authority words
+### Two authority words
 
-Three similar names for authority appear on these pages. They are related, and they are not interchangeable.
+Two similar names for authority appear on these pages. They are related, and they are not interchangeable.
 
 - The **authority scope** is the authority a create request selects, such as `weekly-reports`. The caller must be entitled to use it, and the Kernel checks that before creating anything. It is never the caller's whole list of permissions.
-- The **authority context** is one of the facts [creation](#one-atomic-creation) accepts. It is the authority the new Execution is created under: the one its caller selected.
-- An Execution's authority binding is what [Executions and who does the work](execution.md#execution) says an Execution holds. It links the Execution to the principals it acts for, and bounds what may be done on their behalf. [Authority and consent](authority.md#principal-and-authority) owns it.
+- The **authority binding** is what the Execution holds from then on. [Creation](#one-atomic-creation) records it as one of the facts it accepts, under the scope the caller selected. It links the Execution to the principals it acts for, and bounds what may be done on their behalf. [Authority and consent](authority.md#principal-and-authority) owns it.
 
-So the authority scope is checked against the caller, and the authority context is recorded for the Execution.
+So the authority scope is checked against the caller, and the authority binding is recorded for the Execution.
 
 ## Request key and Input ID
 
@@ -115,7 +114,7 @@ The namespace separates producers globally. The destination and the request key 
 
 Creation needs the same idea one step earlier, before any Execution exists to be addressed. The caller supplies a **creation key**, which is request-key text again. The request is identified by a **Creation request ID** built around that key.
 
-The awkward part is the middle component. An Input ID leans on the destination Execution to tell two uses of one key apart, and creation has no destination to lean on. One way to fill that place, and the one this page's examples use, is the [authority scope](#three-authority-words) the caller selected for the new Execution. One creation key used under two authorities then names two different create requests. In the same way, one producer's `correction-1` sent to two Executions named two different inputs.
+The awkward part is the middle component. An Input ID leans on the destination Execution to tell two uses of one key apart, and creation has no destination to lean on. One way to fill that place, and the one this page's examples use, is the [authority scope](#two-authority-words) the caller selected for the new Execution. One creation key used under two authorities then names two different create requests. In the same way, one producer's `correction-1` sent to two Executions named two different inputs.
 
 That is one possible answer, used in this page's examples, not the rule. The architecture fixes only this much:
 
@@ -249,7 +248,7 @@ If the caller is not entitled to that scope, the Kernel refuses the request and 
 - the [Definition](execution.md#definition) revision, which fixes which program runs;
 - the [Runtime contract](execution.md#runtime-contract) revision, which fixes how the Driver reads each exchange;
 - the [progress codec](values.md#codec) version, which fixes the format the Execution's progress will be stored and read back in;
-- the authority context, which bounds what this Execution may do through [mediated](authority.md#exposure-and-mediation) actions, the ones that go through the Kernel's admission and settlement;
+- the authority binding, which bounds what this Execution may do through [mediated](authority.md#exposure-and-mediation) actions, the ones that go through the Kernel's admission and settlement;
 - the initial input, which becomes the Execution's first Event;
 - optionally, the [Execution deadline](input-and-waits.md#three-clocks), which bounds how long the logical Execution may live.
 
@@ -265,7 +264,7 @@ Every later step reads from this decision. This table shows where each fact goes
 |---|---|
 | Execution ID | Every later request that names this Execution: input, inspection, cancellation |
 | Definition and Runtime contract revisions, progress codec version | [Dispatch](exchange.md#before-sending), which pins them into every Activation, and [recovery](state-and-recovery.md#compatibility-and-migration), which checks them before restored progress runs |
-| Authority context | [Authority](authority.md), whenever this Execution asks for a mediated action |
+| Authority binding | [Authority](authority.md), whenever this Execution asks for a mediated action |
 | Initial input | [Batch selection](input-and-waits.md#selecting-the-batch), because it sits in the mailbox as the first candidate for the first Activation |
 | Execution deadline, when set | The Execution's deadline timer, whose accepted expiry runs the same [cancellation](lifecycle.md#cancellation-order) as an explicit request |
 
@@ -388,7 +387,7 @@ For a reader who comes back to look something up:
 | Situation | The Kernel's answer |
 |---|---|
 | Caller not authenticated, or not entitled to the selected authority scope, even on a retry | Refuse; create nothing |
-| New Creation request ID, valid content | Accept one decision binding the Execution ID, the Definition and Runtime contract revisions, the progress codec version, the authority context, the initial input and any Execution deadline; the Execution is `READY` |
+| New Creation request ID, valid content | Accept one decision binding the Execution ID, the Definition and Runtime contract revisions, the progress codec version, the authority binding, the initial input and any Execution deadline; the Execution is `READY` |
 | Same Creation request ID, equal content | Return the same Execution and the original creation receipt |
 | Same Creation request ID, different content (including an Execution deadline added, removed or changed) | Refuse as a conflict; change nothing already accepted |
 | Same content, fresh creation key | A second, independent Execution |
