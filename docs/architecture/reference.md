@@ -174,7 +174,7 @@ current owner, never the retired page, for what a rule is today.
 | boundary, receipt, acceptance position | [Acceptance and receipt](core/requests-and-identity.md#acceptance-boundary-and-receipt) |
 | worker, runtime, host | [Runtime](core/execution.md#execution-runtime), [local worker](core/runtime-patterns.md#local-worker), [host roles](core/hosts-and-resources.md) |
 | Agent, Workflow, Stage, Skill, "runtime concepts", authoring | [Roles vocabulary](core/runtime-patterns.md) |
-| native, ambient access | *Native* is glossed in [the overview](../articles/overview.md#one-place-decides-what-happened); acting through powers a host already holds is [ambient native action](core/authority.md#exposure-and-mediation) |
+| native, ambient access | *Native* is glossed in [the overview](../articles/overview.md#one-place-keeps-the-record); acting through powers a host already holds is [ambient native action](core/authority.md#exposure-and-mediation) |
 | durable, durability, persistent | A durability claim names which facts survive which failures for how long: [operating profile and durability](core/hosts-and-resources.md#operating-profile-and-durability), which also explains *durable owner* and *durable request* |
 | pin, pinned | Two senses: fixing one exact version ([revision](core/requests-and-identity.md#revision)) and keeping data from deletion ([retention pin](core/state-and-recovery.md#retention-pin-and-tombstone)) |
 | durable substrate, Temporal, Restate | [What a substrate retries on its own](../articles/deployment.md#check-what-a-durable-substrate-retries-on-its-own) |
