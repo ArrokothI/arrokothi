@@ -8,7 +8,9 @@ A small business owner puts a chat agent on their website. The agent talks to vi
 
 Now restart the server at the wrong moment. The agent has called the email service, and the service has sent the email. Before the agent can save the fact that it sent it, the process dies. When the server comes back, the agent framework resumes from its last saved point, which is just before the send. So it sends again, and the business gets the same lead twice.
 
-Restart it a second earlier instead, and the agent may decide the send never happened when it did, or happened when it did not. Change the timing once more: the owner approves the draft, then the agent edits a sentence before sending. The email that goes out is not the one the owner approved.
+Restart it at a slightly different moment and the opposite can happen. The framework saved "sent" just before calling the email service, and the process died before the call went out. After the restart, the agent believes the email was sent, and the lead is lost.
+
+A third failure needs no restart at all. The owner approves the draft. Then, before sending, the agent rewrites one sentence. Nothing checks that the email that goes out is the one the owner approved.
 
 None of these is a bug in the model or the prompt. Each one is a question the agent framework was never asked to answer: what has really happened so far, and which actions outside the program have really been done?
 
