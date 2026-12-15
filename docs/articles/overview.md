@@ -97,6 +97,10 @@ The diagram above shows responsibilities, not servers. One backend process can r
 
 Splitting the pieces across processes changes which failures each piece survives on its own, and the pieces then have to authenticate each other. It does not make a piece's state survive a crash of that piece, and it does not make its actions safe to retry. Those come from durable storage and from the rules above.
 
+## The factory on top
+
+Everything so far is ArrokothI's execution layer. On top of it sits the **factory**: the part where people, including people who have never built an agent, assemble agents and workflows with an AI assistant's help. What they build is a **blueprint**, and each published version of a blueprint is a program the execution layer can run. The lead-collection agent above could be built this way, and it would get the guarantees above without its builder knowing they exist. The [factory pages](../architecture/factory/README.md) describe it.
+
 ## What stays outside ArrokothI
 
 The application owns its users, its business rules, its resources and its screens. The Runtime owns model calls, prompts, context and memory.
