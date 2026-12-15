@@ -1,44 +1,186 @@
 # Lifecycle, cancellation and completion
 
-This page owns the transitions of one [Execution](execution.md#execution). Terminal states never reopen; intentional re-execution creates a new identity.
+*Read first:* the [overview article](../../articles/overview.md), [Executions and who does the work](execution.md), [One exchange](exchange.md) and [Input, waits and time](input-and-waits.md).
 
-There are only five states, and every transition between them is caused by one accepted Kernel decision — a creation, a dispatch, an Outcome acceptance, a wake or expiry, or a cancellation control. Nothing a Runtime does on its own moves an Execution between states; it can only propose, and the transition happens when the proposal is accepted.
+This page owns the states of one [Execution](execution.md#execution) and the transitions between them. It also owns two rules about how an Execution ends. Cancellation is ordered against the Runtime's answers, so exactly one of the two wins. Completion is checked against the Kernel's records, so an Execution cannot complete while work it is responsible for is still outstanding.
+
+## A first example
+
+Take the weekly report from [Executions and who does the work](execution.md#a-first-example). The application creates the report's Execution with a first input. The Runtime drafts the report and waits for the editor. The editor's correction arrives, and the Runtime finishes the report.
+
+Here is the same story as the Kernel records it, with the state each decision leaves the Execution in:
 
 ```text
-atomic create + initial input                         → READY
-READY + accepted dispatch intent                      → RUNNING
-RUNNING + accepted continue                           → READY
-RUNNING + accepted await                              → WAITING or READY
-RUNNING + accepted complete                           → COMPLETED
-RUNNING + accepted fail                               → FAILED
-WAITING + eligible Event or current deadline expiry   → READY
-nonterminal + accepted cancellation control           → CANCELLED
+Kernel accepts the creation, with the first input                 → READY
+Kernel records the dispatch intent for Activation A1              → RUNNING
+Kernel accepts A1's Outcome: progress saved, await the editor     → WAITING
+Kernel accepts the editor's correction, an Event the wait matches  → READY
+Kernel records the dispatch intent for Activation A2              → RUNNING
+Kernel accepts A2's Outcome: complete, with the finished report   → COMPLETED
 ```
 
-`RUNNING` means an [Activation](exchange.md#activation) is unresolved, not that a process is healthy. Lost work can remain visibly [recovery-held](state-and-recovery.md#recovery-and-re-execution). `WAITING` exists only for an accepted Runtime-declared Kernel dependency. [Wait registration](input-and-waits.md#registering-a-wait) determines whether an `await` instead immediately yields `READY`.
+Every line is a decision the Kernel accepted. Two lines record a *dispatch intent*: the Kernel's record, made before sending, of exactly which Activation it is about to send. An Activation is the Kernel's question to the Runtime, and an Outcome is the Runtime's proposed answer. The editor's correction is an Event, an accepted input addressed to this Execution, and it matches what the wait declared it was waiting for.
 
-**Status:** Required Kernel contract. Introduced by K1.2–K1.3; completion accounting bites from K2.3. This is target specification, not shipped behavior.
+Nothing the Runtime did moved the report from one state to the next until the Kernel accepted it. Before accepting `complete`, the Kernel also checked that nothing the report is responsible for was still outstanding. Here nothing was: the report requested no actions and created no other Executions.
+
+Now suppose the application cancels the report while A2 is `RUNNING`, just as the Runtime submits its `complete` Outcome. The Kernel accepts one of the two decisions first, and that one wins outright. If it accepted the cancellation first, the report ends `CANCELLED`, and the `complete` Outcome is rejected in full. If it accepted the Outcome first, the report is `COMPLETED`, and the cancellation reports that result.
+
+## Six states, moved only by accepted decisions
+
+An Execution is always in one of six **lifecycle states**. Three of them are live, and three are terminal.
+
+| State | What it means |
+| --- | --- |
+| `READY` | The Execution is due for its next Activation, which has not been dispatched yet. |
+| `RUNNING` | An [Activation](exchange.md#activation) is unresolved: the Kernel has recorded its dispatch intent and has accepted no Outcome for it yet. |
+| `WAITING` | An accepted Outcome declared a [wait](input-and-waits.md#wait-subscription-and-generation) for something the Kernel can observe, and the wait has not ended. |
+| `COMPLETED` | The Execution ended with a result, after the Kernel accepted `complete`. |
+| `FAILED` | The Execution ended without a result, after the Kernel accepted `fail`. |
+| `CANCELLED` | The Execution ended because the Kernel accepted a cancellation. |
+
+A **terminal state** is one of the last three: `COMPLETED`, `FAILED` or `CANCELLED`.
+
+Every transition between states is caused by one accepted Kernel decision. That decision is a creation, a dispatch, an Outcome acceptance, a wake or expiry, or a cancellation control. Nothing a Runtime does on its own moves an Execution between states. A Runtime can only propose. The transition happens when the Kernel accepts the proposal.
+
+| From | Accepted decision | To |
+| --- | --- | --- |
+| (no Execution yet) | One atomic creation, with the initial input | `READY` |
+| `READY` | The dispatch intent for the next Activation | `RUNNING` |
+| `RUNNING` | An Outcome proposing `continue` | `READY` |
+| `RUNNING` | An Outcome proposing `await` | `WAITING`, or `READY` if the wait ends at once |
+| `RUNNING` | An Outcome proposing `complete` | `COMPLETED` |
+| `RUNNING` | An Outcome proposing `fail` | `FAILED` |
+| `WAITING` | An eligible Event, or expiry of the current wait's deadline | `READY` |
+| Any nonterminal state | A cancellation control | `CANCELLED` |
+
+An *eligible* Event is one that matches what the wait declared it can be woken by. The *current* wait's deadline is the deadline of the wait registration that is live now, not of an earlier one.
+
+```mermaid
+stateDiagram-v2
+  [*] --> READY: atomic creation with initial input
+  READY --> RUNNING: dispatch intent
+  RUNNING --> READY: continue, or await whose wait ends at once
+  RUNNING --> WAITING: await
+  RUNNING --> COMPLETED: complete
+  RUNNING --> FAILED: fail
+  WAITING --> READY: eligible Event, or current wait deadline expires
+  READY --> CANCELLED: cancellation
+  RUNNING --> CANCELLED: cancellation
+  WAITING --> CANCELLED: cancellation
+```
+
+### What RUNNING and WAITING do not say
+
+`RUNNING` means an Activation is unresolved. It does not mean a process is healthy. A process that dies is not an accepted decision, so the Execution stays `RUNNING`. Work lost that way can remain visibly [recovery-held](state-and-recovery.md#recovery-and-re-execution): still `RUNNING`, held with a reason anyone can inspect, because no way of continuing it can be shown to be safe.
+
+`WAITING` exists only for an accepted dependency the Runtime declared on something the Kernel can observe. A Runtime that is waiting on its own model call has declared nothing to the Kernel, so its Execution stays `RUNNING`.
+
+An accepted `await` does not always lead to `WAITING`. [Registering a wait](input-and-waits.md#registering-a-wait) decides whether the `await` instead leads straight to `READY`, for example when what the wait needs is already in the mailbox.
+
+### Terminal states never reopen
+
+A terminal state never reopens. Running the same work again on purpose creates a new Execution, with a new identity. It does not move the old one out of its terminal state. [Recovery and re-execution](state-and-recovery.md#recovery-and-re-execution) describes how such a new Execution points back at the old one.
 
 ## Cancellation order
 
-Cancellation is a Kernel control operation independent of the Runtime [mailbox](input-and-waits.md#mailbox). Its **request acceptance** immediately fences new progress and [action admission](actions.md#admission-and-physical-action-attempt). Native interrupt may occur later; the Kernel requests it without waiting for cooperation. [Execution deadline](input-and-waits.md#three-clocks) expiry uses this same control path.
+**Cancellation** is a Kernel control operation that ends an Execution as `CANCELLED`. It is independent of the Execution's [mailbox](input-and-waits.md#mailbox), where accepted inputs wait for the Runtime. A cancellation is not an input queued for the Runtime to read.
 
-Cancellation and an in-flight Outcome can race, and the race needs one unambiguous referee. Order cancellation acceptance against [Outcome acceptance](exchange.md#outcome-acceptance), not submission time or later physical stop — submission time is not something the Kernel can trust or even observe consistently, and physical stop may never come. Whichever decision the Kernel accepts first wins outright; there is no partial overlap. If the Outcome wins, its complete atomic result stands. A later cancel acts on its nonterminal result or reports its already terminal result. If cancellation wins, every new losing Outcome (`continue`, `await`, `complete`, `fail`) is rejected in full, with no accepted component.
+### Cancelling fences new progress at once
 
-Record the losing proposal — its scoped Execution/Activation/[epoch](exchange.md#writer-epoch)/base revision and [canonical content](values.md#canonical-form) — under classification **cancellation/terminal-conflict**, reason **cancellation accepted before Outcome acceptance**. Its exact authenticated retry returns that same recorded rejection, including after cancellation completes. It does not manufacture an acceptance [receipt](requests-and-identity.md#acceptance-boundary-and-receipt). Retention expiry never removes the terminal fence. In contrast, retry of an Outcome accepted *before* cancellation still returns its original acceptance receipt without mutations.
+Accepting a cancellation request immediately fences new progress and new [action admission](actions.md#admission-and-physical-action-attempt). A *fence* is a recorded line after which the Kernel refuses a kind of change. From that moment, the Kernel accepts no new progress. It also admits no action, which means it authorizes no new attempt to carry one out.
 
-The losing reserved [batch](input-and-waits.md#batch-reservation-and-acknowledgment) remains unacknowledged. The cancellation control path gives all unprocessed Events explicit terminal dispositions. A pending/applied operational marker cannot defer the semantic fence, install losing progress or add a lifecycle state.
+Stopping the native work may happen later. The Kernel requests a native interrupt, the Runtime framework's own way of stopping. It does not wait for the Runtime to cooperate.
+
+Expiry of an [Execution deadline](input-and-waits.md#three-clocks) uses this same control path. That deadline is the limit, set at creation, on how long the whole Execution may live.
+
+### Whichever is accepted first wins
+
+Cancellation can race an Outcome that is already in flight. The race needs one referee that leaves no ambiguity. So the Kernel orders the acceptance of the cancellation against [Outcome acceptance](exchange.md#outcome-acceptance).
+
+It does not use submission time, or the moment the work physically stops. Submission time is not something the Kernel can trust, or even observe consistently. A physical stop may never come.
+
+Whichever decision the Kernel accepts first wins outright. The two never partly overlap.
+
+- If the Outcome wins, its complete atomic result stands. A later cancellation acts on the state that result left, if that state is nonterminal. If the result is terminal, the cancellation reports it.
+- If cancellation wins, every new losing Outcome is rejected in full, whatever its next step: `continue`, `await`, `complete` or `fail`. No part of it is accepted.
+
+### What a losing Outcome leaves behind
+
+The Kernel records the losing proposal. The record holds:
+
+- the proposal's scoped coordinates: its Execution, its Activation, its [writer epoch](exchange.md#writer-epoch) (the number that says which attempt may commit) and its base progress revision;
+- its [canonical content](values.md#canonical-form), the one fixed byte form used to compare values exactly;
+- the classification `cancellation/terminal-conflict`;
+- the reason "cancellation accepted before Outcome acceptance".
+
+An exact, authenticated retry of the losing Outcome returns that same recorded rejection. This holds even after cancellation completes. The retry never manufactures an acceptance [receipt](requests-and-identity.md#acceptance-boundary-and-receipt), the evidence that a request was accepted.
+
+[Retention](state-and-recovery.md#retention-pin-and-tombstone) is the declared period for which a record stays available. Retention expiry never removes the terminal fence.
+
+An Outcome accepted *before* cancellation is a different case. A retry of it still returns its original acceptance receipt, and it changes nothing.
+
+The losing Outcome's reserved [batch](input-and-waits.md#batch-reservation-and-acknowledgment), the fixed set of Events its Activation carried, stays unacknowledged. The cancellation control path gives every unprocessed Event an explicit terminal disposition. That disposition records that the Execution ended before anything processed the Event.
+
+An operational marker may show that the cancellation is pending or applied. Such a marker cannot delay the fence. It cannot install the losing Outcome's progress. It does not add a lifecycle state.
 
 ## Completion is an accounting check
 
-`complete` is not a declaration of success that the Kernel takes on trust. It is a claim that nothing this Execution is responsible for is still outstanding, and the Kernel checks the claim against its own records before accepting it. A Runtime that has forgotten about a child it spawned, or an action whose result never came back, cannot complete until it says what happens to them.
+`complete` is not a declaration of success that the Kernel takes on trust. It is a claim that nothing this Execution is responsible for is still outstanding. The Kernel checks that claim against its own records before accepting it.
 
-An Outcome proposing completion must propose no new [Effects](actions.md#effect). Required owned actions and [children](children-and-messages.md#child-and-ownership) must have known dispositions, with their relevant results accounted for in previously acknowledged Events or this batch — unless responsibility was explicitly transferred or abandoned under policy. Approved but undispatched work is still pending. Acknowledging an unknown-action Event is not settlement and cannot discharge it.
+So a Runtime that has forgotten a child it spawned cannot complete. Neither can one with an action whose result never came back. Each must first say what happens to that work.
 
-A child failure can be accounted for without implying application success; the Runtime decides that meaning. Arbitrary detachment may be refused until a durable recipient of responsibility is defined. A profile that supports no Effects still enforces the rule at acceptance.
+### What a complete Outcome must account for
 
-Failure/cancellation may proceed with unknown external work. Keep its evidence and application reconciliation/supervision owner. Late trusted [settlements](actions.md#settlement-and-reconciliation) update their original action records without reopening the Execution or replacing its terminal result. Physical termination, child cancellation, compensation and cleanup follow separately declared policies; logical cancellation cannot promise that they all succeeded.
+An Outcome proposing completion must meet two rules.
 
-For live children, terminalization preserves the owner and any follow-up obligation defined by [supervision](children-and-messages.md#finite-expansion-and-supervision). It does not depend on a final callback from the parent Runtime. Closing the parent's wait or abandoning its interest in a reply cannot erase the child's independent lifetime or the remaining reconciliation responsibility.
+1. It proposes no new [Effects](actions.md#effect). An Effect is a request for the Kernel to carry out an action.
+2. The required actions and [children](children-and-messages.md#child-and-ownership) this Execution owns have known dispositions. A child is an Execution created by another Execution, which owns it. Their relevant results are accounted for in Events that earlier accepted Outcomes acknowledged, or in this Outcome's batch.
 
-Completion records the terminal result plus its [output obligation](observing.md). Required [child-result routing](children-and-messages.md#children) commits with it or as a durable routing intent; it is not another Runtime Effect proposed at completion. External delivery may remain pending afterwards. If delivery is required for business success, request and account for that action before completing.
+Exception to rule 2: responsibility for that work was explicitly transferred, or abandoned under policy.
+
+Two situations look like accounting and are not.
+
+- Work that was approved but not yet dispatched is still pending.
+- An Event can report that an action's result is unknown. Acknowledging that Event is not [settlement](actions.md#settlement-and-reconciliation), the acceptance of authenticated evidence about what an action attempt did. It cannot discharge the action.
+
+Three further points apply to the check.
+
+- A child failure can be accounted for without implying that the application succeeded. The Runtime decides what that failure means.
+- An implementation may refuse arbitrary *detachment*, which hands responsibility to another owner. It may refuse until a durable recipient of that responsibility is defined.
+- A deployment whose [operating profile](hosts-and-resources.md#operating-profile-and-durability) supports no Effects still enforces the check when it accepts an Outcome.
+
+### Failure and cancellation may leave work outstanding
+
+Unlike completion, failure and cancellation may go ahead while external work is still unknown. The Kernel keeps that work's evidence. It also keeps the work's owner in the application for reconciliation or supervision. *Reconciliation* asks the outside service, through a trusted path, what actually happened. [*Supervision*](children-and-messages.md#finite-expansion-and-supervision) is the declared policy for a child that fails, and for a live child whose parent ends.
+
+Late trusted [settlements](actions.md#settlement-and-reconciliation) update their original action records. They do not reopen the Execution. They do not replace its terminal result.
+
+Physical termination, child cancellation, compensation and cleanup each follow separately declared policies. Compensation is a new action meant to counter an earlier one. Logical cancellation, the `CANCELLED` state the Kernel records, cannot promise that all of them succeeded.
+
+A parent can reach a terminal state while a child is still live. The parent's terminal transition preserves the owner responsible for the live child, and any follow-up obligation that supervision defines. It does not depend on a final callback from the parent's Runtime. Closing the parent's wait, or abandoning its interest in a reply, cannot erase the child's independent lifetime. It cannot erase the reconciliation responsibility that remains either.
+
+### What completion records
+
+Completion records the terminal result together with its [output obligation](observing.md#emission-result-and-output-obligation). That obligation makes the result available for authorized reading and replay, for as long as retention allows.
+
+An Execution may be a child whose result must be [routed to its parent](children-and-messages.md#children). That required routing commits with the completion, or as a durable routing intent. It is not another Effect the Runtime proposes at completion.
+
+External delivery, getting the result to someone outside, may still be pending after completion. If business success requires delivery, the Runtime must request that delivery as an action, and account for it, before completing.
+
+## What this page does not cover
+
+- How an Execution is created, and what creation fixes: [one atomic creation](requests-and-identity.md#one-atomic-creation).
+- The order of checks when the Kernel accepts an Outcome: [Outcome acceptance](exchange.md#outcome-acceptance).
+- Waits, wakes, deadlines and how the next batch is chosen: [Input, waits and time](input-and-waits.md).
+- Recovery-held Executions, and starting work again as a new Execution: [Saved state and recovery](state-and-recovery.md#recovery-and-re-execution).
+- Admission, settlement and unknown actions: [Actions on the outside world](actions.md).
+- Children, ownership, detachment and supervision: [Children and messages](children-and-messages.md).
+- Output obligations and external delivery: [Output, observation and evidence](observing.md).
+
+## What to remember
+
+- An Execution is in one of six states: `READY`, `RUNNING`, `WAITING`, and the terminal `COMPLETED`, `FAILED` and `CANCELLED`. Only an accepted Kernel decision moves it; a Runtime only proposes.
+- `RUNNING` means an Activation is unresolved, not that a process is healthy. `WAITING` means an accepted, Runtime-declared wait on something the Kernel can observe.
+- A terminal state never reopens. Doing the work again creates a new Execution with a new identity.
+- Cancellation and an in-flight Outcome are ordered by which one the Kernel accepted first. The loser is rejected in full, and its exact retry gets the same rejection.
+- `complete` is a claim the Kernel checks: no new Effects, and all required work accounted for. Acknowledging an unknown result does not account for it.
