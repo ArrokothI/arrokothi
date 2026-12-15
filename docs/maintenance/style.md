@@ -48,15 +48,25 @@ Neither kind carries version or build status. What a version builds lives in the
 - **At most three new terms per section.** A section that needs more is two sections.
 - **American spelling.**
 
+## Remembering what was read
+
+Readers forget. A page that is understood paragraph by paragraph can still blur by its end, and a reader who meets a term defined three pages ago should not have to go back for it.
+
+- **Read first.** Every page opens with one line naming the pages it depends on, in order, or saying it has none. [Reading order](../README.md) shows the whole path.
+- **A reminder, not a link alone.** When a page uses a term owned elsewhere, the first use carries a few words of reminder as well as the link: "the Outcome, the Runtime's proposed answer, …".
+- **What to remember.** Every page ends with three to five bullets: the points a reader should carry to the next page. A section longer than about a screen ends with one sentence that says what it established.
+- **Readable on the first pass.** If a paragraph needs a second reading, split it, reorder it, or add the missing step. Density is not precision.
+
 ## Structure
 
 **Architecture page:**
 
-1. What this page covers and why it matters, in a short paragraph.
+1. *Read first*, then what this page covers and why it matters, in a short paragraph.
 2. A first example: the weekly report, followed through this page's subject.
 3. Terms: the term in bold, a one-sentence definition, then the explanation.
 4. Rules: each rule on its own line or table row, the rule first, exceptions after.
 5. What this page does not cover, with links to the pages that do.
+6. What to remember.
 
 **Article:**
 
@@ -64,7 +74,7 @@ Neither kind carries version or build status. What a version builds lives in the
 2. The story that shows it.
 3. The idea that fixes it.
 4. What follows from that idea, including its limits.
-5. Where to read the exact rules.
+5. What to remember, and where to read the exact rules.
 
 Headings say what the section tells the reader ("Silence proves nothing"), or ask the question it answers ("When does a wait end?"). A heading never consists of a bare noun.
 
