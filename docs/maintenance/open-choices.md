@@ -165,7 +165,7 @@ Later edits to Layers 1–3 should keep these conventions:
 ## 1. Concept index
 
 [Canonical definitions](../architecture/reference.md#canonical-definitions) maps each term to its
-owning section. Use the [concept reading path](../architecture/README.md#reading-path) when
+owning section. Use the [architecture book](../architecture/README.md#how-the-book-is-organized) when
 prerequisites are unfamiliar. This working file does not maintain another set of
 per-term definitions or invariant summaries.
 

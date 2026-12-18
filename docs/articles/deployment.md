@@ -58,4 +58,4 @@ So before adopting a substrate, find out exactly which steps it retries automati
 
 Publish tested versions, surviving storage assumptions, recovery restrictions, retention windows, limits and cleanup responsibilities. The [evidence contract](../architecture/core/observing.md) separates what each kind of record proves: accepted facts, telemetry, and protection that a test environment supplied rather than the system under test. Use mature storage and isolation systems when adequate; a custom scheduler, database, sandbox or hosting fleet is not a default obligation.
 
-Next in the reading order: the concept pages, starting from [their reading path](../architecture/README.md#reading-path), which define every term used so far exactly.
+Next in the reading order: the [architecture book](../architecture/README.md), which follows one report through every part of the system.

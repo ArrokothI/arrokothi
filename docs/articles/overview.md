@@ -136,4 +136,4 @@ The next four articles each take one piece and look at it closely. Read them in 
 3. [The Driver](driver.md): what translation and recovery must preserve.
 4. [Deployment](deployment.md): where code runs, and what each setup can promise.
 
-After those, the [architecture reading path](../architecture/README.md#reading-path) gives the exact rules in order. To look up one term, use the [reference index](../architecture/reference.md).
+After those, the [architecture book](../architecture/README.md) follows one report through every part of the system. To look up one term, use the [reference index](../architecture/reference.md).
