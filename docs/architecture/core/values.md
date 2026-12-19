@@ -2,7 +2,7 @@
 
 Every page before this one leaned on this one without stopping to say so. [Identity](requests-and-identity.md#request-key-and-input-id) answers a repeated request from the recorded decision when the content is *the same*. [Activations](exchange.md#activation) carry *bounded* values. [Progress](state-and-recovery.md#progress) is pinned to the *version of its codec*. [Exact consent](authority.md#exact-consent) binds *validated arguments*. Each time, exactness was postponed. This page settles it. It says what counts as a value in the protocol, when two values are the same, how large a value may be, and which of several different things called "encoding" is meant.
 
-The [reading path](../README.md#reading-path) puts this page last on purpose. You can follow how an Execution is coordinated without it. It becomes necessary when a question turns exact: is this retry faithful, or a conflict? Why was an Outcome refused when nothing in it looked wrong? Could two conforming implementations disagree about whether two requests carried the same content? They cannot, and most of this page explains why.
+The [architecture book](../README.md#looking-things-up) keeps this page for lookup on purpose. You can follow how an Execution is coordinated without it. It becomes necessary when a question turns exact: is this retry faithful, or a conflict? Why was an Outcome refused when nothing in it looked wrong? Could two conforming implementations disagree about whether two requests carried the same content? They cannot, and most of this page explains why.
 
 ## A first example
 

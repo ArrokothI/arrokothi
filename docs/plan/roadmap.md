@@ -4,7 +4,7 @@ The [mental model](../articles/overview.md) describes what ArrokothI is meant to
 
 ## Version 1
 
-**Goal.** The three version 1 stories of the [factory catalog](../architecture/factory/catalog.md#user-stories) work end to end: a lead-collection agent (S1), an intake agent built from a description and improved against saved tests (S2), and an FAQ agent over uploaded documents (S3). The acceptance test is S1: the lead-collection agent rebuilt as a blueprint survives a restart without losing the lead, and its email is sent exactly once, after approval.
+**Goal.** The version 1 stories of the [factory catalog](../architecture/factory/catalog.md#user-stories) work end to end: a lead-collection agent (S1), an intake agent built from a description and improved against saved tests (S2), and an FAQ agent over uploaded documents (S3). The parts of S6, S7 and S9 that version 1 covers come with them: one business's assistant on its own website, reached by a snippet or an API key, on the builder's own install. The acceptance test is S1: the lead-collection agent rebuilt as a blueprint survives a restart without losing the lead, and its email is sent exactly once, after approval.
 
 **Target.** Four to six weeks from 2026-12-15 for the execution layer; the factory follows on top of it.
 
@@ -23,6 +23,16 @@ From the mental model, version 1 builds:
 ### How it runs
 
 One backend process holds one Kernel Worker, one Driver and the Runtime code, over a Postgres database. Execution is [trusted](../architecture/core/hosts-and-resources.md#trusted-execution): the Runtime has ordinary access to its host, and only tool calls routed through the Kernel are governed. The core is written in Python and served over HTTP; the web UI is TypeScript, using a client generated from the service's OpenAPI description.
+
+### Where agents run
+
+Version 1 installs the factory and the execution layer together, as one package. A builder runs it on their own machine or server, which keeps their data with them (S9). A website reaches a published agent through the widget snippet or an API key (S6, S7). A provider that serves several businesses runs one install for each of them; the owner chose this over hosting many businesses in one install for version 1 (2026-12-19). The factory and the execution layer meet only through the catalog's functions and the published blueprint file ([catalog rule 6](../architecture/factory/catalog.md#rules)), so later versions can install them apart.
+
+Later, in this order:
+
+1. A hosted factory website with a shared gallery of blueprints, whose agents still run on the builders' own installs (S8).
+2. One install hosting the agents of many businesses, each with its own settings, allowed domains and limits (S6). This needs [isolated execution](../architecture/core/hosts-and-resources.md#isolated-execution), because the provider runs code from people it does not control.
+3. One-click deployment to a business's own cloud account, and running a blueprint inside an app's own process, each when a story needs it.
 
 ### What version 1 imports
 
