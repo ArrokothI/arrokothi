@@ -22,8 +22,9 @@
 1. On the laptop, one process is both Kernel Worker and Execution Host. The agent can open any file. Nothing is stored on disk, and the profile promises nothing about surviving a crash.
 2. In production, a pool of Kernel Workers stores the record in a database. The agent runs in a container that can reach one approved service. The profile promises that accepted state outlives any one process.
 3. The protocol is the same in both: the same Activations, Outcomes and rules. Only the promises differ.
+4. The ways a site reaches an agent (chapter 19) map onto these roles. With a widget or an API key, the site calls a separate deployment. With a library inside the app, the app's own process is both Kernel Worker and Execution Host, and the app must supply storage that survives a restart.
 
-**What you can now predict.** The team builds on an existing durable engine that provides storage, timers and dispatch. The engine re-runs some steps on its own. Before adopting it, the team must check that it never re-runs a step whose action may already have happened.
+**What you can now predict.** One deployment runs the assistants of many small businesses. Each business is its own principal (chapter 5), with its own settings, allowed website domains and limits. Because the provider runs blueprints it did not write, each business's agents run isolated. Or the team builds on an existing durable engine that provides storage, timers and dispatch. The engine re-runs some steps on its own. Before adopting it, the team must check that it never re-runs a step whose action may already have happened.
 
 **Easy to confuse.** Kernel Worker and Execution Host are roles, not machines. One process can hold both.
 

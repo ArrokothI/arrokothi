@@ -4,11 +4,12 @@ This catalog lists every public function of ArrokothI's version 1: the execution
 
 ## Rules
 
-1. **Entry.** A function enters when a user story below needs it, or when two or more surveyed systems have it. The *Why* column names which: `S1`–`S5` for stories, system names for systems. A system is named only after a working citation confirms it has the function ([citations](../../research/2026-12-catalog-citations.md)); the [survey](../../research/2026-12-function-survey.md)'s own per-system cells are not reliable ([check](../../research/2026-12-function-survey-check.md)). A part of a row that no checked system has is marked *ours*, and a story must need it.
+1. **Entry.** A function enters when a user story below needs it, or when two or more surveyed systems have it. The *Why* column names which: `S1`–`S9` for stories, system names for systems. A system is named only after a working citation confirms it has the function ([citations](../../research/2026-12-catalog-citations.md)); the [survey](../../research/2026-12-function-survey.md)'s own per-system cells are not reliable ([check](../../research/2026-12-function-survey-check.md)). A part of a row that no checked system has is marked *ours*, and a story must need it.
 2. **Core needs a caller.** Every execution-layer function is called by at least one factory function. An execution-layer function with no caller is deleted.
 3. **Defaults are stored, not hidden.** A UI action calls a function and fills in the arguments the person did not choose with stored defaults. The defaults are part of the function's entry, and an advanced view shows and changes them.
 4. **Aggregates use only public functions.** An aggregate is a recipe of calls to functions in this catalog. It has no private path into the execution layer, so anything an aggregate does, a program can do step by step.
 5. **Names** are `noun.verb`, in the same form as the Python API, with the HTTP route derived from them.
+6. **The factory and the execution layer meet only here.** The factory reaches the execution layer only through this catalog's functions, and the execution layer runs a published blueprint version from its own self-contained file. Model keys and run data stay with the execution layer. So the factory and the place agents run can be installed together or apart without a redesign.
 
 ## User stories
 
@@ -19,6 +20,10 @@ This catalog lists every public function of ArrokothI's version 1: the execution
 | S3 | Someone builds an FAQ agent that answers from uploaded documents and links, without setting chunk sizes or embeddings. | v1 |
 | S4 | A researcher builds "node agents" for papers: each holds a distilled skill pack, and agents query each other's knowledge. | later |
 | S5 | A game designer builds a world of agents that act on shared world events. | later |
+| S6 | A small business adds a chat assistant to the website it already has, by installing a WordPress plugin or pasting a snippet into a site hosted on Vercel. The assistant collects an inquiry, shows the visitor a summary to confirm, and emails exactly that summary to the business once. One provider runs the assistants of many such businesses: each business has its own settings, allowed website domains and limits, and personal data is masked before any model sees it. | v1 for one business on its own install; one provider hosting many businesses later |
+| S7 | A business's own website, built with a web framework and hosted on Vercel, includes an assistant that talks with visitors by text or voice, collects a lead and emails it once when it is complete. The site's code calls the agent through an API. | v1 for text; voice later |
+| S8 | Anyone builds blueprints on a hosted factory website, shares them, and browses or copies blueprints others have shared. A copied blueprint brings no keys, approvals or permissions with it. | later |
+| S9 | A builder who wants privacy downloads the factory and runs it, together with the agents it builds, on their own machine or server. | v1 |
 
 ## Execution layer (level 2)
 
@@ -66,9 +71,9 @@ A blueprint is the versioned description of an agent or workflow; a published bl
 | `test.chat` | Runs a draft in a preview chat. Simulated actions are labelled as simulated in the chat and the trace. | outside actions are simulated, not sent; the builder can opt in to real sends per run | S2 | v1 |
 | `test.add_scenario` | Saves a conversation and the result it should reach. | — | Google ADK, Copilot Studio; Agenerateor | v1 |
 | `test.run` | Runs saved scenarios against a draft and reports pass, fail or inconclusive. | — | S2; Agenerateor | v1 |
-| `keys.set_provider_key` | Stores the builder's own model API key. | — | S2 | v1 |
-| `deploy.endpoint` | Exposes a published version as an HTTP API with caller keys. | — | S2; Dify, n8n | v1 |
-| `deploy.embed` | Produces a chat widget snippet for a website. | — | S2; Dify, Flowise | v1 |
+| `keys.set_provider_key` | Stores the builder's own model API key with the execution layer that runs their agents, not in the factory. | — | S2 | v1 |
+| `deploy.endpoint` | Exposes a published version as an HTTP API with caller keys. | — | S2, S7; Dify, n8n | v1 |
+| `deploy.embed` | Produces a chat widget snippet for a website. | — | S2, S6; Dify, Flowise | v1 |
 | `trace.view` | Shows what one Execution did, step by step. | — | S1 | v1 |
 
 ## Aggregates
@@ -85,5 +90,5 @@ Each aggregate is a recipe over the functions above. The UI shows the calls it i
 
 ## Later
 
-Kept out of version 1 until a story moves to v1: nested blueprints (a workflow step that runs an agent, an agent that calls a workflow), which arrive with child Executions; messages between agents and shared state (S4, S5), world events (S5), exposing a blueprint over A2A or as an MCP server, retry and durability settings shown to builders, checkpoint replay, and graph workflows.
+Kept out of version 1 until a story moves to v1: nested blueprints (a workflow step that runs an agent, an agent that calls a workflow), which arrive with child Executions; messages between agents and shared state (S4, S5), world events (S5), exposing a blueprint over A2A or as an MCP server, retry and durability settings shown to builders, checkpoint replay, and graph workflows. Also later: sharing, browsing and copying blueprints on a hosted factory (S8), one install hosting many businesses with their own settings and limits (S6), voice conversations (S7), and running a blueprint inside an app's own process.
 

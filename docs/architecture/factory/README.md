@@ -60,6 +60,6 @@ Defaults choose the safe side, and the advanced view can change each one:
 
 ## Version 1
 
-Version 1 serves three stories from the [catalog](catalog.md#user-stories): the lead-collection agent, a lawyer's intake agent built from a description, and an FAQ agent over uploaded documents. Its acceptance test is the first: Agenerateor's lead-collection agent rebuilt as a blueprint, surviving a restart, with its email sent exactly once after approval.
+Version 1 serves three stories from the [catalog](catalog.md#user-stories): the lead-collection agent, a lawyer's intake agent built from a description, and an FAQ agent over uploaded documents. The [roadmap](../../plan/roadmap.md#where-agents-run) lists the parts of the website-assistant stories (S6, S7) and the private install (S9) that version 1 also covers. Its acceptance test is Agenerateor's lead-collection agent rebuilt as a blueprint, surviving a restart, with its email sent exactly once after approval.
 
 Nested blueprints, agents that query each other, shared world events, graph workflows and exposing blueprints to other systems over A2A or MCP are later. They wait until a story that needs them moves into a version.
