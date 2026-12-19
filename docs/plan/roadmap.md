@@ -26,7 +26,7 @@ One backend process holds one Kernel Worker, one Driver and the Runtime code, ov
 
 ### Where agents run
 
-Version 1 installs the factory and the execution layer together, as one package. A builder runs it on their own machine or server, which keeps their data with them (S9). A website reaches a published agent through the widget snippet or an API key (S6, S7). The factory and the execution layer meet only through the catalog's functions and the published blueprint file ([catalog rule 6](../architecture/factory/catalog.md#rules)), so later versions can install them apart.
+Version 1 installs the factory and the execution layer together, as one package. A builder runs it on their own machine or server, which keeps their data with them (S9). A website reaches a published agent through the widget snippet or an API key (S6, S7). A provider that serves several businesses runs one install for each of them; the owner chose this over hosting many businesses in one install for version 1 (2026-12-19). The factory and the execution layer meet only through the catalog's functions and the published blueprint file ([catalog rule 6](../architecture/factory/catalog.md#rules)), so later versions can install them apart.
 
 Later, in this order:
 
