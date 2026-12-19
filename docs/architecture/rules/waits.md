@@ -390,7 +390,7 @@ An authenticated response that is valid under the schema does four things. It do
 
 - A restart reconstructs the same request.
 - Showing the request again does not create a new one. The form a person sees is a view of the durable request.
-- Rendering it twice costs nothing. Answering it twice is refused, because the request has already closed.
+- Rendering it twice costs nothing. A new, different answer is refused, because the request has already closed.
 - An exact retry of a response returns its [stored answer](requests.md#answering-a-repeated-request) or disposition, within [retention](../core/state-and-recovery.md#retention-pin-and-tombstone).
 
 ### Responses the Kernel refuses

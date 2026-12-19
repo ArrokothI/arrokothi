@@ -42,7 +42,7 @@ From now on the application refers to week 37 by its ID. With it, the applicatio
 
 With creation, these four requests are everything an application can do with one Execution. The application never needs to know who is doing the work, or where. The Kernel answers every request from its record.
 
-Knowing the ID grants nothing by itself. The Kernel checks each request against who is asking. Only those allowed to inspect week 37 can read it. Sending it input needs a permission of its own. [Chapter 5](05-the-editor-approves.md) covers who may do what.
+Knowing the ID grants nothing by itself. The Kernel checks each request against who is asking. Inspecting week 37, reading what it has produced and sending it input are separate permissions. [Chapter 5](05-the-editor-approves.md) covers who may do what.
 
 The Kernel never reuses an ID, because answers can arrive long after the work they belong to has ended. A person may reply next week. A service may answer an hour late. If the Kernel gave week 37's ID to new work, such a late answer could land in work that has nothing to do with it. No ID is ever reused, even after an Execution's record is deleted. So a late answer can never reach other work.
 

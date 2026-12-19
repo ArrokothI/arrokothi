@@ -10,7 +10,7 @@ This catalog lists every public function of ArrokothI's version 1: the execution
 4. **Aggregates use only public functions.** An aggregate is a recipe of calls to functions in this catalog. It has no private path into the execution layer, so anything an aggregate does, a program can do step by step.
 5. **Names** are `noun.verb`, in the same form as the Python API, with the HTTP route derived from them.
 6. **The factory and the execution layer meet only here.** The factory reaches the execution layer only through this catalog's functions, and the execution layer runs a published blueprint version from its own self-contained file. Model keys and run data stay with the execution layer. So the factory and the place agents run can be installed together or apart without a redesign.
-7. **A factory-built agent holds no keys.** It acts outside only through the tools its blueprint declares, and the keys those tools use stay with the execution layer's trusted adapters. Model calls go through the execution layer too, which meters them against the deployment's spending caps.
+7. **A factory-built agent holds no keys.** The keys its tools use stay with the execution layer's trusted adapters. The agent loop offers its model only the tools its blueprint declares, and its model calls turn on none of the model provider's own tools, such as web search. So it acts outside only through those tools. Model calls go through the execution layer, which meters them against the deployment's spending caps.
 
 ## User stories
 

@@ -61,7 +61,7 @@ This page states the exact decisions behind [chapter 5, The editor approves](../
 
 The rules that follow from it:
 
-- When grants are used, each keeps its holder and delegator, its operation and resource constraints, its validity and expiry, whether it may be passed on, and where its policy came from.
+- When grants are used, each keeps its holder and delegator, its operation and resource constraints, its validity and expiry, and where its policy came from.
 - Trusted records can suffice within one trust domain.
 - A signature authenticates origin. It does not prove current permission, so a grant still on file is not current permission.
 - A concrete check of one request is fundamental. Listing everything a principal may do is optional.
@@ -71,7 +71,7 @@ The rules that follow from it:
 | Situation | Answer |
 | --- | --- |
 | Week 37 asks to publish draft 3 to the internal site | Within `weekly-reports`, and current policy allows it. Policy also requires the editor's exact consent |
-| An Execution's authority includes `publish_report`, and policy has narrowed the allowed accounts today | Refused today, though authority allows it |
+| An Execution's authority includes `publish_report`, and today's policy no longer allows the account the request names | Refused today, though authority allows it. A request for an account policy still allows can pass |
 
 **Open choices.** The architecture selects no universal token format, grant language or remote policy backend.
 
@@ -89,14 +89,14 @@ The rules that follow from it:
 The rules that follow from it:
 
 - Being created never by itself grants what the creator has. Ancestry is responsibility, not permission.
-- The child's authority lasts as long as the child, whatever happens to its owner.
+- The owner's end does not by itself end the child's authority. A validity or expiry limit on that authority still applies.
 - A child's budget grants no permission.
 
 **Cases.**
 
 | Situation | Answer |
 | --- | --- |
-| Tuesday 10:00: week 37 starts a *Sales figures* child | The child gets only the authority A2's Effect asked for, within what week 37 may pass on and what policy allows now |
+| Tuesday 10:00: week 37 starts a *Sales figures* child | The child gets the authority A2's Effect names for it. Admission allows that only if week 37's own authority includes all of it and current policy allows it now |
 
 **Open choices.** None.
 
@@ -149,10 +149,11 @@ The rules that follow from it:
 
 **What the Kernel checks, in order.**
 
-1. **The first decision is final.** The first decision for one action under one contract stands.
-   - A duplicate approval returns the original decision.
-   - A later contrary decision also returns the original decision. A denial cannot later become an approval.
-2. **Concurrent approval and withdrawal** get an ordered outcome.
+1. **A repeat.** An exact repeat of a decision, under the same request key, gets its stored answer. The same request key with a changed decision is a conflict ([answering a repeated request](requests.md#answering-a-repeated-request)).
+2. **The first decision is final.** The first decision for one action under one contract stands.
+   - A separate later approval returns the original decision.
+   - A separate later contrary decision also returns the original decision. A denial cannot later become an approval.
+3. **Concurrent approval and withdrawal** get an ordered outcome.
 
 **What it commits.** The decision. A refusal closes the same dependency that an approval would.
 
@@ -181,6 +182,7 @@ The rules that follow from it:
 - The asymmetry is not a gap to close later.
 - Recheck at a trusted gateway where possible. No local transaction can recall a remote action.
 - Every further action attempt needs fresh admission and valid consent.
+- An implementation never holds a database transaction open across a call to a remote policy service.
 - Local accepted policy facts are immediately consistent with the last accepted write to the store. A withdrawal of consent recorded in the same database is ordered by its transaction ([W7](../../plan/withdrawn.md#authority-machinery)).
 - A correction message does not retract an action. To promise retraction, the application withdraws the named pending action, or invalidates its consent or resource binding, before admission.
 - After admission, the application reports "may have acted" and uses [reconciliation](effects.md#reconciling-an-unknown-result) or compensation.
@@ -233,10 +235,10 @@ These rules bound what any claim of prevention may say. [What the Kernel checks]
 | Within authority, but current policy narrows it | Refused now |
 | Unknown identity, resource or operation, or required policy unavailable | Refused or held; never ambient fallback |
 | Overlapping policy rules | Additive allows combine only under one contract; constraints intersect; explicit denies survive |
-| Child creation | The child gets the intersection of requested, delegable and current policy |
+| Child creation | The child gets what the Effect names, only if the owner's authority includes all of it and policy allows it now; otherwise refused |
 | Policy requires a person's decision | Exact consent bound to the action, the exact request, the real-world targets and the approval |
 | Anything that changes the request's meaning after approval | A new action and new consent, or refusal |
-| Duplicate or contrary approver decision | The first decision stands |
+| A later approval or contrary decision | The first decision stands. The same request key with a changed decision is a conflict |
 | Revocation accepted before admission | Admission blocked |
 | Admission accepted before revocation | The action may still execute |
 | Correction message | Ordinary input; retracts nothing |

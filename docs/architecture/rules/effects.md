@@ -35,10 +35,13 @@ These are rules for the deployment and the factory, not a decision the Kernel ma
 
 - A factory-built agent holds no key for an outside service, the model provider's included ([catalog rule 7](../factory/catalog.md#rules)).
 - Trusted adapters hold those keys. They make the calls the Kernel admitted.
+- Keys alone would not stop a service that needs none, such as an open web form. What stops it is that a factory-built agent's model can act only by calling tools:
+  - the agent loop the factory runs it with offers the model only the tools its blueprint declares, and each is a declared operation;
+  - the model calls the execution layer makes turn on none of the model provider's own tools, such as web search or code execution.
 - So a factory-built agent acts outside only through the operations its blueprint declares.
 - A trusted adapter sends the exact request that admission recorded.
 - Model calls go through the execution layer, which meters them. [Accepting a request through a website widget](requests.md#accepting-a-request-through-a-website-widget) names the spending caps they are metered against.
-- A Runtime that already holds network access can still act without asking. [Rules on exposure, mediation and native action](authority.md#rules-on-exposure-mediation-and-native-action) state what can and cannot stop that.
+- None of this covers a Runtime written by hand outside the factory. One that holds network access can still act without asking. [Rules on exposure, mediation and native action](authority.md#rules-on-exposure-mediation-and-native-action) state what can and cannot stop that.
 
 ## Declaring an operation
 
@@ -123,7 +126,9 @@ The rules that follow from it:
 **What the Kernel checks, in order.**
 
 1. **Only an accepted intent.** No proposal, and nothing of a refused Outcome, reaches an adapter ([accepted intents are separate records](exchange.md#accepted-intents-are-separate-records)).
-2. **The operation and its input.** An unknown operation, invalid input or an unsupported schema construct is refused before the trusted adapter is invoked.
+2. **The operation and its input,** for an Effect that names an operation. Effects that ask a person, create a child or send a message have their own checks ([children and messages](children.md), [human input requests](waits.md#human-input-requests)).
+   - The operation, at the version named, must be one the Execution's [Definition](../01-starting-a-report.md) declares. A blueprint version pins its operations' versions ([W14](../../plan/withdrawn.md#w14)). Any other operation is refused, even one the deployment knows and the Execution's authority covers.
+   - An unknown operation, invalid input or an unsupported schema construct is refused before the trusted adapter is invoked.
    - An action that changes a fixed argument is refused ([decision of 2026-12-19](../../plan/roadmap.md#what-version-1-promises)).
    - A refusal here settles this one intent and discards no other ([accepted intents are separate records](exchange.md#accepted-intents-are-separate-records)).
    - A request refused here makes no action attempt, and never will.
@@ -160,6 +165,7 @@ The rules that follow from it:
 | A3's Effect proposes `publish_report` with draft 3, and policy requires the editor's exact consent | No action attempt yet. The request waits, costs nothing, and continues when the yes arrives |
 | Wednesday 09:00: the editor approves draft 3, to the internal site, under `publish_report` version 2 | Admission passes. The Kernel records the action attempt, and then the trusted adapter calls the publication service |
 | An Effect changes an argument the blueprint fixed | Refused at step 2. No action attempt is made |
+| An Effect names an operation the Execution's blueprint version does not declare | Refused at step 2, even if the deployment knows the operation and authority covers it |
 | The service refuses the request after the send | An observation the Runtime can handle, not necessarily the Execution's failure |
 | The process dies between the record and the send | The record remains. The action may be running |
 
@@ -171,9 +177,10 @@ The rules that follow from it:
 
 **What the Kernel checks, in order.**
 
-1. **Authenticate the evidence** against the adapter, the provider or account, and the original action attempt. This holds even after the Execution was cancelled. A correlation, resource ID or `user_id` written by a model cannot authorize settlement ([establishing who is asking](authority.md#establishing-who-is-asking)).
+1. **Authenticate the evidence** against all of these: the adapter, the provider, the account, and the original action attempt. This holds even after the Execution was cancelled. A correlation, resource ID or `user_id` written by a model cannot authorize settlement ([establishing who is asking](authority.md#establishing-who-is-asking)).
 2. **Validate** the evidence's schema and identity.
 3. **Answer a repeat.** Evidence carries a request key. A repeat follows [answering a repeated request](requests.md#answering-a-repeated-request) ([W11](../../plan/withdrawn.md#w11)).
+   - Changed content under the same evidence identity is a conflict, whatever request key it carries.
 4. **Keep contradictions.** When trusted reports contradict each other, the Kernel keeps all of them and flags reconciliation. It never lets the last write win.
    - A provider's sequence number does not make an untrusted report authoritative.
 5. **Commit** the facts below.
@@ -248,7 +255,7 @@ The rules that follow from it:
 
 **What the Kernel checks, in order.**
 
-1. **Retry is safe.** The provider enforces idempotency valid for this request's window, or there is reliable proof that the earlier action attempt did not run. Otherwise there is no retry.
+1. **Retry of uncertain work is safe.** When an earlier action attempt's result is not known, a retry needs either provider-enforced idempotency valid for both this request's provider deduplication scope and its window, or reliable proof that the earlier action attempt did not run. Otherwise there is no retry.
    - A key in the Kernel's own database is not provider deduplication. It can stop this Kernel from sending twice. It cannot stop the provider from acting twice on two requests that both arrived.
 2. **Same arguments.** A retry keeps the logical action's identity. Changed arguments make a new action.
 3. **Fresh admission.** Every further action attempt goes through [admission](#admitting-an-action-attempt) again, with valid consent ([ordering a revocation against admission](authority.md#ordering-a-revocation-against-admission)).
@@ -339,6 +346,7 @@ The rules that follow from it:
 | Several Effects in one Outcome | Independent, unordered requests |
 | Unknown operation, invalid input or unsupported schema construct | Refused before the adapter is invoked; no action attempt, ever |
 | An action changes a fixed argument | Refused at admission |
+| An action names an operation its blueprint version does not declare | Refused at admission |
 | Outside authority or current policy | Refused at admission ([authority and consent](authority.md)) |
 | Consent required and not yet given | The request waits; no action attempt, no cost |
 | Admission passes | The decision and the action attempt record commit, then the adapter sends |
@@ -349,7 +357,7 @@ The rules that follow from it:
 | Contradictory trusted reports | All kept; reconciliation flagged |
 | Reconciliation finds the answer | A new evidence revision and action observation; nothing edited |
 | No reliable query | Stays unknown; escalated to the application |
-| A further action attempt | Only with provider idempotency for its window, or proof the earlier one did not run; then fresh admission with valid consent |
+| A further action attempt after an uncertain one | Only with provider idempotency for its deduplication scope and window, or proof the earlier one did not run. Every further action attempt needs fresh admission with valid consent |
 | Changed arguments, or compensation | A new action |
 | Withdrawal after admission | The action may still execute; the action attempt is cancelled only where the provider supports it |
 | Late evidence after failure or cancellation | Updates the action record and its owner; the Execution stays ended |

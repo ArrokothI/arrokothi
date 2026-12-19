@@ -8,7 +8,7 @@ This page states the exact decisions behind [chapter 7, Asking others](../07-ask
 | --- | --- |
 | Child | An ordinary Execution that another Execution created through an accepted [Effect](../04-publishing-the-report.md) ([chapter 7](../07-asking-others.md)). It has its own ID, mailbox, authority and lifecycle, like an Execution an application created. |
 | Owner | The Execution that created a child. It stays answerable for the child's required result ([chapter 7](../07-asking-others.md)). |
-| Peer | An Execution that already exists, addressed by an Execution that does not own it. |
+| Peer | An Execution that already exists when another Execution addresses it, whether or not the sender owns it. Owning an Execution gives no permission to send it a message. |
 | Required work | The mediated actions and the children an Execution owns, which must have a known disposition before it can [complete](lifecycle.md#accepting-completion). |
 | Call | Creating a child and handling its terminal result as required work. |
 | Spawn | Creating a child without waiting for it now. The child is still owned and still required. |
@@ -139,7 +139,7 @@ The rules that follow from it:
 - The application owner may be an existing application service or an operator queue. It need not be another Execution or a new supervisor service.
 - Neither retaining nor requesting cancellation proves physical termination.
 - Closing the owner's wait, or abandoning its interest in a reply, cannot erase the child's independent lifetime, or the application's reconciliation responsibility.
-- Ancestry implies neither cascade cancellation nor immunity. It gives no permission to control a child or a sibling. [Authority](authority.md#delegating-authority-to-a-child) owns transitive grant revocation.
+- Ancestry implies neither cascade cancellation nor immunity. It gives no permission to control a child or a sibling. A child's authority is fixed at its creation and keeps no link to its owner's ([delegating authority to a child](authority.md#delegating-authority-to-a-child)).
 - A parent-close policy cannot silently detach required children to make `complete` pass.
 - The two supervision decisions, a child ending while its owner is live and an owner ending while a child is live, are declared separately. That holds even when both use the minimum: report and retain.
 - An implementation may support only reporting child results and retaining outstanding work under the responsible application owner. It must state that default, and refuse unsupported automatic policies.
@@ -177,8 +177,8 @@ The rules that follow from it:
 
 1. **Bind the sender** from the authenticated Execution context.
 2. **Authorize the send to that destination,** before exposing anything about the target. Permission to read the destination's output, and ancestry, grant no send authority.
-3. **The destination can accept.** A full, terminal or refusing destination cannot yield success.
-4. **Answer a repeat.** A retry carries the same request key and content ([answering a repeated request](requests.md#answering-a-repeated-request)). A lost reply to the sender cannot create a second mailbox entry.
+3. **Answer a repeat.** A retry carries the same request key and content ([answering a repeated request](requests.md#answering-a-repeated-request)). A lost reply to the sender cannot create a second mailbox entry. An exact repeat gets its stored answer even if the destination's mailbox has filled since.
+4. **The destination can accept.** A full, terminal or refusing destination cannot yield success.
 5. **Commit** the facts below.
 
 **What it commits.** The accepted intent creates a routing obligation. The send succeeds only when the destination's mailbox durably accepts the message as an Event. The sender's settlement and the destination's acceptance use one transaction, or a recoverable idempotent obligation.
@@ -206,9 +206,10 @@ The rules that follow from it:
 **What the Kernel checks, in order.**
 
 1. **A request/reply record exists.** `expectsReply` is valid only with one.
-2. **The reply names the open request,** and comes from an authenticated, permitted responder. A wrong peer, a guessed ID, or a new reply after the request closed is refused.
-3. **Answer a repeat** under [answering a repeated request](requests.md#answering-a-repeated-request) ([W11](../../plan/withdrawn.md#w11)).
-4. **Commit** the facts below.
+2. **The responder** is authenticated and permitted for that request. A wrong peer or a guessed ID is refused.
+3. **Answer a repeat** under [answering a repeated request](requests.md#answering-a-repeated-request) ([W11](../../plan/withdrawn.md#w11)). An exact repeat of the accepted reply gets its stored answer, though the request has closed; changed content conflicts.
+4. **The reply names the open request.** A new reply after the request closed is refused.
+5. **Commit** the facts below.
 
 **What it commits.** The reply, the closing of its dependency, and delivery to the requester, atomically or through an idempotent durable routing obligation.
 
@@ -255,6 +256,6 @@ C completes; P accounts for the result and may complete
 | A message is sent | Succeeds only on durable acceptance at the destination's mailbox |
 | Full, terminal or refusing destination | No success |
 | A message matching no dependency | Accepted; wakes nothing |
-| A reply from a wrong peer, under a guessed ID, or after closure | Refused |
+| A reply from a wrong peer, under a guessed ID, or a new reply after closure | Refused. An exact repeat of the accepted reply gets its stored answer |
 | A request's expiry | Ends the requester's interest; proves nothing about the peer |
 | Reading a child's output | Wakes nothing ([output](output.md#observation-sends-no-input)) |

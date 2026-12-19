@@ -6,7 +6,7 @@ This page states the exact decisions behind [chapter 6, The team follows along](
 
 | Term | Meaning |
 | --- | --- |
-| Emission | Output in an accepted [Outcome](../02-who-writes-the-report.md) that does not end the Execution, such as a draft or a progress note ([chapter 6](../06-the-team-follows-along.md)). |
+| Emission | Output in an accepted [Outcome](../02-who-writes-the-report.md) other than the Execution's result, such as a draft or a progress note ([chapter 6](../06-the-team-follows-along.md)). Any accepted Outcome can carry Emissions, a `complete` one included. |
 | Terminal result | Output the Kernel accepts with completion ([chapter 8](../08-finishing.md)). |
 | Provisional output | Diagnostic or streaming content that is not accepted, such as tokens from a Runtime attempt still running, or a model's reasoning trace ([chapter 6](../06-the-team-follows-along.md)). |
 | Output obligation | The Kernel's duty to make accepted Emissions and results available for authorized observation and replay, for as long as retention promises ([chapter 6](../06-the-team-follows-along.md)). |
