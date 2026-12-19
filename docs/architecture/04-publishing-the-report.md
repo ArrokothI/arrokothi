@@ -18,7 +18,7 @@ An **action attempt** is one physical try at the action: one call to the outside
 
 **Settlement** is the Kernel's record of what is known about one action attempt. It may record, for example, that the page was published, that publishing definitely failed, or that nobody can tell. "Unknown" is an honest settlement.
 
-**Mediation** is an action's path through admission and settlement, with the call made by a trusted adapter instead of by the Runtime. A trusted adapter is code in the deployment that holds a service's key and calls the service once the Kernel has admitted an action. Week 37's publication is mediated. The trusted adapter for the publication service holds that service's key. The report agent holds no key for any outside service, not even its model provider's. Its model calls go through ArrokothI too, which holds the model provider's key and counts what the calls cost. They are not Effects: the Kernel admits and settles nothing for them ([chapter 17](17-where-it-runs.md)).
+**Mediation** is an action's path through admission and settlement, with the call made by a trusted adapter instead of by the Runtime. A trusted adapter is code in the deployment that holds a service's key and calls the service once the Kernel has admitted an action. Week 37's publication is mediated. The trusted adapter for the publication service holds that service's key. The report agent holds no key for any outside service, not even its model provider's. Its model calls are its own work inside an Activation, and the Kernel never sees them. They pass through a small gateway in the deployment, which holds the model provider's key and counts what the calls cost ([chapter 17](17-where-it-runs.md)).
 
 ## One publication, from tool call to result
 
