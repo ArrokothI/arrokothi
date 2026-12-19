@@ -1,5 +1,7 @@
 # Executions and who does the work
 
+> **Replaced.** Chapters [1](../01-starting-a-report.md), [2](../02-who-writes-the-report.md) and [3](../03-waiting-for-the-editor.md) and the rules pages for [requests](../rules/requests.md), [the exchange](../rules/exchange.md) and [waits](../rules/waits.md) now hold this material. This page stays only until the pages that link to it are rewritten. Where the two disagree, the new pages win.
+
 *Read first:* the [overview article](../../articles/overview.md). This is the first architecture page; every later page assumes its terms.
 
 This page defines the parties every other page talks about: the Kernel, the Execution, the Runtime and the Driver. It also defines two of the versions an Execution is fixed to when it is created. The Definition says which program runs. The Runtime contract says how the Driver translates between the Kernel's messages and that program.

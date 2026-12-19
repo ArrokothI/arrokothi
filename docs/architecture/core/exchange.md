@@ -1,5 +1,7 @@
 # One exchange: Activation and Outcome
 
+> **Replaced.** Chapters [1](../01-starting-a-report.md), [2](../02-who-writes-the-report.md) and [3](../03-waiting-for-the-editor.md) and the rules pages for [requests](../rules/requests.md), [the exchange](../rules/exchange.md) and [waits](../rules/waits.md) now hold this material. This page stays only until the pages that link to it are rewritten. Where the two disagree, the new pages win.
+
 *Read first:* the [overview article](../../articles/overview.md), [Executions and who does the work](execution.md), and [Requests, identity and receipts](requests-and-identity.md).
 
 The Kernel and a Runtime never share a call stack. They trade one question and one answer at a time: an Activation asks, and an Outcome answers. This page defines that pair. It also defines the identities that let the Kernel judge an answer that arrives late or twice: which question it answers, which effort produced it, and whether that effort may still commit. Finally, it states how the Kernel sends a question and how it decides to accept an answer.

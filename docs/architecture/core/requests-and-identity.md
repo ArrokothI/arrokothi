@@ -1,5 +1,7 @@
 # Requests, identity and receipts
 
+> **Replaced.** Chapters [1](../01-starting-a-report.md), [2](../02-who-writes-the-report.md) and [3](../03-waiting-for-the-editor.md) and the rules pages for [requests](../rules/requests.md), [the exchange](../rules/exchange.md) and [waits](../rules/waits.md) now hold this material. This page stays only until the pages that link to it are rewritten. Where the two disagree, the new pages win.
+
 *Read first:* the [overview article](../../articles/overview.md), then [Executions and who does the work](execution.md).
 
 Every question on this page has the same shape: *is this one the same as that one?* This page defines the identities that answer that question, the revisions that name versions of a value, and the receipts that prove a decision was made. It also states how an Execution is created and how later input reaches it, because those are the first places where a repeated request must be recognized. An identity used for the wrong question duplicates work or loses it.

@@ -24,7 +24,7 @@ The [architecture book](../architecture/README.md) follows one piece of work fro
 | When | What happens | State afterward | Told in |
 | --- | --- | --- | --- |
 | Mon 09:00 | The application creates the Execution for week 37. It names *Weekly report* v3, the input "week 37" with preliminary figures, the authority `weekly-reports`, the request key `week-37` and an Execution deadline of Friday 18:00. | `READY` | 1 |
-| Mon 09:00 | Activation A1 starts from no progress and carries the initial input. The agent writes draft 1. Its Outcome saves draft 1 as progress, which the Kernel numbers revision 1. The same Outcome shows draft 1 as an emission and asks the editor to review it. It waits for the editor's answer until Wednesday 12:00. | `WAITING` | 2, 3, 6, 7 |
+| Mon 09:00 | Activation A1 starts from no progress and carries the initial input. The agent writes draft 1. Its Outcome saves draft 1 as progress, which the Kernel numbers revision 1. The same Outcome shows draft 1 as an emission and asks the editor to review it. It waits until Wednesday 12:00 for the editor's answer to the review, or for a correction the editor sends through the application, whichever comes first. | `WAITING` | 2, 3, 6, 7 |
 | Tue 10:00 | The editor answers with a correction: the north region's sales total is wrong. The Kernel accepts the answer as an Event. It matches the wait. | `READY` | 3 |
 | Tue 10:00 | Activation A2 carries the correction. The agent writes draft 2 (revision 2). Its Outcome starts a *Sales figures* child Execution for week 37's final figures and waits for the child's result. | `WAITING` | 3, 7 |
 | Tue 11:00 | The team publishes *Weekly report* v4. Week 37 keeps v3. | `WAITING` | Opening, 18 |
@@ -42,7 +42,7 @@ Chapters in Parts I and II tell the history above, revealing more of it as they 
 | Chapter | The one fact it changes |
 | --- | --- |
 | 2 | On Tuesday the team upgrades the Driver. The new Driver saves the agent's conversation in a different shape. |
-| 3 | The editor answers while A1 is still running. Or the editor never answers, and Wednesday 12:00 passes. |
+| 3 | The editor sends a correction through the application while A1 is still running. Or the editor never answers, and Wednesday 12:00 passes. |
 | 5 | After the editor approves, the agent changes one figure in draft 3. |
 | 6 | The team also wants the final report emailed. |
 | 7 | The child fails. Or the agent needs a number from the finance team's quarter-close Execution, which it does not own. |
