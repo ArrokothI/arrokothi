@@ -78,6 +78,22 @@ A rules page states the exact decisions behind one or two chapters: the order of
 - **Examples come from the running example.** An example that uses week 37 matches [the running example](example.md) exactly, or names the chapter whose variation it comes from. An example outside week 37 uses plain labels (E, P, child C), not week 37's names. The old architecture pages used other examples, such as `report-17`; never copy them.
 - **Say the thing, not the word.** Where a source discussed what a word means, as in "three meanings of *scope*", name each thing instead and drop the discussion.
 
+### How a rules page is laid out
+
+A rules page is read to look something up, so every page has the same layout. It is organized by the decisions the Kernel makes, never as a list of concepts.
+
+1. **One opening sentence:** which chapters the page serves, and which decisions it covers.
+2. **Terms.** A short table of the words only the rules need, one line each. Nothing is defined in the middle of a procedure.
+3. **One section per decision,** such as creating an Execution, accepting input or accepting an Outcome, in the order the running example meets them. Each section has the same parts, in this order:
+   - *When it applies:* one sentence.
+   - *What the Kernel checks, in order:* numbered steps, with every outcome at its step.
+   - *What it commits:* the facts recorded together in that one decision.
+   - *Cases:* a table of situation and answer, for the cases the steps do not make obvious.
+   - *Open choices:* the `OPEN` markers that belong to this decision.
+4. **At a glance.** A closing table, situation to answer, for the whole page.
+
+A rule appears on exactly one rules page. Another page that needs it links to it.
+
 ## Paragraphs
 
 - One idea per paragraph, stated in its first sentence. The rest of the paragraph supports it.
@@ -101,6 +117,7 @@ A rules page states the exact decisions behind one or two chapters: the order of
 - **Name only what returns.** A thing the reader will not meet again stays in plain English and gets no name.
 - **One name per thing.** A defined term is never swapped for a synonym. If a chapter says *Execution*, it does not also say *run*, *job* or *task* for the same thing.
 - **One thing per name.** A word given to one thing is not used for another. *Revision* is the Kernel's numbering of accepted progress; anything a publisher releases, such as a Definition or a Runtime contract, has a *version*.
+- **A defined word keeps its meaning.** Once *wait*, *ready*, *running*, *handled* or another everyday word is a defined term, do not use it in its everyday sense where a reader could take it for the term. "The Kernel hands A1 to the Driver and is free for other work", not "the Kernel hands A1 to the Driver and stops waiting".
 - **Defined terms are capitalized** (Execution, Activation, Outcome, Effect, Event).
 - **About six new names per chapter at most.** A chapter that needs more is two chapters.
 - **American spelling.**

@@ -35,11 +35,11 @@ An Execution is always in one of six **states**. Only a decision the Kernel acce
 | `FAILED` | The Execution ended without a result. |
 | `CANCELLED` | The Execution ended because the Kernel accepted a cancellation. |
 
-The last three states end the Execution, and they never reopen. Running the same work again creates a new Execution, with a new ID.
+The last three states end the Execution, and they never reopen. Doing the same work again creates a new Execution, with a new ID.
 
 ## Nothing runs while the report waits
 
-When the Kernel accepted A1's Outcome, week 37 became `WAITING`. The Kernel will send no Activation until the wait ends. It keeps the wait in its record, and nothing of the Kernel's has to keep running for it. The agent's next Activation will start from the saved progress, revision 1. Anything the agent's own framework keeps open meanwhile is a matter for the agent and its deployment.
+When the Kernel accepted A1's Outcome, week 37 became `WAITING`. The Kernel will send no Activation until the wait ends. It keeps the wait in its record, and no process of the Kernel's has to stay alive for it. The agent's next Activation will start from the saved progress, revision 1. Anything the agent's own framework keeps open meanwhile is a matter for the agent and its deployment.
 
 ## How the editor's answer wakes the report
 
@@ -57,7 +57,7 @@ If the Kernel never accepts A2's Outcome, the correction is never marked handled
 
 ## What you can now predict
 
-**The editor answers early.** Change one fact: the editor does not wait to be asked. While A1 is still running, the editor sends the correction through the report application. The Kernel accepts it as an Event in week 37's mailbox. A1 does not change.
+**The editor answers early.** Change one fact: the editor sends the correction before anyone asks for it. While A1 is still running, the editor sends the correction through the report application. The Kernel accepts it as an Event in week 37's mailbox. A1 does not change.
 
 Accepting A1's Outcome is still one decision. In it, the Kernel marks A1's batch handled, records the new wait, and then checks the mailbox for anything the wait names. The correction is there, unhandled, so the wait ends in the same decision that created it. Week 37 goes straight from `RUNNING` to `READY`, without ever being `WAITING`. A2 carries the correction.
 

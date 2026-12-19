@@ -25,7 +25,7 @@ The **Runtime contract** is the agreement a Driver follows when it translates. I
 Here is A1, from question to accepted answer.
 
 1. Week 37 is ready to run. Before sending anything, the Kernel records A1: no progress yet, the input from the create request, and the versions week 37 fixed at creation.
-2. The Kernel hands A1 to the Driver and stops waiting. The agent may answer in a second or in an hour. Meanwhile the Kernel is free for other work.
+2. The Kernel hands A1 to the Driver. The agent may answer in a second or in an hour, and meanwhile the Kernel is free for other work.
 3. The Driver translates A1 into a call the report agent understands. The agent writes draft 1 and decides to ask the editor for a review.
 4. The Driver turns the agent's answer into A1's Outcome. Its progress holds draft 1. It asks for the editor's review. Its next step is to wait for the editor's answer.
 5. The Kernel checks the Outcome. It must answer A1, build on the progress A1 started from, come from whoever the Kernel currently allows to answer A1, and be well formed.
