@@ -1,5 +1,7 @@
 # Input, waits and time
 
+> **Replaced.** Chapters [1](../01-starting-a-report.md), [2](../02-who-writes-the-report.md) and [3](../03-waiting-for-the-editor.md) and the rules pages for [requests](../rules/requests.md), [the exchange](../rules/exchange.md) and [waits](../rules/waits.md) now hold this material. This page stays only until the pages that link to it are rewritten. Where the two disagree, the new pages win.
+
 *Read first:* the [overview article](../../articles/overview.md), [Executions and who does the work](execution.md), then [One exchange: Activation and Outcome](exchange.md).
 
 This page follows one piece of input from the moment it arrives to the moment a Runtime reads it. Input arrives and is accepted as an Event. It waits in the Execution's mailbox. Some of it is chosen to travel in the next Activation. In between, an Execution may pause until something specific arrives, and this page says what it may wait for, how a wait ends, and which clocks bound the waiting. It ends with the one input that needs a section of its own: an answer from a person.

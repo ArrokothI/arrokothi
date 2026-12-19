@@ -2,35 +2,87 @@
 
 *Input, waits and states*
 
-> This chapter is an outline. It fixes what the chapter teaches, in the order the [style sheet](../maintenance/style.md#chapters) gives. The story follows [the running example](../maintenance/example.md). *Sources* lists the pages the chapter will be written from.
+Monday, 09:00. The [Kernel](01-starting-a-report.md) has just accepted A1's [Outcome](02-who-writes-the-report.md): draft 1 is [progress](02-who-writes-the-report.md) revision 1, the editor has been asked for a review, and the next step is to wait. This chapter answers how week 37 continues on Tuesday, with nothing running in between.
 
-**Question.** How does the work continue tomorrow, with nothing running in between?
+## Input arrives as Events and waits in a mailbox
 
-**Where the report is.** A1's Outcome asked the editor to review draft 1, and said: wait for the answer, until Wednesday 12:00. The Kernel accepted it. No Runtime is running.
+An **Event** is an input the Kernel has accepted for one [Execution](01-starting-a-report.md). The editor's answer will be an Event. So was week 37's initial input. *Accepted* means the Kernel has authenticated the path the input arrived by, checked the input and recorded it. Something the Kernel refuses never becomes an Event.
 
-**Names it introduces.**
+An Execution's **mailbox** holds the Events the Kernel has accepted for it. Each [Activation](02-who-writes-the-report.md) carries some of them to the [Runtime](02-who-writes-the-report.md).
 
-- **Event**: an input the Kernel has accepted for one Execution, such as the initial input, the editor's answer, a child's result or a timeout.
-- **Mailbox**: where an Execution's accepted Events wait until an Activation carries them.
-- **Batch**: the fixed set of Events one Activation carries. When the Kernel accepts that Activation's Outcome, it marks the whole batch as handled in the same decision.
-- **Wait**: the part of an Outcome that says what may let the Execution continue, with an optional deadline.
-- **Timeout Event**: the Event the Kernel creates when a wait's deadline passes. It says only that the time passed.
-- **States**: `READY`, `RUNNING`, `WAITING`, `COMPLETED`, `FAILED` and `CANCELLED`. Only accepted decisions move an Execution from one to another.
+A **batch** is the fixed set of Events one Activation carries. The Kernel fixes the batch when it records the Activation, before sending it. A1's batch held one Event: the initial input.
 
-**How they work together.**
+When the Kernel accepts an Activation's Outcome, it marks every Event in that batch as *handled*, in the same decision. That includes an Event the agent chose to ignore. *Handled* means only that the agent's accepted answer took the Event into account. Whether the agent did what the Event asked is the agent's business, and the Kernel never judges it.
 
-1. Tuesday, 10:00. The editor answers through the application. The Kernel accepts the answer as an Event in week 37's mailbox.
-2. The Event matches the wait. The wait ends, and week 37 is `READY`.
-3. The Kernel fixes A2's batch, which holds the correction, and sends A2 with progress revision 1.
-4. The agent writes draft 2. When the Kernel accepts A2's Outcome, it marks the correction as handled in the same decision.
-5. A table closes the chapter: week 37's states from Monday to Tuesday, each with the decision that caused it.
+Fixing a batch marks nothing as handled; only an accepted Outcome does. The Kernel keeps this mark for each Event separately, so handling a newer Event never marks an older one. An Event that arrives early stays in the mailbox until an accepted Outcome handles it, or until the Execution ends.
 
-**What you can now predict.** The editor answers while A1 is still running. The answer waits in the mailbox. When the Kernel accepts A1's wait, it finds the answer already there, and week 37 goes straight to `READY`. Or the editor never answers: on Wednesday at 12:00 the Kernel creates a timeout Event, and the next Activation tells the agent that the time passed.
+## A wait says what may wake the report
 
-**Easy to confuse.** A wait's deadline is one of three clocks. The other two are the Execution deadline (chapter 8) and the scheduler lease (chapter 11). The rules page compares all three.
+A **wait** is the part of an Outcome that says what may let the Execution continue, with an optional deadline. It names things the Kernel itself can observe. A1's wait names the two ways the editor can reply: by answering the review request, or by sending a correction through the report application without being asked. Its deadline is Wednesday 12:00. Whichever the Kernel accepts first, a reply or the passed deadline, ends the whole wait.
 
-**Writer's notes.** Say only that the agent asked the editor. Chapter 7 names the mechanism, a human input request.
+A **timeout Event** is the Event the Kernel creates itself once a wait's deadline has passed and nothing ended the wait first. It says only that the time passed. It does not say that the editor refused, or that anything failed.
 
-**Exact rules.** `rules/waits.md`, written with this chapter.
+## Only accepted decisions move an Execution between states
 
-**Sources.** [Event](core/input-and-waits.md#event), [mailbox](core/input-and-waits.md#mailbox), [batch](core/input-and-waits.md#batch-reservation-and-acknowledgment), [readiness](core/input-and-waits.md#readiness), [wait](core/input-and-waits.md#wait-subscription-and-generation), [ending a wait](core/input-and-waits.md#ending-a-wait), [timeout Event](core/input-and-waits.md#timeout-event), [the batch after a wait](core/input-and-waits.md#the-batch-after-a-wait), [six states](core/lifecycle.md#six-states-moved-only-by-accepted-decisions).
+An Execution is always in one of six **states**. Only a decision the Kernel accepts moves it from one state to another.
+
+| State | What it means |
+| --- | --- |
+| `READY` | The Execution is due for its next Activation, which has not been sent yet. |
+| `RUNNING` | The Kernel has recorded an Activation and has accepted no Outcome for it yet. |
+| `WAITING` | An accepted Outcome declared a wait, and the wait has not ended. |
+| `COMPLETED` | The Execution ended with a result. |
+| `FAILED` | The Execution ended without a result. |
+| `CANCELLED` | The Execution ended because the Kernel accepted a cancellation. |
+
+The last three states end the Execution, and they never reopen. Running the same work again creates a new Execution, with a new ID.
+
+## Nothing runs while the report waits
+
+When the Kernel accepted A1's Outcome, week 37 became `WAITING`. The Kernel will send no Activation until the wait ends. It keeps the wait in its record, and nothing of the Kernel's has to keep running for it. The agent's next Activation will start from the saved progress, revision 1. Anything the agent's own framework keeps open meanwhile is a matter for the agent and its deployment.
+
+## How the editor's answer wakes the report
+
+1. Tuesday, 10:00. The editor answers the review with a correction: the north region's sales total is wrong. The Kernel accepts the answer as an Event in week 37's mailbox.
+2. The answer is one of the things A1's wait named. In the same decision that accepts it, the Kernel ends the wait, and week 37 becomes `READY`.
+3. The Kernel fixes A2's batch, which holds the correction. It records A2, starting from progress revision 1. Week 37 becomes `RUNNING`, and the Kernel sends A2.
+4. The agent reads the correction and writes draft 2. Its Outcome proposes draft 2 as progress, and asks for a *Sales figures* Execution to produce week 37's final figures. It also proposes a wait for that result, with no deadline. [Chapter 7](07-asking-others.md) follows that request.
+5. The Kernel accepts A2's Outcome. In that one decision, it saves draft 2 as revision 2, marks the correction as handled, and records the new wait. Week 37 is `WAITING` again.
+
+Step 2 is one decision for a reason. Suppose accepting the Event and ending the wait were separate. A crash between them could leave the answer in the mailbox while week 37 slept beside it. Recorded together, a restart finds both or neither, provided the Kernel's storage survives the restart.
+
+A batch that follows a wait holds what ended the wait, the matching Event or the timeout Event, plus any other Events the wait named. Nothing else rides along. Suppose an unrelated note had been sitting in the mailbox since Monday. A2 would carry the correction and leave the note for a later batch. The agent is never woken for one thing and handed another.
+
+If the Kernel never accepts A2's Outcome, the correction is never marked handled. It is not lost.
+
+## What you can now predict
+
+**The editor answers early.** Change one fact: the editor does not wait to be asked. While A1 is still running, the editor sends the correction through the report application. The Kernel accepts it as an Event in week 37's mailbox. A1 does not change.
+
+Accepting A1's Outcome is still one decision. In it, the Kernel marks A1's batch handled, records the new wait, and then checks the mailbox for anything the wait names. The correction is there, unhandled, so the wait ends in the same decision that created it. Week 37 goes straight from `RUNNING` to `READY`, without ever being `WAITING`. A2 carries the correction.
+
+**The editor never answers.** Change a different fact: the editor never replies. Once Wednesday 12:00 has passed, the Kernel creates a timeout Event for A1's wait. In the same decision, it ends the wait, and week 37 becomes `READY`. The next Activation's batch carries the timeout Event. It tells the agent that Wednesday 12:00 passed, and nothing more. The editor may simply have been away. The agent decides what to do next, such as asking again or proposing `fail`.
+
+## Easy to confuse
+
+- **Wednesday 12:00 and Friday 18:00.** Wednesday 12:00 limits A1's wait only. If it passes while the wait is open, the Kernel ends the wait with a timeout Event, and the agent continues. In week 37 the editor answered on Tuesday, so by Wednesday noon that deadline does nothing. Friday 18:00 is the deadline the [create request](01-starting-a-report.md) set for all of week 37. Once it has passed, the Kernel cancels week 37 if it has not ended, with no timeout Event and no further Activation. [Chapter 8](08-finishing.md) covers that.
+- **`RUNNING` and a live process.** `RUNNING` means only that an Activation is recorded and unanswered. If the agent's machine dies during A2, week 37 stays `RUNNING`, because a crash is not an accepted decision. An agent waiting on its own model call has declared nothing to the Kernel either, so week 37 stays `RUNNING`. Only an accepted wait makes an Execution `WAITING`.
+
+## What the Kernel has recorded by Tuesday 15:00
+
+Each row is one decision the Kernel accepted, and the state it left week 37 in.
+
+| When | Accepted decision | State afterward |
+| --- | --- | --- |
+| Mon 09:00 | The Kernel creates week 37, with its initial input as the first Event. | `READY` |
+| Mon 09:00 | The Kernel records A1, carrying the initial input. | `RUNNING` |
+| Mon 09:00 | The Kernel accepts A1's Outcome: draft 1 as revision 1, the request for the editor's review, and a wait until Wednesday 12:00. | `WAITING` |
+| Tue 10:00 | The Kernel accepts the editor's answer as an Event. It matches the wait. | `READY` |
+| Tue 10:00 | The Kernel records A2, carrying the correction. | `RUNNING` |
+| Tue 10:00 | The Kernel accepts A2's Outcome: draft 2 as revision 2, the request for a *Sales figures* Execution, and a wait for its result. | `WAITING` |
+| Tue 15:00 | The Kernel accepts the *Sales figures* result as an Event. It matches the wait. | `READY` |
+| Tue 15:00 | The Kernel records A3, carrying the final figures. | `RUNNING` |
+
+You can now say what the Kernel has recorded for week 37 at any moment up to Tuesday afternoon. Each state has an accepted decision behind it. [Chapter 4](04-publishing-the-report.md) picks up A3.
+
+**Exact rules:** [input and waits](rules/waits.md).
