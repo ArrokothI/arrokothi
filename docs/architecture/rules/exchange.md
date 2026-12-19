@@ -36,6 +36,9 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
 - The Kernel stores progress and hands it back unchanged at the next Activation. It never interprets it. [Progress](../core/state-and-recovery.md#progress) sets out exactly what keeping it involves.
 - So the Kernel cannot tell whether a saved value can still be resumed. The Driver answers that question.
 - [Agent and Workflow](../14-inside-a-runtime.md) are patterns for building a Runtime, not kinds the Kernel can see. No such label appears anywhere in the Kernel's model.
+- A Runtime is not a language runtime, such as a Python interpreter or a JavaScript engine.
+- A Runtime is not the process it runs in. The process that runs Runtime code plays the role of an [Execution Host](../core/hosts-and-resources.md#execution-host), a different concept with a different owner. One machine can run several such processes.
+- A Runtime is not the helpers it runs inside itself. Those are [local workers](../core/runtime-patterns.md#local-worker). A local worker is neither a child Execution (an Execution owned by another Execution) nor a Kernel Worker.
 
 ### The Driver
 
@@ -48,7 +51,7 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
 - The route Kernel → Driver → Runtime does not mean two physical hops, whether over a network or between processes.
 - A Driver adapts one Runtime, not one Execution. Any number of Executions can share one Driver.
 - An Execution's creation fixes versions, and none of them names a Driver. So the Driver behind an Execution can be replaced, even in the middle of a long-lived Execution.
-- The replacement must follow the same Runtime contract revision. Whether the work may then continue is still decided by [recovery](../core/state-and-recovery.md#decide-permission-before-replacing-work).
+- The replacement must follow the same Runtime contract version. Whether the work may then continue is still decided by [recovery](../core/state-and-recovery.md#decide-permission-before-replacing-work).
 - An Execution or an Activation does not have to match one native run, session or job. A Driver may map one Activation onto several native calls, or several Activations onto one long-lived session.
 - Each Driver declares in its support record how the identities line up.
 
@@ -68,9 +71,9 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
 
 - A [Runtime contract](../02-who-writes-the-report.md) is a separate, versioned agreement that the Driver follows to translate the exchange.
 - It says how an Activation becomes a call to the Runtime, and how the Runtime's result becomes an Outcome, including the progress inside it.
-- The Kernel holds only its pinned revision.
+- The Kernel holds only its pinned version.
 - Whether a Driver can read an Execution's exchange is decided by this pin, never by a label such as "Agent" or "Workflow".
-- A new [Definition](../01-starting-a-report.md) revision is a different program. A new Runtime contract revision is the same program, translated differently. Each has its own pin.
+- A new [Definition](../01-starting-a-report.md) version is a different program. A new Runtime contract version is the same program, translated differently. Each has its own pin.
 - Matching pins is necessary for an Execution to continue, but not sufficient.
 - Continuing also needs current ownership of the work, its resources, current authority, and a Driver guarantee for the exact point the work stopped at. [Decide permission before replacing work](../core/state-and-recovery.md#decide-permission-before-replacing-work) owns that full check.
 - The Runtime contract is not the progress [codec](../core/values.md#codec). The codec turns stored bytes into a value. The contract says what that value means when the work resumes.
@@ -124,7 +127,7 @@ As one decision, the Kernel atomically reserves the exact Event [batch](../03-wa
 - the current [writer epoch](#writer-epochs);
 - the accepted progress and its base revision, the revision this exchange starts from;
 - the progress codec, which says how progress is stored;
-- the pinned Runtime contract and Definition revisions;
+- the pinned Runtime contract and Definition versions;
 - the supplied authorized [execution view](../15-what-the-model-sees.md): which fields and objects the current principal may read, and, separately, which targets the Runtime may write.
 
 The same decision:
@@ -151,7 +154,7 @@ The data each message carries, as a concept rather than a frozen wire schema:
 
 ```text
 Activation: execution_id, activation_id, writer_epoch, base_progress_revision,
-            runtime_contract_revision, definition_revision, progress codec,
+            runtime_contract_version, definition_version, progress codec,
             accepted_progress, events[], permitted execution view, optional limits
 Outcome:    execution_id, activation_id, writer_epoch, base_progress_revision,
             progress, emissions[], effects[], next

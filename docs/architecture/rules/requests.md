@@ -15,18 +15,6 @@ This page serves [chapter 1, Starting a report](../01-starting-a-report.md), and
 - Every other use of *key* is qualified, the way *proposal key* is.
 - Holding an identity grants no access to what it names.
 
-### Three different uses of *scope*
-
-The word *scope* appears in three unrelated rules. Each use is given with what it decides:
-
-| Use | What it decides | Week 37 example |
-| --- | --- | --- |
-| Request identity | Which parts of two requests are compared to decide whether they are the same request: the caller's authenticated identity and the key it chose | `week-37` from the report application |
-| [Authority](../01-starting-a-report.md) | Which authority the caller asks the new work to hold, among those it may give | `weekly-reports` |
-| A [receipt](../09-the-reply-is-lost.md) | Which one kind of accepted decision the receipt proves | The creation of week 37 |
-
-They are not three views of one "scope" object. No such object exists.
-
 ### The Execution ID
 
 - An [Execution](../01-starting-a-report.md)'s ID names one logical lifetime.
@@ -88,8 +76,8 @@ An input to an existing Execution is identified by its **Input ID**, never by it
 
 A *producer* is a caller that submits input.
 
-- `(editor-A, report-E, correction-1)` and `(editor-B, report-E, correction-1)` are different inputs. Neither shadows the other.
-- `(editor-A, report-F, correction-1)` is a third input. One producer addressing two Executions means two different things by one request key.
+- (P, E, `correction-1`) and (Q, E, `correction-1`), from producers P and Q to Execution E, are different inputs. Neither shadows the other.
+- (P, F, `correction-1`) is a third input. One producer addressing two Executions means two different things by one request key.
 - Only a repeat of all three components asks about the same input again. Only then does content decide whether the repeat is a faithful retry or a conflict.
 - The caller chooses the destination and the key text. The caller does not choose the namespace.
 
@@ -116,7 +104,7 @@ The architecture fixes only this:
 
 How the caller's context is carried, as one component or two and under what names, is for each implementation to settle. None of this introduces a new durable object, such as a stored "creation request scope". None of it fixes a wire format.
 
-This page's examples fill the caller's context with the producer's authenticated namespace plus the selected authority scope. So the create request for week 37 is roughly (report application, `weekly-reports`, `report-17`). One creation key used under two authority scopes then names two different create requests. That is one possible answer, not the rule. <!-- OPEN(implementation): how a Creation request ID carries the caller's context — as one component or two, and under what names. The architecture fixes only that the ID combines caller context with the creation key and covers the complete creation content; the spelling is settled by each implementation for itself. The in-process binding uses producer namespace plus the selected creation authority scope, recorded in BASELINE #request-identity-api; that spelling fixes no universal wire representation and introduces no "creation request scope" object. An implementation that settles a spelling: record its answer here as that implementation's choice, with a pointer to where it is written down, and leave this marker in place. Only a later decision to fix a spelling architecturally deletes it. open-choices.md §4 -->
+This page's examples fill the caller's context with the producer's authenticated namespace plus the selected authority scope. So the create request for week 37 is roughly (report application, `weekly-reports`, `week-37`). One creation key used under two authority scopes then names two different create requests. That is one possible answer, not the rule. <!-- OPEN(implementation): how a Creation request ID carries the caller's context — as one component or two, and under what names. The architecture fixes only that the ID combines caller context with the creation key and covers the complete creation content; the spelling is settled by each implementation for itself. The in-process binding uses producer namespace plus the selected creation authority scope, recorded in BASELINE #request-identity-api; that spelling fixes no universal wire representation and introduces no "creation request scope" object. An implementation that settles a spelling: record its answer here as that implementation's choice, with a pointer to where it is written down, and leave this marker in place. Only a later decision to fix a spelling architecturally deletes it. open-choices.md §4 -->
 
 Creation and later input are separate identity domains. That holds even though a Creation request ID and an Input ID can be built around the same key text. [When a key is used twice](#when-a-key-is-used-twice) gives the rule.
 
@@ -135,6 +123,7 @@ The Kernel decides a create request in this order.
    | No record under this Creation request ID | — | Create now: this is the first time the request is accepted |
    | An accepted creation under it | Equal | Return that Execution and its original creation receipt; create nothing |
    | An accepted creation under it | Different | Refuse as a conflict; create nothing and change nothing already accepted |
+   | A record of it whose retention has lapsed | — | Never a silent new creation: the deployment's published behavior applies ([how long a receipt answers](#how-long-a-receipt-answers)) |
 
 3. **Accept the creation** as one decision, as [what one creation accepts](#what-one-creation-accepts) lists.
 
@@ -149,8 +138,8 @@ A caller that saw a timeout cannot tell whether the request never arrived, the r
 The Kernel accepts these facts as one decision:
 
 - the new Execution's ID;
-- the [Definition](../01-starting-a-report.md) revision, which fixes which program runs;
-- the [Runtime contract](../02-who-writes-the-report.md) revision, which fixes how the [Driver](../02-who-writes-the-report.md) reads each exchange;
+- the [Definition](../01-starting-a-report.md) version, which fixes which program runs;
+- the [Runtime contract](../02-who-writes-the-report.md) version, which fixes how the [Driver](../02-who-writes-the-report.md) reads each exchange;
 - the progress [codec](../core/values.md#codec) version, which fixes the format the Execution's progress will be stored and read back in;
 - the authority binding, which bounds what this Execution may do through [mediated](../04-publishing-the-report.md) actions, the ones that go through the Kernel's admission and settlement;
 - the initial input, which becomes the Execution's first [Event](../03-waiting-for-the-editor.md);
@@ -160,8 +149,8 @@ The rules that follow from it:
 
 - An Execution never exists without an accepted answer to who may act for it and which code reads its progress. That is why these facts commit together.
 - Creation fixes the codec version although no progress exists yet. Every Activation pins the codec its progress is read with, and nothing else accepted before the first dispatch could supply it without guessing.
-- The Kernel holds the pinned Definition revision and does not interpret it. The pin names one exact revision, not a name that resolves to whatever it points at later.
-- Because creation fixes the Definition revision, a retried create request cannot quietly change it.
+- The Kernel holds the pinned Definition version and does not interpret it. The pin names one exact version, not a name that resolves to whatever it points at later.
+- Because creation fixes the Definition version, a retried create request cannot quietly change it.
 - The Execution deadline, when the request sets one, is creation content like the others. Nothing accepted later can add, remove or change it.
 - A retry that adds, removes or changes the Execution deadline is a different request. Under the same Creation request ID it is refused as a conflict.
 - The initial input is accepted inside the creation decision, not sent separately afterward. Its Event's provenance, the path it arrived through, is creation. The creation receipt covers it.
@@ -176,7 +165,7 @@ The rules that follow from it:
 | Accepted at creation | Read later by |
 |---|---|
 | Execution ID | Every later request that names this Execution: input, inspection, cancellation |
-| Definition and Runtime contract revisions, progress codec version | [Dispatch](exchange.md#before-sending), which pins them into every Activation, and [recovery](../core/state-and-recovery.md#compatibility-and-migration), which checks them before restored progress runs |
+| Definition and Runtime contract versions, progress codec version | [Dispatch](exchange.md#before-sending), which pins them into every Activation, and [recovery](../core/state-and-recovery.md#compatibility-and-migration), which checks them before restored progress runs |
 | Authority binding | [Authority](../core/authority.md), whenever this Execution asks for a mediated action |
 | Initial input | [Batch selection](waits.md#selecting-the-batch), because it sits in the mailbox as the first candidate for the first Activation |
 | Execution deadline, when set | The Execution's deadline timer, whose accepted expiry runs the same [cancellation](../core/lifecycle.md#cancellation-order) as an explicit request |
@@ -186,12 +175,15 @@ The rules that follow from it:
 Input sent to an existing Execution is identified by its Input ID. The Kernel decides it in this order.
 
 1. **Check that the caller may reach the destination.** The namespace is established at trusted ingress. Sending input is a [separate power](../core/authority.md#establish-identity-at-trusted-ingress) from creating or inspecting, and the caller needs it for this Execution.
-   - A caller without it learns nothing from the refusal. The refusal is the same as for an Execution that does not exist, in wording and in shape.
+   - A caller with no view of the Execution learns nothing from the refusal. The refusal is the same as for an Execution that does not exist, in wording and in shape.
+   - A caller that can see the Execution but may not send to it is refused too. These rules do not fix the form of that refusal.
    - This holds on a retry too.
    - This check comes before the input's record is consulted, because the record is part of what that caller may not see.
 2. **Answer an exact duplicate from its record.** The same Input ID with equal content gets the same Event, the same ingress receipt, and the Event's current [disposition](waits.md#the-mailbox), its record of what has happened to it so far.
    - A retry of input already accepted is not new input. The checks in step 3 do not apply to it.
    - It is answered from its record even after the Execution has ended or its mailbox has filled, for as long as the record is retained.
+   - The same Input ID with different content is refused as a conflict. It changes nothing already accepted.
+   - A retry whose record's retention has lapsed never silently becomes new input. The deployment's published behavior applies ([how long a receipt answers](#how-long-a-receipt-answers)).
 3. **Refuse new input that has nowhere to go.** The Kernel refuses it at the door rather than accepting it and letting it disappear later.
    - *The Execution has ended.* A terminal Execution accepts no new ordinary input. The input is refused, and it is not queued.
    - *The mailbox is full.* A mailbox has a declared capacity. Input beyond it is refused at ingress, before anything about it is accepted.
@@ -200,8 +192,6 @@ Input sent to an existing Execution is identified by its Input ID. The Kernel de
    - its trusted provenance, the ingress path it arrived through, which later decides its [source category](waits.md#which-arrivals-become-events);
    - its mailbox entry, as a new Event in the Execution's accepted order;
    - any *readiness* the arrival creates: the Kernel's record that the Execution is due for another Activation. Readiness arises when the Event ends a live [wait](../03-waiting-for-the-editor.md), and the same decision retires that wait.
-
-The same Input ID with different content is refused as a conflict. It changes nothing already accepted.
 
 Because the facts in step 4 commit together, a restart finds the Event and its readiness both or neither. Whether the records survive a restart at all depends on the deployment's [operating profile](../17-where-it-runs.md).
 
@@ -246,17 +236,17 @@ A producer may reuse its creation key text as the request key of ordinary input 
 
 ### Seven kinds of revision
 
-An [operation](../04-publishing-the-report.md) is a named, versioned contract for one kind of Kernel-mediated work, such as `publish_report`. A *resource service* is the service that holds a piece of application state, such as a stored document, and owns its revisions. [Reconciliation](../12-the-service-may-have-published.md) finds out, through a trusted path, what existing external work actually did.
+An [operation](../04-publishing-the-report.md) is a named, versioned, pre-declared contract for one kind of Kernel-mediated work, such as `publish_report`. A *resource service* is the service that holds a piece of application state, such as a stored document, and owns its revisions. [Reconciliation](../12-the-service-may-have-published.md) finds out, through a trusted path, what existing external work actually did.
 
 | Revision | Who creates or changes it | The question it settles | In the weekly report |
 |---|---|---|---|
-| Accepted progress revision | The Kernel, whenever it accepts replacement progress | Is this proposal built on the progress currently accepted, or on a superseded one? | The accepted draft is revision 1; some exchanges later, 4 |
-| Base progress revision | The Activation, copying the accepted version this exchange starts from | Which starting point was this answer computed against? | The next Activation, and any replacement attempt at it, starts from 4 |
-| Definition and Runtime contract revision | The publisher of the code, or of the integration | Which program is this, and how is this exchange read? | The exact report program week 37 was created with, and how its Driver reads each exchange |
+| Accepted progress revision | The Kernel, whenever it accepts replacement progress | Is this proposal built on the progress currently accepted, or on a superseded one? | A1's Outcome installs draft 1 as revision 1; A3's installs draft 3 as revision 3 |
+| Base progress revision | The Activation, copying the accepted version this exchange starts from | Which starting point was this answer computed against? | A4, and any replacement attempt at it, starts from revision 3 |
+| Definition and Runtime contract version | The publisher of the code, or of the integration | Which program is this, and how is this exchange read? | The exact report program week 37 was created with, and how its Driver reads each exchange |
 | Progress codec version | The Runtime or Driver publisher | Can this stored progress still be decoded by compatible code? | The format week 37's saved draft is stored in, fixed at creation |
 | Operation and schema revision | The operation's owner | Which contract were these arguments validated and approved under? | The version of `publish_report` under which the editor approved publishing this draft |
 | Resource and state revision | The resource service, when its value changes | Is the value still the one this decision assumed? | The version of the stored draft the approval named; an edit after approval makes it a different value |
-| Action evidence revision | The trusted settlement or reconciliation path | What is known now, without rewriting what was known before? | Publication was unknown; reconciliation later finds it happened and adds a new evidence revision, leaving the unknown the Runtime already saw as it was |
+| Action evidence revision | The trusted settlement or reconciliation path | What is known now, without rewriting what was known before? | The service's response that the report was published, accepted as evidence. In [chapter 12](../12-the-service-may-have-published.md)'s variation the call times out: the evidence is first unknown, and reconciliation later adds a new evidence revision saying it happened, leaving the unknown the Runtime already saw as it was |
 
 - "Progress revision 4, [writer epoch](../10-two-workers-one-question.md) 2" says only that the attempt authorized under epoch 2 works from accepted progress 4.
 - It does not say that four attempts came before this one. It does not say that anything else in the Execution sits at version 4.
@@ -335,7 +325,7 @@ This table summarizes the sections above for lookup.
 | Situation | The Kernel's answer |
 |---|---|
 | Caller not authenticated, or not entitled to the selected authority scope, even on a retry | Refuse; create nothing |
-| New Creation request ID, valid content | Accept one decision binding the Execution ID, the Definition and Runtime contract revisions, the progress codec version, the authority binding, the initial input and any Execution deadline; the Execution is `READY` |
+| New Creation request ID, valid content | Accept one decision binding the Execution ID, the Definition and Runtime contract versions, the progress codec version, the authority binding, the initial input and any Execution deadline; the Execution is `READY` |
 | Same Creation request ID, equal content | Return the same Execution and the original creation receipt |
 | Same Creation request ID, different content (including an Execution deadline added, removed or changed) | Refuse as a conflict; change nothing already accepted |
 | Same content, fresh creation key | A second, independent Execution |

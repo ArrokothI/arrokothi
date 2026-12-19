@@ -85,6 +85,7 @@ The category comes from the trusted path that accepted or minted the Event. It n
 - **Acknowledgment** records that the Runtime accounted for an Event.
 - An accepted Outcome acknowledges the whole reserved batch, not only the Events the Runtime happened to use.
 - Only an accepted Outcome acknowledges anything.
+- Reading an Execution's output or result only observes it. A reader, such as a UI showing the finished report, acknowledges no Event and sends no message.
 - The Kernel answers *accounting*: has the Runtime taken this Event into its accepted state? It answers this only by accepting the Outcome.
 - The Kernel does not answer *compliance*: did the Runtime do what the Event asked? Answering would mean reading progress it does not interpret, or parsing a model's prose.
 - A Runtime that does not want to act on an Event yet has two options, both recorded in its own progress. It can carry the Event forward, or record a decision to refuse what the Event asked for.
