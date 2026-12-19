@@ -10,6 +10,7 @@ This catalog lists every public function of ArrokothI's version 1: the execution
 4. **Aggregates use only public functions.** An aggregate is a recipe of calls to functions in this catalog. It has no private path into the execution layer, so anything an aggregate does, a program can do step by step.
 5. **Names** are `noun.verb`, in the same form as the Python API, with the HTTP route derived from them.
 6. **The factory and the execution layer meet only here.** The factory reaches the execution layer only through this catalog's functions, and the execution layer runs a published blueprint version from its own self-contained file. Model keys and run data stay with the execution layer. So the factory and the place agents run can be installed together or apart without a redesign.
+7. **A factory-built agent holds no keys.** It acts outside only through the tools its blueprint declares, and the keys those tools use stay with the execution layer's trusted adapters. Model calls go through the execution layer too, which meters them against the deployment's spending caps.
 
 ## User stories
 
@@ -52,7 +53,7 @@ A blueprint is the versioned description of an agent or workflow; a published bl
 | `blueprint.set_model` | Chooses provider and model. | workspace default model | S2 | v1 |
 | `blueprint.set_params` | Sets temperature and similar settings. | preset `balanced` | Dify, Vercel AI SDK; the `balanced` default is *ours* (Dify has the preset but does not default to it) | v1 |
 | `blueprint.set_fields` | Declares structured fields to collect, each with type and whether it is required. | none required | S1, S2 | v1 |
-| `blueprint.add_tool` | Attaches a tool. Tools that act outside (send, pay, write) need approval unless changed. | approval required for outside actions | S1 | v1 |
+| `blueprint.add_tool` | Attaches a tool. Tools that act outside (send, pay, write) need approval unless changed. The builder can fix some of the tool's arguments, such as an email's recipient; the agent fills in only the rest. | approval required for outside actions; no fixed arguments | S1, S6; fixed arguments are *ours* | v1 |
 | `blueprint.add_mcp_server` | Attaches the tools of an MCP server. | approval required for outside actions | OpenAI Agents SDK, Pydantic AI; approval by default follows OpenAI's, Pydantic AI's adapter defaults to none | v1 |
 | `blueprint.add_knowledge` | Attaches files or links the agent answers from. | automatic retrieval, no settings shown | S3; Claude Projects, Copilot Studio | v1 |
 | `blueprint.add_skill` | Attaches a skill package in the `SKILL.md` format. | — | Claude Skills, Google ADK | v1 |
@@ -73,7 +74,7 @@ A blueprint is the versioned description of an agent or workflow; a published bl
 | `test.run` | Runs saved scenarios against a draft and reports pass, fail or inconclusive. | — | S2; Agenerateor | v1 |
 | `keys.set_provider_key` | Stores the builder's own model API key with the execution layer that runs their agents, not in the factory. | — | S2 | v1 |
 | `deploy.endpoint` | Exposes a published version as an HTTP API with caller keys. | — | S2, S7; Dify, n8n | v1 |
-| `deploy.embed` | Produces a chat widget snippet for a website. | — | S2, S6; Dify, Flowise | v1 |
+| `deploy.embed` | Produces a chat widget snippet for a website. The snippet carries a publishable key tied to one published version and the sites allowed to use it; each visitor reaches only their own conversation. The widget shows no remote images from the agent's replies and links only to allowed domains. | rate limit and daily spending cap on | S2, S6; Dify, Flowise; the publishable key's limits and safe rendering are *ours* | v1 |
 | `trace.view` | Shows what one Execution did, step by step. | — | S1 | v1 |
 
 ## Aggregates

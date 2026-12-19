@@ -11,7 +11,7 @@ This page is the only owner of wait eligibility, wait retirement, batch selectio
 - That includes an application's input, the result of a mediated action and a reply from another Execution.
 - A result a [Runtime](../02-who-writes-the-report.md) gets directly, from a native call to a provider or service, never passes through the Kernel. It is not an Event.
 
-Each Event has an [identity](requests.md#input-ids) and these fields. <!-- OPEN(unassigned): trusted ingress provenance has no defining section of its own. Whoever writes one: define it there, reduce this clause to a link, and delete this marker. open-choices.md §4 -->
+Each Event has an identity and these fields. An exact repeat of the input an Event was accepted from returns that same Event ([answering a repeated request](requests.md#answering-a-repeated-request)). <!-- OPEN(unassigned): trusted ingress provenance has no defining section of its own. Whoever writes one: define it there, reduce this clause to a link, and delete this marker. open-choices.md §4 -->
 
 | Field | What it says |
 | --- | --- |
@@ -54,7 +54,7 @@ The category comes from the trusted path that accepted or minted the Event. It n
 - An Event left out of a batch stays unacknowledged when that batch's Outcome is accepted. A later batch can still carry it.
 - A result accepted before the Runtime declares that it is waiting for it stays in the mailbox. When the Runtime later waits for exactly that, the result is already there.
 - The mailbox is not a transport queue and not a delivery mechanism. It is the accepted record of what has been addressed to this Execution.
-- So it survives restarts in a deployment whose storage survives them.
+- So it survives restarts.
 - Reading the mailbox acknowledges nothing and changes nothing.
 - Which Events leave it, and when, is decided by [selecting the batch](#selecting-the-batch).
 - A mailbox has a declared capacity. [Sending input](requests.md#sending-input-to-an-execution) owns the refusal of input beyond it.
@@ -99,7 +99,7 @@ The category comes from the trusted path that accepted or minted the Event. It n
 - It is written when something makes the Execution dispatchable. It is read later, when the Kernel actually prepares that Activation.
 - That Activation may be prepared a moment later, after a restart, or on a different [Kernel Worker](../17-where-it-runs.md).
 - Readiness is accepted state rather than only a notice to the scheduler.
-- It survives a crash between those two moments under a [persistent operating profile](../core/hosts-and-resources.md#operating-profile-and-durability) whose storage survives that failure.
+- It survives a crash between those two moments.
 - An Execution whose Runtime's `continue` was just accepted has *ordinary readiness*. Its next batch is drawn from whatever is queued.
 - An Execution whose wait just ended has wait-ended readiness, which [the batch after a wait](#the-batch-after-a-wait) covers.
 - Readiness is consumed by the one dispatch it describes.
@@ -182,7 +182,7 @@ Well-formedness is structural. It is **not a test that the wait can ever be sati
 - Waiting holds no Kernel resources open. No store lock survives an external call or a human wait. A stored wait needs no worker standing over it.
 - Native resources are another matter. A Runtime's own connection, process or provider slot may stay occupied during a wait. That is the Runtime's and the deployment's concern.
 - A long human wait may last indefinitely. Even so, what is stored for it, and any work that runs without a person, stay bounded.
-- Work being asynchronous does not by itself share capacity fairly between callers or limit load. Those are operating claims, promises a deployment's published [operating profile](../17-where-it-runs.md) makes.
+- Work being asynchronous does not by itself share capacity fairly between callers or limit load. Those are operating claims, promises a deployment makes in its published [settings and limits](../17-where-it-runs.md).
 
 ## Which Events can end a wait
 
@@ -267,7 +267,7 @@ Four triggers end a wait and make the Execution ready. Each commits its facts to
 - Expiry creates at most one timeout Event per generation.
 - A timer that fires more than once creates no second Event, readiness or logical timeout.
 - A timer for a retired or replaced generation does nothing.
-- Accepting a timeout is internal to the Kernel. [Six kinds of receipt](requests.md#six-kinds-of-receipt) says why it gives callers no receipt.
+- Accepting a timeout is bookkeeping inside the Kernel. No caller sent it, so it has no request key and no [stored answer](requests.md#answering-a-repeated-request) for a caller.
 - A timeout Event says that a deadline passed, and nothing else. It says nothing about whether the external work succeeded.
 - The work may have succeeded a moment later, may have failed, or may be in an unknown state that only [settlement or reconciliation](../core/actions.md#settlement-and-reconciliation) can resolve.
 
@@ -283,7 +283,7 @@ For this one reservation, the candidates are the Events unacknowledged **at rese
 
 - Ineligible backlog is never a candidate, even when there is spare capacity.
 - Which members are selected and the order they are presented in are separate rules.
-- Wait-ended readiness [survives a crash](../core/state-and-recovery.md) and is consumed at **durable reservation**. <!-- CONFLICT: the source states without qualification that wait-ended readiness survives a crash (core/input-and-waits.md#batch-selection-after-a-wait), while the general readiness rule says readiness survives a crash only under a persistent operating profile whose storage survives that failure (core/input-and-waits.md#readiness). Both are kept here; which qualification governs wait-ended readiness is not settled. -->
+- Wait-ended readiness [survives a crash](../core/state-and-recovery.md) and is consumed at **durable reservation**.
 - Like all [readiness](#readiness), it never re-arms for a redelivery or takeover, which use the batch already pinned. It never spans two exchanges.
 - A retired selector is finished, not paused. After a wake or an expiry it survives only inside wait-ended readiness, where its one remaining job is to filter the next batch. It is consumed along with that readiness.
 - After the next Outcome, `continue` produces ordinary readiness. Another `await` needs a new registration under a new generation, even for a need that is word for word the same.
@@ -338,7 +338,7 @@ Races:
 
 ### Execution deadline
 
-- An [Execution deadline](../08-finishing.md) is set when the Execution is created. [What one creation accepts](requests.md#what-one-creation-accepts) fixes it as creation content that cannot change afterward.
+- An [Execution deadline](../08-finishing.md) is set when the Execution is created. [Creating an Execution](requests.md#creating-an-execution) fixes it as creation content that cannot change afterward.
 - An Execution deadline expiring is a cancellation, not a wake.
 - Expiry runs through the same control path as an application's cancellation request. So it is ordered against [Outcome acceptance](exchange.md#accepting-an-outcome) the same way: whichever decision the Kernel accepted first wins outright.
 - Unlike a wait deadline, it mints no timeout Event and leads to no further Activation.
@@ -348,7 +348,7 @@ Races:
 
 - A scheduler lease expiring proves only that time passed. A lapse is equally consistent with a dead worker and with a slow one still writing.
 - So expiry makes recovery inspection and reassignment *eligible*. It decides nothing by itself.
-- It does not move the [writer epoch](exchange.md#writer-epochs), the number that says which attempt's Outcome may be accepted. Only an accepted takeover does that.
+- It does not replace the [attempt token](exchange.md#the-attempt-token), the secret that says which attempt's Outcome may be accepted. Only an accepted takeover does that.
 - It does not license replacing native work. [Deciding permission before replacing work](../core/state-and-recovery.md#decide-permission-before-replacing-work) needs a guarantee from the Driver, and a lapsed timer cannot supply one.
 - Treating either expiry as proof is a guess about a process that may still be running. [Shared mutation](../core/hosts-and-resources.md#shared-mutation) owns what a wrong guess costs.
 
@@ -374,7 +374,7 @@ A [human input request](../07-asking-others.md) is an Effect that fixes:
 
 The Kernel accepts the request's intent and the wait for its answer together, in the same Outcome. Then:
 
-- If [admission](../core/actions.md#admission-and-physical-action-attempt) authorizes the request, exactly one request opens. It is stored durably, so it can be found again for as long as the deployment's storage and retention keep it.
+- If [admission](../core/actions.md#admission-and-physical-action-attempt) authorizes the request, exactly one request opens. It is stored durably, so it can be found again for as long as the deployment's retention keeps it.
 - If admission is denied or refused, the Kernel creates an observation correlated to the request. Otherwise the wait would hang on a request that never opened, until its deadline, or forever if it has none.
 
 Permission to create or disclose the request is separate from eligibility to respond to it. How the request is shown to people belongs to the application's interface and authentication.
@@ -391,7 +391,7 @@ An authenticated response that is valid under the schema does four things. It do
 - A restart reconstructs the same request.
 - Showing the request again does not create a new one. The form a person sees is a view of the durable request.
 - Rendering it twice costs nothing. Answering it twice is refused, because the request has already closed.
-- An exact retry of a response returns the original receipt or disposition, within [retention](../core/state-and-recovery.md#retention-pin-and-tombstone).
+- An exact retry of a response returns its [stored answer](requests.md#answering-a-repeated-request) or disposition, within [retention](../core/state-and-recovery.md#retention-pin-and-tombstone).
 
 ### Responses the Kernel refuses
 

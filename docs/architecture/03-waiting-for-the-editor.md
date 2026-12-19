@@ -35,11 +35,11 @@ An Execution is always in one of six **states**. Only a decision the Kernel acce
 | `FAILED` | The Execution ended without a result. |
 | `CANCELLED` | The Execution ended because the Kernel accepted a cancellation. |
 
-The last three states end the Execution, and they never reopen. Running the same work again creates a new Execution, with a new ID.
+The last three states end the Execution, and they never reopen. Doing the same work again creates a new Execution, with a new ID.
 
 ## Nothing runs while the report waits
 
-When the Kernel accepted A1's Outcome, week 37 became `WAITING`. The Kernel will send no Activation until the wait ends. It keeps the wait in its record, and nothing of the Kernel's has to keep running for it. The agent's next Activation will start from the saved progress, revision 1. Anything the agent's own framework keeps open meanwhile is a matter for the agent and its deployment.
+When the Kernel accepted A1's Outcome, week 37 became `WAITING`. The Kernel will send no Activation until the wait ends. It keeps the wait in its record, and no process of the Kernel's has to stay alive for it. The agent's next Activation will start from the saved progress, revision 1. Anything the agent's own framework keeps open meanwhile is a matter for the agent and its deployment.
 
 ## How the editor's answer wakes the report
 
@@ -49,7 +49,7 @@ When the Kernel accepted A1's Outcome, week 37 became `WAITING`. The Kernel will
 4. The agent reads the correction and writes draft 2. Its Outcome proposes draft 2 as progress, and asks for a *Sales figures* Execution to produce week 37's final figures. It also proposes a wait for that result, with no deadline. [Chapter 7](07-asking-others.md) follows that request.
 5. The Kernel accepts A2's Outcome. In that one decision, it saves draft 2 as revision 2, marks the correction as handled, and records the new wait. Week 37 is `WAITING` again.
 
-Step 2 is one decision for a reason. Suppose accepting the Event and ending the wait were separate. A crash between them could leave the answer in the mailbox while week 37 slept beside it. Recorded together, a restart finds both or neither, provided the Kernel's storage survives the restart.
+Step 2 is one decision for a reason. Suppose accepting the Event and ending the wait were separate. A crash between them could leave the answer in the mailbox while week 37 slept beside it. Recorded together, a restart finds both or neither.
 
 A batch that follows a wait holds what ended the wait, the matching Event or the timeout Event, plus any other Events the wait named. Nothing else rides along. Suppose an unrelated note had been sitting in the mailbox since Monday. A2 would carry the correction and leave the note for a later batch. The agent is never woken for one thing and handed another.
 
@@ -57,7 +57,7 @@ If the Kernel never accepts A2's Outcome, the correction is never marked handled
 
 ## What you can now predict
 
-**The editor answers early.** Change one fact: the editor does not wait to be asked. While A1 is still running, the editor sends the correction through the report application. The Kernel accepts it as an Event in week 37's mailbox. A1 does not change.
+**The editor answers early.** Change one fact: the editor sends the correction before anyone asks for it. While A1 is still running, the editor sends the correction through the report application. The Kernel accepts it as an Event in week 37's mailbox. A1 does not change.
 
 Accepting A1's Outcome is still one decision. In it, the Kernel marks A1's batch handled, records the new wait, and then checks the mailbox for anything the wait names. The correction is there, unhandled, so the wait ends in the same decision that created it. Week 37 goes straight from `RUNNING` to `READY`, without ever being `WAITING`. A2 carries the correction.
 

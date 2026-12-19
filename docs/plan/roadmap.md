@@ -19,10 +19,15 @@ From the mental model, version 1 builds:
 - A pinned [Definition](../architecture/core/execution.md#definition): a published blueprint version.
 - Recovery that restores accepted state first and holds an Execution visibly when continuing is not proven safe.
 - Output that is retained and can be read again without waking the Execution.
+- Agents that are safe to put on a public website (owner decision 2026-12-19):
+  - **Public entry.** A widget uses a publishable key, tied to one published blueprint and the sites allowed to use it. Each visitor gets a token that reaches only their own Execution. Each key has a rate limit, and each Execution and each key per day has a spending cap.
+  - **Keys stay with the execution layer.** A factory-built agent holds no key for an outside service, the model provider's included. Trusted adapters hold them, and every outside action is a declared operation. Model calls go through the execution layer, which meters them against the spending caps.
+  - **Fixed arguments.** A blueprint can fix some of a tool's arguments, such as the recipient of an email. The agent fills in only the rest, and the Kernel refuses a proposal that changes a fixed one.
+  - **Safe rendering.** The widget shows no remote images from the agent's replies, and links only to allowed domains.
 
 ### How it runs
 
-One backend process holds one Kernel Worker, one Driver and the Runtime code, over a Postgres database. Execution is [trusted](../architecture/core/hosts-and-resources.md#trusted-execution): the Runtime has ordinary access to its host, and only tool calls routed through the Kernel are governed. The core is written in Python and served over HTTP; the web UI is TypeScript, using a client generated from the service's OpenAPI description.
+One backend process holds one Kernel Worker, one Driver and the Runtime code, over a SQLite database on one machine or Postgres on a server. Every decision is committed to that database; in-memory storage is only for tests. Execution is [trusted](../architecture/core/hosts-and-resources.md#trusted-execution): the Runtime runs in the same process without a sandbox. A factory-built agent still cannot act outside except through declared operations, because it holds no keys. The core is written in Python and served over HTTP; the web UI is TypeScript, using a client generated from the service's OpenAPI description.
 
 ### Where agents run
 
@@ -72,6 +77,7 @@ The result decides between DBOS and a plain Postgres transaction for the executi
 - Correct [lifecycle](../architecture/core/lifecycle.md) wording: it lists six states, not five.
 - Reword rules that assume JavaScript so that they hold in any language.
 - Close the open question on the form of a Definition: a published blueprint version.
+- Apply the simplifications W9–W14 in [withdrawn claims](withdrawn.md) as each chapter and rules page is written.
 - Replace the old gate map in `mental-model/roadmap.md` with a link to this page.
 
 ## Later
@@ -86,7 +92,7 @@ These stay on their pages as goals. Each comes in when a story needs it.
 | Resumable output subscriptions | live dashboards or replay | [output](../architecture/core/observing.md#authorized-subscriptions-and-replay) |
 | Several Kernel Workers and takeover of a stale attempt | load beyond one process | [writer epoch](../architecture/core/exchange.md#writer-epoch) |
 | Runtimes outside the process: remote jobs, exposing blueprints over A2A | a remote Runtime | [Driver](../articles/driver.md#recovery-needs-more-than-a-job-id) |
-| Isolated Execution through an imported sandbox, and distributed profiles | running untrusted code | [containment](../architecture/core/hosts-and-resources.md#containment-claims) |
+| Isolated Execution through an imported sandbox | running untrusted code | [containment](../architecture/core/hosts-and-resources.md#containment-claims) |
 | Managed resources: reattachment, cleanup, capacity | sandboxes or workspaces | [resources](../architecture/core/hosts-and-resources.md#resource-operations) |
 | Progress migrations and forks | long-lived Executions across releases | [compatibility and migration](../architecture/core/state-and-recovery.md#compatibility-and-migration) |
 | Policy rules evaluated by Cedar | approval rules beyond "who may approve" | [check the concrete request](../architecture/core/authority.md#check-the-concrete-request) |

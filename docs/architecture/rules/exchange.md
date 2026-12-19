@@ -54,18 +54,19 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
 - The replacement must follow the same Runtime contract version. Whether the work may then continue is still decided by [recovery](../core/state-and-recovery.md#decide-permission-before-replacing-work).
 - An Execution or an Activation does not have to match one native run, session or job. A Driver may map one Activation onto several native calls, or several Activations onto one long-lived session.
 - Each Driver declares in its support record how the identities line up.
+- The Kernel does not protect its process against arbitrary Driver code running in the same process. Physical containment remains a deployment guarantee.
 
 ### The two directions of translation
 
 - **Outbound.** The Kernel hands the Driver an Activation. The Driver forwards its exact input to the Runtime by whatever route reaches it, such as starting a local function or submitting a remote job.
   - The hand-off returns once the work is handed over, not when the work is done.
   - The Kernel does not read, inspect or wait on what the hand-off returns.
+  - The Driver logs the hand-off like any other operational event.
   - The Driver decides nothing here. The Activation already fixes which program runs and what state the work resumes from.
 - **Inbound.** When the Runtime produces a result, the Driver turns it into an Outcome. Nobody fixes in advance when that happens.
-  - The Driver submits the Outcome with the [submission authority](#submission-authority) it received with the Activation.
+  - The Driver submits the Outcome with the [attempt token](#the-attempt-token) it received with the Activation.
   - The Outcome is still only a proposal until [acceptance](#accepting-an-outcome) decides on it.
   - No part of the outbound call is held open waiting for it.
-- Whether the hand-off reached the Runtime is a separate report: [Reporting a delivery](#reporting-a-delivery).
 
 ### The Runtime contract
 
@@ -76,7 +77,7 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
 - A new [Definition](../01-starting-a-report.md) version is a different program. A new Runtime contract version is the same program, translated differently. Each has its own pin.
 - Matching pins is necessary for an Execution to continue, but not sufficient.
 - Continuing also needs current ownership of the work, its resources, current authority, and a Driver guarantee for the exact point the work stopped at. [Decide permission before replacing work](../core/state-and-recovery.md#decide-permission-before-replacing-work) owns that full check.
-- The Runtime contract is not the progress [codec](../core/values.md#codec). The codec turns stored bytes into a value. The contract says what that value means when the work resumes.
+- The Runtime contract also fixes the format progress is stored in. The Kernel never decodes progress, so a change of progress format is a new Runtime contract version.
 - Old progress can still decode perfectly and yet mean something different under a new contract. An Execution in that state must be held, not resumed.
 
 ## Activations
@@ -124,15 +125,13 @@ These rules are separate from the limits on [boundary values](../core/values.md#
 As one decision, the Kernel atomically reserves the exact Event [batch](../03-waiting-for-the-editor.md) and records:
 
 - the dispatch intent;
-- the current [writer epoch](#writer-epochs);
 - the accepted progress and its base revision, the revision this exchange starts from;
-- the progress codec, which says how progress is stored;
-- the pinned Runtime contract and Definition versions;
+- the pinned Runtime contract version, which also fixes how progress is stored, and the pinned Definition version;
 - the supplied authorized [execution view](../15-what-the-model-sees.md): which fields and objects the current principal may read, and, separately, which targets the Runtime may write.
 
 The same decision:
 
-- fixes the current [Runtime attempt](#runtime-attempts), with its submission authority;
+- fixes the current [Runtime attempt](#runtime-attempts), and stores only the hash of its [attempt token](#the-attempt-token);
 - makes the Execution [`RUNNING`](../03-waiting-for-the-editor.md).
 
 The accepted intent can be reconstructed even if the notification about it is lost. Sending then goes through the Driver, which may call a local function or submit a remote job.
@@ -153,13 +152,14 @@ The accepted intent can be reconstructed even if the notification about it is lo
 The data each message carries, as a concept rather than a frozen wire schema:
 
 ```text
-Activation: execution_id, activation_id, writer_epoch, base_progress_revision,
-            runtime_contract_version, definition_version, progress codec,
+Activation: execution_id, activation_id, base_progress_revision,
+            runtime_contract_version, definition_version,
             accepted_progress, events[], permitted execution view, optional limits
-Outcome:    execution_id, activation_id, writer_epoch, base_progress_revision,
+Outcome:    execution_id, activation_id, base_progress_revision,
             progress, emissions[], effects[], next
 next:       continue | await(wait) | complete(result) | fail(error)
-presented:  the attempt's submission authority, beside the Outcome, not inside it
+handed:     the attempt token, beside the Activation, not inside it
+presented:  the attempt token, beside the Outcome, not inside it
 ```
 
 ### Naming a delivery
@@ -179,51 +179,6 @@ Three other operations are also, in plain English, a dispatch or a delivery. Eac
 
 Bare "Execution delivery" names none of them and is not written.
 
-## Reporting a delivery
-
-Between sending an Activation and receiving an Outcome, the Kernel wants exactly one fact from the Driver: did the hand-off reach the Runtime? These rules define how the Driver reports that one fact, and nothing else.
-
-- The Driver reports it explicitly. The Kernel does not infer it from whatever the dispatching call happened to return.
-- The report does not travel as the hand-off call's return value, because a return value blurs "I delivered it" with "the work finished".
-- The rule is exact even when the Kernel and the Driver share one process.
-- The Kernel owns the record of each delivery attempt. The Driver owns its own asynchronous work, including that work's failures.
-
-How a delivery is reported:
-
-1. The Kernel records the delivery attempt, as `pending`, before invoking the Driver.
-2. The Kernel hands the Driver the Activation, the attempt's submission authority beside it, and a fresh *reporting capability*.
-   - A reporting capability is a fixed handle bound to that exact physical delivery. Its only use is to report `delivered` or `failed`.
-   - It exposes no Kernel record that the Driver could change.
-3. A conforming Driver returns promptly from the hand-off call. It reports explicitly, either during the call or later. Returning normally is not a delivery acknowledgment.
-
-What a report means:
-
-- The first report wins. `pending` becomes `delivered` or `failed` once.
-- Reporting, or raising an error, changes none of these: a dispatch receipt, accepted progress or its revision, the writer epoch, submission authority, a reservation, an acknowledgment, a mailbox disposition, or the Execution's lifecycle.
-- `delivered` reports the Driver's delivery acknowledgment. It does not report native completion or Outcome acceptance.
-- `failed` does not prove that native work never started. It does not authorize repeating it.
-- Outcome acceptance and safe native retry keep their own owners.
-- The reporting capability lives for one physical delivery, a shorter life than submission authority. Neither stands in for the other.
-- A delivery report cannot propose anything. Submission authority reports nothing about delivery.
-
-### Repeated, missing and late reports
-
-- Repeated or contradictory reports change nothing.
-- With no report at all, the delivery attempt stays `pending`. That neither blocks another Execution nor creates a wait the Kernel can see.
-- A Driver that never gives up the processor is a deployment concern. This rule does not prevent it.
-- A report touches only its own delivery. Every physical delivery, including ordinary redelivery, gets a fresh reporting capability.
-- A late report can settle only its own retained delivery attempt, if that is still pending. That holds even after a newer delivery attempt has reported. It cannot overwrite the newer attempt.
-- After the exchange is resolved, cancelled or taken over, a report may update only its own retained operational record. It never updates the current exchange or any logical state.
-- If that record has been retired, the capability does nothing. It cannot recreate the record.
-
-### What the Kernel ignores
-
-- The Kernel does not read, classify, absorb or subscribe to whatever the hand-off call returns, even if a nonconforming Driver returns something.
-- There is no compatibility path for a Driver that reports through its return value.
-- A remote Driver translates its authenticated operational reports into this same local reporting capability. The capability is not a serialized callback or a new wire protocol.
-- These rules establish nothing about persistence, native fidelity or isolation.
-- The Kernel does not protect its process against arbitrary Driver code running in the same process. Physical containment remains a deployment guarantee.
-
 ## Who may answer an Activation
 
 Two identities answer two questions about any answer that arrives. The Activation ID says which question it answers. The Runtime attempt says whose effort produced it.
@@ -237,14 +192,14 @@ Two identities answer two questions about any answer that arrives. The Activatio
 - The two kinds of attempt are not nested sizes of one idea. A Runtime attempt is an effort to answer the Kernel's question. A physical action attempt is an effort to change something in the world.
 - Each kind is guarded against stale attempts separately, and they fail for unrelated reasons.
 
-### Writer epochs
+### The attempt token
 
-- A [writer epoch](../10-two-workers-one-question.md) identifies which Runtime attempt's Outcome may be accepted for the current Activation.
-- It is an integer that only increases, or an equivalent total order, within that one exchange.
-- An authenticated takeover decision advances it. Nothing else does.
-- The epoch is a *fence*: every write carries the epoch it was issued under, and a write under an outdated epoch is refused.
+- An **[attempt token](../10-two-workers-one-question.md)** is an unguessable secret the Kernel issues to one Runtime attempt.
+- The dispatch intent fixes the current attempt with its token. An authenticated takeover decision replaces the attempt and its token. Nothing else does.
+- The Driver receives the token together with the Activation, beside it, and presents it back beside that attempt's Outcome.
+- The Kernel accepts a fresh Outcome only with the current token. [Retry, takeover and the next exchange](#retry-takeover-and-the-next-exchange) shows which operations keep the attempt and its token.
 
-The epoch fences the whole of an Outcome acceptance, not progress alone. A stale attempt that arrives late is refused every part of the decision it proposed:
+The token fences the whole of an Outcome acceptance, not progress alone. A stale attempt, one whose token was replaced, that arrives late is refused every part of the decision it proposed:
 
 - the acknowledgment of its batch;
 - its progress;
@@ -254,15 +209,15 @@ The epoch fences the whole of an Outcome acceptance, not progress alone. A stale
 - the readiness they imply, the Kernel's record that the Execution is due for another Activation;
 - its next state.
 
-Letting any of these through under a superseded epoch would blend two attempts into one accepted record.
+Letting any of these through under a replaced token would blend two attempts into one accepted record.
 
-A stale attempt and a repeating one are different cases. Only the stale one is refused. When the current attempt resubmits an Outcome that was already accepted, it gets the original receipt, not a second application of the decision. [Accepting an Outcome](#accepting-an-outcome) owns the order of checks that keeps the two apart.
+A stale attempt and a repeating one are different cases. Only the stale one is refused. When the current attempt resubmits an Outcome that was already accepted, it gets the stored answer, not a second application of the decision. [Accepting an Outcome](#accepting-an-outcome) owns the order of checks that keeps the two apart.
 
-What the epoch is not:
+What the token is not:
 
 - **It is not authentication.** It says which attempt may commit. It assumes that trusted ingress, the authenticated entry point, has already settled who is calling.
 - **It does not follow liveness.** A host that is still answering has not thereby kept the right to commit. An expired [scheduler lease](../11-a-machine-restarts.md) has not thereby taken it away.
-- Only an accepted takeover moves the epoch. So between a lease lapsing and that decision, nothing about the epoch stops the original attempt's Outcome from being accepted.
+- Only an accepted takeover replaces the token. So between a lease lapsing and that decision, nothing about the token stops the original attempt's Outcome from being accepted.
 - **It is not a lock on anything physical.** It locks no native session, no filesystem and no other Execution's shared state.
 - A fenced-out attempt may keep running native code, and keep touching a native session, for hours. It cannot make the Kernel believe any of it.
 - Single-writer acceptance decides only whose write becomes accepted state. [Shared mutation](../core/hosts-and-resources.md#shared-mutation) remains its own problem with its own owner.
@@ -272,32 +227,21 @@ A superseded attempt may still hold live native work. So authorizing a takeover 
 - Where no such guarantee can be established, takeover is refused or held rather than assumed.
 - [Decide permission before replacing work](../core/state-and-recovery.md#decide-permission-before-replacing-work) owns that decision.
 
-How an epoch is spelled is an implementation choice: an integer, a fencing token or something else. So is whether the sequence restarts or continues when a genuinely new Activation begins. A deployment may number each exchange from 1, or carry one order across exchanges. Both keep the only property the architecture requires: a stale epoch for the *current* exchange is rejected. <!-- OPEN(implementation): writer-epoch representation, and whether the sequence restarts or continues across a later Activation. The architecture requires only that a stale epoch for the current exchange is rejected; both questions are settled by each implementation for itself. The epoch numbers used in this section are illustrative and fix no representation, no starting value, and no relationship between one exchange's epochs and the next's — a conformance fixture comparing epoch values across different Activation IDs over-constrains conforming implementations. The in-process binding's choice, recorded in BASELINE #outcome-acceptance-api: an integer that restarts at 1 for each new exchange and advances by exactly 1 per accepted takeover; that is the binding's choice, not architecture. An implementation that settles either question: record its answer here as that implementation's choice, with a pointer to where it is written down, and leave this marker in place. Only a later decision to fix a representation architecturally deletes it. open-choices.md §4; WS ID-4 -->
+Inspection never exposes the token.
 
-### The attempt envelope
+- Anyone who may inspect the Execution can read the current Activation ID. Nothing that inspection or the Activation reveals can reproduce the token.
+- A submission that copies the Activation ID without the token is not the current attempt's. It gets no fresh Outcome accepted.
 
-- An **attempt envelope** is the transport or protocol wrapper that carries attempt details around the fixed exchange.
-- It is only a container. It is not a second epoch, not an identity of its own, and not a recovery mechanism.
-- A takeover replaces what the envelope carries without touching the exchange's input. That keeps the Activation ID meaningful across a takeover.
+The token adds a power and replaces none.
 
-### Submission authority
-
-- [Submission authority](../10-two-workers-one-question.md) is the Kernel-issued proof that a submitter is the current Runtime attempt of an unresolved exchange.
-- The dispatch intent fixes the current attempt with its submission authority. A takeover replaces both.
-- The Driver receives submission authority together with the Activation, and presents it back beside that attempt's Outcome.
-- The writer epoch cannot show that a submitter *is* the allowed attempt. Anyone who may inspect the Execution can read the current Activation ID and epoch.
-- Nothing that inspection, the Activation or an envelope reveals can reproduce submission authority. Inspection never exposes it.
-- A submission that copies the Activation ID and epoch without the proof is not the current attempt's. It gets no fresh Outcome accepted.
-- Submission authority belongs to one attempt, and is replaced when the attempt is. [Retry, takeover and the next exchange](#retry-takeover-and-the-next-exchange) shows which operations keep the attempt.
-
-Submission authority adds a power and replaces none.
-
-- A fresh Outcome still needs an authenticated caller who may see the Execution.
-- Seeing the Execution without submission authority is not enough.
+- A fresh Outcome needs an authenticated caller who may see the Execution, and the current token.
+- Seeing the Execution without the token is not enough.
 - Holding the [separate power](../core/authority.md#establish-identity-at-trusted-ingress) that control commands such as takeover require is not enough either. [Inspection is not control](../core/observing.md#inspection-grows-with-the-supported-mechanism).
-- Exception: an exact replay of an already accepted Outcome needs no submission authority, because it accepts nothing. [Accepting an Outcome](#accepting-an-outcome) fixes where the check sits.
+- Exception: an exact replay of an already accepted Outcome needs no token, because it accepts nothing. [Accepting an Outcome](#accepting-an-outcome) fixes where the check sits.
 
-What the authority physically is belongs to each binding. These rules fix no token, wire format, remote credential or policy language. How a persistent deployment keeps one attempt's authority valid across a Kernel restart, as ordinary redelivery requires, is not decided yet. <!-- OPEN(K3.2): how submission authority survives a Kernel restart in a persistent profile, so that redelivery after recovery keeps the same attempt's authority while a superseded attempt's stays dead. The in-process binding has no restart. When this is settled: state the rule here and delete this marker. open-choices.md §4 -->
+The Kernel stores only a hash of the token, so the token survives a Kernel restart. Redelivery after recovery keeps the same attempt's token valid, and a replaced attempt's token stays dead. This settles how an attempt's right to answer survives a restart, which was open before ([W10](../../plan/withdrawn.md#w10)).
+
+What the token physically is belongs to each binding. These rules fix no wire format, remote credential or policy language. <!-- OPEN(implementation): attempt-token representation: how a token is generated, encoded and carried beside the Activation and the Outcome, and how the Kernel hashes it. The architecture fixes only that each Runtime attempt has one unguessable token, that only an accepted takeover replaces it, that inspection never exposes it, and that the Kernel stores only its hash. This marker replaces the writer-epoch representation marker, whose question W10 removed with the writer epoch. An implementation that settles any of them: record its answer here as that implementation's choice, with a pointer to where it is written down, and leave this marker in place. Only a later decision to fix a representation architecturally deletes it. open-choices.md §4 -->
 
 ## Retry, takeover and the next exchange
 
@@ -308,20 +252,18 @@ A Runtime can be asked to work on the same thing again in three ways. They diffe
   - So a reply produced by the first send is still a valid reply to the current exchange.
 - An **authorized takeover** happens when [recovery](../11-a-machine-restarts.md) has decided that the original attempt may no longer commit.
   - Within one exchange, only a takeover replaces the effort: a second attempt at the very same exchange.
-  - The superseded attempt's authority stops working when the epoch advances.
+  - The superseded attempt's token stops working when the takeover is accepted.
   - A takeover is a new attempt at the same question, not a new question. The question stays live, and only the right to answer it moves.
   - So the earlier attempt's answer is now stale. It is rejected in full, even if its content is correct.
 - A **new exchange** begins only after the previous one is resolved.
-  - It replaces the question itself, and begins with a new attempt and a new authority.
+  - It replaces the question itself, and begins with a new attempt and a new token.
   - Nothing computed against the old question applies.
 
-| Operation | Activation ID | Writer epoch | Submission authority | Pinned input |
-|---|---|---|---|---|
-| Ordinary delivery retry | Same | Same | Same | Same |
-| Authorized takeover | Same | Advances | Replaced | Same |
-| Next exchange after resolution | New | Implementation chooses starting epoch | New | Newly selected |
-
-Every physical delivery, in all three rows, gets a fresh [reporting capability](#reporting-a-delivery).
+| Operation | Activation ID | Attempt token | Pinned input |
+|---|---|---|---|
+| Ordinary delivery retry | Same | Same | Same |
+| Authorized takeover | Same | Replaced | Same |
+| Next exchange after resolution | New | New | Newly selected |
 
 Because the question stays the same across a retry or a takeover, the Kernel checks a late Outcome against what was pinned:
 
@@ -385,37 +327,38 @@ The Outcome is a proposal until this procedure accepts it. Each position in the 
 
 - Authentication comes before anything is read, so an unauthenticated caller learns nothing. Copying the caller's own fields at entry reads no Execution state.
 - The duplicate lookup comes before fresh validation. So a retried Outcome gets the same answer it got the first time, even if policy has changed since.
-- The exchange is checked before submission authority. So a superseded attempt is refused as stale, which is what it is, rather than as unauthorized.
-- Submission authority is checked before content validation decides a refusal or discloses its diagnostics.
+- The exchange is checked before the attempt token. So a proposal for an exchange that is no longer current is refused as stale, which is what it is, rather than for its token.
+- The attempt token is checked before content validation decides a refusal or discloses its diagnostics.
 - The commit is a single atomic step. So no observer can ever see acknowledged Events without the progress that accounted for them, or progress without the intents it proposed.
 
-The Kernel validates one owned snapshot of each value it accepts: a private copy taken before validation, checked by [core admission](../core/values.md#canonical-bytes-core), the strict check that accepts only exact canonical bytes. Validating may compute diagnostics, the details of what is wrong with the content, early. That does not move a content refusal, or its disclosure, ahead of the submission authority check.
+The Kernel validates each value once, at ingress, as JSON within its size limit. Two values are equal when their [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) canonical bytes are equal. Validating may compute diagnostics, the details of what is wrong with the content, early. That does not move a content refusal, or its disclosure, ahead of the attempt token check.
 
 The Kernel performs these steps in order.
 
 1. **Authenticate.** Authenticate the caller and scope its access to the Execution before inspecting or disclosing any content. Every submission needs this. For a fresh proposal it is not enough (step 3).
 2. **Look for an accepted duplicate.** Look for an already accepted matching Outcome.
-   - An exact duplicate returns its original [receipt](../09-the-reply-is-lost.md). It repeats no mutation or publication, and needs no submission authority.
+   - An exact duplicate returns the answer stored when it was accepted, under [the rule every repeated request follows](requests.md#answering-a-repeated-request). It repeats no mutation or publication, and needs no attempt token.
    - Different content under the accepted identity is a conflict.
    - Only a well-formed [Activation identity](#activation-ids), under the binding's producer-compatible rule, addresses an accepted Outcome. A missing, malformed or unobservable one matches none, and the proposal continues as fresh.
    - This lookup comes before all fresh validation, including after later policy changes or cancellation.
 3. **Validate a new proposal.** Validate the whole submitted Outcome, in three groups, in this order:
-   - *The exchange:* the cancellation fence or a terminal state, the current Activation, the writer epoch and the base progress revision. The *cancellation fence* is the recorded line after which the Kernel accepts no new progress, because a [cancellation](../08-finishing.md) was accepted; [cancellation order](../core/lifecycle.md#cancellation-order) owns it.
-   - *The attempt:* the current attempt's submission authority.
+   - *The exchange:* the cancellation fence or a terminal state, the current Activation and the base progress revision. The *cancellation fence* is the recorded line after which the Kernel accepts no new progress, because a [cancellation](../08-finishing.md) was accepted; [cancellation order](../core/lifecycle.md#cancellation-order) owns it.
+   - *The attempt:* the current attempt token.
    - *The content:* bounded values, unique proposal and emission keys, a supported next step, wait references and completion obligations ([what a `complete` Outcome must account for](../core/lifecycle.md#what-a-complete-outcome-must-account-for)).
 
-   A proposal states which exchange and attempt it answers through three *coordinates*, which the Kernel compares with its records: the Activation identity, the writer epoch and the base progress revision. The refusals follow from the order above.
-   - A proposal that no longer answers the current exchange is refused as stale, whatever authority it presents. Only a current proposal without the current authority is refused as unauthorized.
+   A proposal states which exchange it answers through two *coordinates*, which the Kernel compares with its records: the Activation identity and the base progress revision. It shows which attempt it comes from through the token beside it. The refusals follow from the order above.
+   - A proposal that no longer answers the current exchange is refused as stale, whatever token it presents.
+   - The Kernel keeps the hashes of an unresolved exchange's replaced tokens. A proposal for the current exchange that carries a replaced token comes from a replaced attempt, and is refused as stale too. Only a proposal with no valid token for this exchange, current or replaced, is refused for its token.
    - Only Kernel state and well-formed coordinates decide an exchange refusal.
-   - Each coordinate is checked independently. When no exchange is unresolved, or when a well-formed coordinate does not match the unresolved exchange, the whole proposal is refused as stale. That holds even when another coordinate is missing or malformed, and whatever submission authority or content the proposal carries.
-   - A missing, malformed or unobservable coordinate never establishes staleness. It is a content refusal, reached only after submission authority succeeds.
-   - Capturing the envelope may compute content diagnostics. On a refusal reached before submission authority succeeds, those diagnostics do not decide the refusal, and are neither returned nor kept.
+   - Each coordinate is checked independently. When no exchange is unresolved, or when a well-formed coordinate does not match the unresolved exchange, the whole proposal is refused as stale. That holds even when another coordinate is missing or malformed, and whatever token or content the proposal carries.
+   - A missing, malformed or unobservable coordinate never establishes staleness. It is a content refusal, reached only after the token check succeeds.
+   - Capturing the envelope may compute content diagnostics. On a refusal reached before the token check succeeds, those diagnostics do not decide the refusal, and are neither returned nor kept.
 
    Bind any reference to an Effect in the same Outcome by its local proposal key.
 4. **Commit atomically.** In one step: acknowledge the entire batch; install the progress and its accepted revision; record the Emissions and [output obligations](../06-the-team-follows-along.md) (the promise to keep accepted output available for authorized reading), all Effect intents, the next state, and any wait, deadline or [readiness](waits.md#readiness).
    - The validation and the commit are ordered against cancellation. A check made before a cancellation cannot authorize a commit after it.
    - For `await`, follow the exact internal order in [registering a wait](waits.md#registering-a-wait).
-5. **Return the receipt.** Return the accepted receipt. Dispatchers and output readers act on accepted records.
+5. **Return the answer.** Return the answer stored with the accepted Outcome. Dispatchers and output readers act on accepted records.
 
 ### When a proposal is rejected
 
@@ -431,7 +374,7 @@ The Kernel performs these steps in order.
 - Operation-specific validation, or a policy denial at [admission](../core/actions.md#admission-and-sending), can later settle one accepted intent without discarding the others.
 - A dispatcher acts only on intents that an accepted Outcome committed. It never acts on a proposal or a refused Outcome.
 - It records each physical attempt separately from the intent it serves.
-- An [operating profile](../17-where-it-runs.md) that supports no Effects refuses an Outcome containing one, at whole-envelope validation. No Effect ID, "denied action", admission or settlement record is created for it.
+- A [deployment](../17-where-it-runs.md) whose published settings support no Effects refuses an Outcome containing one, at whole-envelope validation. No Effect ID, "denied action", admission or settlement record is created for it.
 
 ## Deadlines at acceptance
 
@@ -446,8 +389,8 @@ An Outcome is one of several decisions in which the Kernel commits a group of fa
 
 | Decision | Facts committed together | Detailed owner |
 |---|---|---|
-| Create/input | Identity/content, input, applicable readiness | [Creation](requests.md#creating-an-execution) |
-| Dispatch intent | Pinned exchange, batch reservation and current attempt | [Before sending](#before-sending) |
+| Create/input | Request identity, fingerprint and stored answer; content and input; applicable readiness | [Creating an Execution](requests.md#creating-an-execution) and [sending input](requests.md#sending-input-to-an-execution) |
+| Dispatch intent | Pinned exchange, batch reservation, current attempt and the hash of its attempt token | [Before sending](#before-sending) |
 | Outcome | Acknowledgment, progress, output, intents and next state | [Accepting an Outcome](#accepting-an-outcome) and [registering a wait](waits.md#registering-a-wait) |
 | Action admission | Current policy/consent decision and attempt intent | [Authority](../core/authority.md) |
 | Action settlement | Evidence, action observation, Event and applicable readiness | [Actions](../core/actions.md) |
