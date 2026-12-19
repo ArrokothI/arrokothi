@@ -9,11 +9,11 @@ The names on this page fix what must be told apart, and on what basis. They neve
 | Term | Meaning |
 | --- | --- |
 | Trusted ingress | The authenticated entry path where the [Kernel](../01-starting-a-report.md) establishes who is calling. |
-| Request identity | Who sent a request, what it targets, and its [request key](../09-the-reply-is-lost.md). A request key alone never identifies a request. Other keys are always qualified, such as a Runtime's proposal key for an [Effect](../core/actions.md#effect). |
+| Request identity | Who sent a request, what it targets, and its [request key](../09-the-reply-is-lost.md). A request key alone never identifies a request. Other keys are always qualified, such as a Runtime's proposal key for an [Effect](effects.md#accepting-an-effect). |
 | Fingerprint | A hash of a request's content, taken over its [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) canonical bytes. |
 | Stored answer | The answer the Kernel gave a request when it accepted it, including any revision or position that answer names. The Kernel keeps it with the request identity and the fingerprint. |
 | Authority scope | The authority a create request selects, such as `weekly-reports`. It is never the caller's whole list of permissions. |
-| Authority binding | What an [Execution](../01-starting-a-report.md) holds from creation on. It links the Execution to the [principals](../05-the-editor-approves.md) it acts for, and bounds what may be done on their behalf. [Principal and authority](../core/authority.md#principal-and-authority) owns its rules. |
+| Authority binding | What an [Execution](../01-starting-a-report.md) holds from creation on. It links the Execution to the [principals](../05-the-editor-approves.md) it acts for, and bounds what may be done on their behalf. [Principal and authority](authority.md#terms) owns its rules. |
 | Atomic decision | A set of facts the Kernel commits together or not at all. [Atomic decisions](exchange.md#decisions-the-kernel-commits-atomically) lists each kind. |
 | Acceptance position | The order of accepted facts within the record that owns them. It is enough to resume a read, and to say which of two decisions from the same authority came first. It is not a clock. |
 | Disposition | An [Event](../03-waiting-for-the-editor.md)'s own record of what has happened to it so far ([the mailbox](waits.md#the-mailbox)). |
@@ -35,7 +35,7 @@ An [operation](../04-publishing-the-report.md) is a named, versioned, pre-declar
 | Accepted progress revision | The Kernel, whenever it accepts replacement progress | Is this proposal built on the progress currently accepted, or on a superseded one? | A1's Outcome installs draft 1 as revision 1; A3's installs draft 3 as revision 3 |
 | Base progress revision | The Activation, copying the accepted version this exchange starts from | Which starting point was this answer computed against? | A4, and any replacement attempt at it, starts from revision 3 |
 | Definition and Runtime contract version | The publisher of the code, or of the integration | Which program is this, and how is this exchange read, including the format its progress is stored in? | The exact report program week 37 was created with, and how its Driver reads each exchange and the saved draft |
-| Operation and schema revision | The operation's owner | Which contract were these arguments validated and approved under? | The version of `publish_report` under which the editor approved publishing this draft |
+| Operation and schema version | The operation's owner | Which contract were these arguments validated and approved under? | The version of `publish_report` under which the editor approved publishing this draft |
 | Resource and state revision | The resource service, when its value changes | Is the value still the one this decision assumed? | The version of the stored draft the approval named; an edit after approval makes it a different value |
 | Action evidence revision | The trusted settlement or reconciliation path | What is known now, without rewriting what was known before? | The service's response that the report was published, accepted as evidence. In [chapter 12](../12-the-service-may-have-published.md)'s variation the call times out: the evidence is first unknown, and reconciliation later adds a new evidence revision saying it happened, leaving the unknown the Runtime already saw as it was |
 
@@ -105,9 +105,9 @@ Where each created fact is read later:
 |---|---|
 | Execution ID | Every later request that names this Execution. Besides creating it, the application can do three things to an Execution: send it input, inspect it and cancel it |
 | Definition and Runtime contract versions | [Dispatch](exchange.md#before-sending), which pins them into every Activation, and [recovery](../core/state-and-recovery.md#compatibility-and-migration), which checks them before restored progress runs |
-| Authority binding | [Authority](../core/authority.md), whenever this Execution asks for a mediated action |
+| Authority binding | [Authority](authority.md), whenever this Execution asks for a mediated action |
 | Initial input | [Batch selection](waits.md#selecting-the-batch), because it sits in the mailbox as the first candidate for the first Activation |
-| Execution deadline, when set | The Execution's deadline timer, whose accepted expiry runs the same [cancellation](../core/lifecycle.md#cancellation-order) as an explicit request |
+| Execution deadline, when set | The Execution's deadline timer, whose accepted expiry runs the same [cancellation](lifecycle.md#cancelling-an-execution) as an explicit request |
 | Request identity, fingerprint and stored answer | A repeat of the create request, while the stored answer is kept |
 
 <a id="creation-cases"></a>**Cases.**
@@ -121,7 +121,7 @@ Where each created fact is read later:
 | A native session starts before the work, or outlives it | It is not the Execution. It belongs to the Runtime |
 | The process doing the work dies and is replaced | The Execution continues. A process is not an Execution |
 | The work is done on behalf of a user or a tenant | The user or tenant is a principal, an identity work is done on behalf of. It is not the Execution |
-| An Execution creates a [child](../07-asking-others.md) | Not through this path: it proposes an Effect in its [Outcome](../02-who-writes-the-report.md). One stable request identity names one child, however many times the request is repeated, so a lost reply on the parent side does not create a second child. Two things travel with that identity: the parent's correlation to the child, which links the child's outcome to the parent that owns it, and its budget reservation against the finite spawn credits that each accepted child creation consumes. [Child creation](../core/children-and-messages.md#children) owns those rules |
+| An Execution creates a [child](../07-asking-others.md) | Not through this path: it proposes an Effect in its [Outcome](../02-who-writes-the-report.md). One stable request identity names one child, however many times the request is repeated, so a lost reply on the parent side does not create a second child. Two things travel with that identity: the parent's correlation to the child, which links the child's outcome to the parent that owns it, and its budget reservation against the finite spawn credits that each accepted child creation consumes. [Child creation](children.md#creating-a-child) owns those rules |
 
 <a id="creation-open-choices"></a>**Open choices.** A create request has no Execution to target yet. Its request identity combines the caller's context with the request key, so two callers using the same key never collide, and its fingerprint covers the complete creation content. How the caller's context is carried, as one component or two and under what names, is for each implementation to settle. None of this introduces a new durable object, such as a stored "creation request scope". None of it fixes a wire format.
 
@@ -133,7 +133,7 @@ This page's examples fill the caller's context with the caller's authenticated i
 
 **What the Kernel checks, in order.**
 
-1. **Establish the caller.** The Kernel takes who sent the request from trusted ingress. It never takes it from a field inside the payload. A `user_id` written into a message body is content, and [content is not authority](../core/authority.md#content-is-not-authority).
+1. **Establish the caller.** The Kernel takes who sent the request from trusted ingress. It never takes it from a field inside the payload. A `user_id` written into a message body is content, and [content is not authority](authority.md#rules-on-content-that-looks-like-authority).
    - The caller chooses the target and the key text. The caller does not choose who it is.
    - So a request identity never matches across callers.
 2. **Bound what the caller may learn.** Before it consults any record, the Kernel bounds what this caller may see. The bound covers the record's content, and its very existence too.
@@ -171,7 +171,7 @@ This page's examples fill the caller's context with the caller's authenticated i
 | Caller P reuses the request key K of the create request that made Execution E, for input to E | New input, because the target differs. It gets its own Event and its own stored answer, even if its content matches the initial input word for word. Repeating the input returns the input's stored answer; repeating the create request still returns the creation's. The initial Event does not occupy the input's identity (P, E, K). If it did, P's first honest input under K would get a creation's answer for input it never sent, or a conflict with the initial input |
 | A caller compares acceptance positions from two Executions, or from two records that each order their own facts | No order between them is promised |
 | A request's bytes arrived, or its content passed validation | Neither is acceptance, and neither records anything. Only acceptance stores an answer |
-| A stored answer for an accepted Outcome that proposed publishing | It shows that the proposal was accepted. It proves nothing about whether anything was published. [Admission](../core/actions.md#admission-and-physical-action-attempt), the decision that one attempt was authorized, and [settlement](../core/actions.md#settlement-and-reconciliation) record their own decisions. Each stored answer is evidence of its one decision; there is no single answer per Execution |
+| A stored answer for an accepted Outcome that proposed publishing | It shows that the proposal was accepted. It proves nothing about whether anything was published. [Admission](effects.md#admitting-an-action-attempt), the decision that one attempt was authorized, and [settlement](effects.md#settling-an-action-attempt) record their own decisions. Each stored answer is evidence of its one decision; there is no single answer per Execution |
 | An exact repeat of an accepted Outcome arrives after policy changed | It gets the stored answer; [accepting an Outcome](exchange.md#accepting-an-outcome) owns that rule |
 
 **Open choices.** How a stored answer is represented and serialized, and how a request identity is hashed for lookup, are implementation choices. These rules fix only which decision a stored answer names, and what it is, and is not, evidence of. <!-- OPEN(implementation): stored-answer serialization (the old pages called it a receipt) and token representation, and how a request key is hashed for lookup. The architecture fixes only which decision a stored answer names and what it is evidence of; the representations are settled by each implementation for itself. The in-process binding's choice, recorded in BASELINE #request-identity-api: a receipt is a structured record of its boundary, an opaque token and the owning Execution's acceptance position, and lookup keys length-prefix each identity part rather than hashing it; that binding has no receipt serialization yet, and its choice fixes no universal representation. An implementation that settles any of them: record its answer here as that implementation's choice, with a pointer to where it is written down, and leave this marker in place. Only a later decision to fix a representation architecturally deletes it. open-choices.md §4; WS §2 -->
@@ -182,7 +182,7 @@ This page's examples fill the caller's context with the caller's authenticated i
 
 **What the Kernel checks, in order.**
 
-1. **Check that the caller may reach the destination.** The caller is established at trusted ingress. Sending input is a [separate power](../core/authority.md#establish-identity-at-trusted-ingress) from creating or inspecting, and the caller needs it for this Execution.
+1. **Check that the caller may reach the destination.** The caller is established at trusted ingress. Sending input is a [separate power](authority.md#establishing-who-is-asking) from creating or inspecting, and the caller needs it for this Execution.
    - A caller with no view of the Execution learns nothing from the refusal. The refusal is the same as for an Execution that does not exist, in wording and in shape.
    - A caller that can see the Execution but may not send to it is refused too. These rules do not fix the form of that refusal.
    - This holds on a retry too.
@@ -212,8 +212,8 @@ Because these facts commit together, a restart finds the Event and its readiness
 
 | Situation | Answer |
 | --- | --- |
-| Input the Execution accepted before it ended, and never processed | It is not refused after the fact. Under [lifecycle](../core/lifecycle.md) it receives a [terminal disposition](waits.md#the-mailbox), which records that nobody will process it |
-| Authenticated evidence about an action the Execution started | It is not ordinary input. It updates the action's record under [actions](../core/actions.md), and the Execution stays ended |
+| Input the Execution accepted before it ended, and never processed | It is not refused after the fact. Under [lifecycle](lifecycle.md) it receives a [terminal disposition](waits.md#the-mailbox), which records that nobody will process it |
+| Authenticated evidence about an action the Execution started | It is not ordinary input. It updates the action's record under [actions](effects.md), and the Execution stays ended |
 
 **Open choices.** None.
 

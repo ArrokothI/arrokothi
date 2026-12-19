@@ -20,9 +20,9 @@
 **How they work together.**
 
 1. The agent builds A3's context: the brief, the final figures, the editor's correction, and a note it left itself.
-2. The projection shows `publish_report` revision 2 as "Publish this week's report".
-3. While week 37 runs, the team publishes `publish_report` revision 3.
-4. The model answers with "Publish this week's report". *Weekly report* v3 pins revision 2, so for all of week 37 the name means revision 2. Only a later blueprint version can move it to revision 3.
+2. The projection shows `publish_report` version 2 as "Publish this week's report".
+3. While week 37 runs, the team publishes `publish_report` version 3.
+4. The model answers with "Publish this week's report". *Weekly report* v3 pins version 2, so for all of week 37 the name means version 2. Only a later blueprint version can move it to version 3.
 
 **What you can now predict.** Two inferred claims about the editor's preferences contradict each other. Each keeps its source, so the agent can tell where each came from, and correcting one keeps the earlier claim explainable.
 

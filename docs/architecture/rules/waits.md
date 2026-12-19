@@ -48,7 +48,7 @@ The category comes from the trusted path that accepted or minted the Event. It n
 - An Event in the mailbox is in one of three conditions:
   - no disposition yet: it is unacknowledged and available for a later batch;
   - acknowledged: an accepted [Outcome](../02-who-writes-the-report.md) accounted for it;
-  - a **terminal disposition**: a record that the Execution [ended](../core/lifecycle.md) before this input was processed.
+  - a **terminal disposition**: a record that the Execution [ended](lifecycle.md) before this input was processed.
 - Each disposition is a fact about one Event, recorded against that Event alone.
 - No single cursor marks "everything before here has been handled". So no Event is marked handled because something newer was.
 - An Event left out of a batch stays unacknowledged when that batch's Outcome is accepted. A later batch can still carry it.
@@ -117,7 +117,7 @@ The category comes from the trusted path that accepted or minted the Event. It n
 
 - A wait is a Runtime-declared need for a Kernel-visible observation, registered by an accepted Outcome that proposes `await`.
 - It contains two finite lists of rules, an optional deadline, and a **generation** that identifies this one registration.
-- The two lists are *dependency alternatives*, which match trusted Events other than timeouts, such as a service's result, and *declared input subscriptions*, which match named classes of application input.
+- The two lists are *dependency alternatives*, which match trusted Events other than timeouts, such as a service's result, and *declared input classes*, which match named kinds of application input.
 - Each rule in either list is a *selector*: a rule for testing arriving Events against the wait.
 
 Sketched, not as a wire schema:
@@ -125,12 +125,12 @@ Sketched, not as a wire schema:
 ```text
 wait
   dependency alternatives      [ { correlation: "publish-P" } ]      any one may match
-  declared input subscriptions [ "editor-correction" ]               a class of application input
+  declared input classes       [ "editor-correction" ]               a kind of application input
   deadline                     optional
   generation                   this registration
 ```
 
-- One wait can hold both kinds of list. This is not a general publish-and-subscribe service.
+- One wait can hold both lists. A wait is not a general publish-and-subscribe service.
 - A generation belongs to the registration, not to the work being awaited. A later, similar wait is a new generation, even if it waits on the same external thing.
 - Generations let the Kernel recognize artifacts made for one registration, above all a timer, after that registration has been retired and replaced.
 
@@ -157,10 +157,10 @@ An Outcome that proposes [Effects](../04-publishing-the-report.md) may instead n
 
 - [Outcome acceptance](exchange.md#accepting-an-outcome) binds that reference to the Effect ID.
 - Which Events a bound reference matches is not fixed yet. It will be fixed together with how Effect results arrive.
-- Until then, a wait made up only of such references, with no other alternative and no input subscription, ends only by its deadline or by cancellation.
-- In a wait that also has other alternatives or input subscriptions, those keep their eligibility and can end it as usual.
+- Until then, a wait made up only of such references, with no other alternative and no input class, ends only by its deadline or by cancellation.
+- In a wait that also has other alternatives or input classes, those keep their eligibility and can end it as usual.
 
-A declared input subscription names a class of ordinary application input that may wake this wait.
+A declared input class names a kind of ordinary application input that may wake this wait.
 
 - It matches a declared application-input class by identity equality.
 - How a class is spelled is up to the implementation.
@@ -190,22 +190,22 @@ An Event is eligible to end a wait according to its source category first. Only 
 
 | Source category | Eligible exactly when |
 | --- | --- |
-| Ordinary application input | At least one declared input subscription matches |
+| Ordinary application input | At least one declared input class matches |
 | Kernel [timeout Event](#timeout-events) | Never through matching; expiry supplies it as a mandatory member of the next batch |
 | Every other trusted Kernel Event (settlement, child result, peer message, and so on) | At least one dependency alternative matches |
 
 - A kind string cannot change the category.
-- A dependency alternative cannot bypass the subscription requirement for application input.
-- A subscription cannot match a peer message or a settlement.
+- A dependency alternative cannot bypass the input-class requirement for application input.
+- An input class cannot match a peer message or a settlement.
 - Application input is untrusted and freely shaped. If it could satisfy a dependency alternative, any caller who learned a correlation ID could imitate a service's settlement and wake a wait meant for the real one.
 - Kernel-minted and routed Events are already trusted, so their selectors can safely use identity, kind and correlation.
 - Deciding by the arrival path keeps the two apart even when the payloads are identical.
 
 Examples, where a [child](../07-asking-others.md) is an Execution created and owned by another Execution, and a peer is another existing Execution:
 
-- Waiting for child C and for an application correction uses a child-result dependency plus a correction subscription.
+- Waiting for child C and for an application correction uses a child-result dependency plus a correction input class.
 - Waiting for a peer's question uses a peer-message dependency.
-- "Continue when the editor replies" can be a subscription-only wait, with no dependencies.
+- "Continue when the editor replies" can be a wait with only an input class, and no dependencies.
 - Choosing `kind: external.input` as a dependency alone does not wake on ordinary application input.
 
 ## Registering a wait
@@ -221,7 +221,7 @@ These are ordered evaluations, not four separately observable commits. Three con
 
 - An eligible Event already accepted wins over an already-due deadline, so that path creates no timeout.
 - The current batch cannot wake the wait it just registered, because step 1 acknowledges it first.
-- The check in step 2 applies to subscription-only waits too.
+- The check in step 2 applies to waits with only input classes too.
 
 ## Ending a wait
 
@@ -244,15 +244,15 @@ Four triggers end a wait and make the Execution ready. Each commits its facts to
 | The current live generation expires | A Kernel timeout Event, plus retiring the wait, plus deadline readiness | That timeout Event |
 
 - In the second row, the wake belongs to the Event's acceptance at its destination.
-- A child's [routing obligation](../core/observing.md#observation-cursor-and-routing), its recorded duty to deliver its result later, cannot wake the parent on its own.
+- A child's [routing obligation](children.md#routing-a-childs-result), its recorded duty to deliver its result later, cannot wake the parent on its own.
 - Readiness starts only when the Event actually exists at the destination. Durable routing may bridge the two transactions.
-- [Cancellation](../08-finishing.md), including cancellation when the Execution's own deadline expires, also ends a live wait. It creates no wait-ended readiness and permits no further Activation. [Cancellation order](../core/lifecycle.md#cancellation-order) owns it.
+- [Cancellation](../08-finishing.md), including cancellation when the Execution's own deadline expires, also ends a live wait. It creates no wait-ended readiness and permits no further Activation. [Cancellation order](lifecycle.md#cancelling-an-execution) owns it.
 
 ### Arrivals after the wait ended
 
 - Events that arrive while the Execution is `READY` or `RUNNING` create no further wait-ended readiness. They do not change a batch already reserved.
 - [Sending input](requests.md#sending-input-to-an-execution) owns the refusal of new ordinary input to a terminal Execution.
-- Late evidence that is still permitted follows its terminal disposition under [lifecycle](../core/lifecycle.md).
+- Late evidence that is still permitted follows its terminal disposition under [lifecycle](lifecycle.md).
 - Only retiring a live or newly created registration can create wait-ended readiness.
 - Generation fencing applies to artifacts a wait created, such as timers. It does **not apply to ordinary authenticated results**.
 - A late result stays an accepted fact in the mailbox. It can match a later wait that is explicitly correlated to it. It is not discarded because an earlier wait ended.
@@ -262,14 +262,14 @@ Four triggers end a wait and make the Execution ready. Each commits its facts to
 - A **timeout Event** is a Kernel-minted observation that one wait generation expired.
 - It has a stable Event identity, a destination, a distinct timeout class, exact correlation to its generation, and trusted timer provenance.
 - It is an ordinary Event, because every member of a batch is an accepted Event. It is acknowledged, disposed of and ordered like every other member.
-- It is a mandatory member of the next batch. No dependency alternative or subscription selects it, and nothing needs to.
+- It is a mandatory member of the next batch. No dependency alternative or input class selects it, and nothing needs to.
 - The Kernel knows which wait expired because it minted the timeout for that generation. That correlation also makes a timer for a replaced registration recognizable as stale.
 - Expiry creates at most one timeout Event per generation.
 - A timer that fires more than once creates no second Event, readiness or logical timeout.
 - A timer for a retired or replaced generation does nothing.
 - Accepting a timeout is bookkeeping inside the Kernel. No caller sent it, so it has no request key and no [stored answer](requests.md#answering-a-repeated-request) for a caller.
 - A timeout Event says that a deadline passed, and nothing else. It says nothing about whether the external work succeeded.
-- The work may have succeeded a moment later, may have failed, or may be in an unknown state that only [settlement or reconciliation](../core/actions.md#settlement-and-reconciliation) can resolve.
+- The work may have succeeded a moment later, may have failed, or may be in an unknown state that only [settlement or reconciliation](effects.md#settling-an-action-attempt) can resolve.
 
 ## The batch after a wait
 
@@ -316,14 +316,14 @@ Races:
 
 - If R ends the live wait *before* its timer is accepted, the timer is stale and no T exists.
 - If T was accepted first, a later R does not retract it. Both facts survive, and neither establishes that the external work failed.
-- If [cancellation](../core/lifecycle.md#cancellation-order) wins before reservation, every unacknowledged Event receives a terminal disposition and no Activation is dispatched.
+- If [cancellation](lifecycle.md#cancelling-an-execution) wins before reservation, every unacknowledged Event receives a terminal disposition and no Activation is dispatched.
 
 ## The three clocks
 
 | Clock | The question it bounds | What expiry does |
 | --- | --- | --- |
 | Wait deadline | How long one wait registration stays open | Ends that wait and produces a [timeout Event](#timeout-events) |
-| Execution deadline | How long the logical Execution may live | Sends the Execution into ordered [cancellation](../core/lifecycle.md#cancellation-order) |
+| Execution deadline | How long the logical Execution may live | Sends the Execution into ordered [cancellation](lifecycle.md#cancelling-an-execution) |
 | [Scheduler lease](../11-a-machine-restarts.md) | How long one worker's exclusive claim on advancing the Execution lasts | Lets [recovery](../core/state-and-recovery.md) inspect the claim and, if warranted, reassign it |
 
 - These are the three clocks the Kernel's own rules turn on. They are not an inventory of every timer in a deployment.
@@ -342,7 +342,7 @@ Races:
 - An Execution deadline expiring is a cancellation, not a wake.
 - Expiry runs through the same control path as an application's cancellation request. So it is ordered against [Outcome acceptance](exchange.md#accepting-an-outcome) the same way: whichever decision the Kernel accepted first wins outright.
 - Unlike a wait deadline, it mints no timeout Event and leads to no further Activation.
-- An Execution that was `WAITING` ends up [cancelled](../core/lifecycle.md#cancellation-order), not runnable.
+- An Execution that was `WAITING` ends up [cancelled](lifecycle.md#cancelling-an-execution), not runnable.
 
 ### Scheduler lease
 
@@ -374,7 +374,7 @@ A [human input request](../07-asking-others.md) is an Effect that fixes:
 
 The Kernel accepts the request's intent and the wait for its answer together, in the same Outcome. Then:
 
-- If [admission](../core/actions.md#admission-and-physical-action-attempt) authorizes the request, exactly one request opens. It is stored durably, so it can be found again for as long as the deployment's retention keeps it.
+- If [admission](effects.md#admitting-an-action-attempt) authorizes the request, exactly one request opens. It is stored durably, so it can be found again for as long as the deployment's retention keeps it.
 - If admission is denied or refused, the Kernel creates an observation correlated to the request. Otherwise the wait would hang on a request that never opened, until its deadline, or forever if it has none.
 
 Permission to create or disclose the request is separate from eligibility to respond to it. How the request is shown to people belongs to the application's interface and authentication.
