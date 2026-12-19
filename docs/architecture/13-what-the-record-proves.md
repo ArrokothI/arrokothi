@@ -10,14 +10,14 @@
 
 **Names it introduces.**
 
-- **Evidence**: a kept record that supports one specific claim. Here: the consent bound to draft 3's exact request, the admission, the attempt and the service's answer.
+- **Evidence**: a kept record that supports one specific claim. Here: the consent bound to draft 3's exact request, the admission, the action attempt and the service's answer.
 - **Inspection**: reading an Execution's accepted record, by those allowed to.
 - **Retention**, **pin** and **tombstone**: how long each kind of record is kept; a hold that stops a record from being deleted while something still needs it; and what is kept after a request's content is deleted, enough to recognize a repeat but not to restore the content.
 
 **How they work together.**
 
 1. The auditor inspects week 37's history.
-2. The consent names draft 3's exact request. The admission, the attempt and the settlement each point to it. Together they answer the question.
+2. The consent names draft 3's exact request. The admission, the action attempt and the settlement each point to it. Together they answer the question.
 3. What the record cannot show, it does not claim. For example, the consent shows that the editor said yes to this exact request. It does not show that the editor read every line.
 
 **What you can now predict.** Some of week 37's records are past retention by the time the auditor asks. What remains still answers some questions, and the auditor can tell which ones it no longer answers.
