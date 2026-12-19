@@ -10,9 +10,9 @@ The factory sits on top. It lets people, including people who have never built a
 
 Restarted on 2026-12-15. This repository currently holds design documents only:
 
-- [mental-model/](mental-model/README.md): the architecture, being thinned to what version 1 needs.
+- [docs/](docs/README.md): articles on how to think about ArrokothI, the architecture, the version roadmap, research and the writing style.
 
-Code comes next. Until the first level-2 edit pass lands, some links in `mental-model/` still point at `docs/` pages that live in the archived repository.
+Code comes next.
 
 ## History
 

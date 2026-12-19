@@ -1,6 +1,6 @@
 # AGENTS.md — ArrokothI repository instructions
 
-ArrokothI is a thin execution layer for agents and workflows, plus an agent/workflow factory on top of it. Read [README.md](README.md) first, then [mental-model/README.md](mental-model/README.md).
+ArrokothI is a thin execution layer for agents and workflows, plus an agent/workflow factory on top of it. Read [README.md](README.md) first, then [docs/README.md](docs/README.md).
 
 ## Current phase
 
@@ -8,11 +8,11 @@ The project restarted on 2026-12-15. The earlier implementation and its process 
 
 The work in this phase:
 
-1. Thin the level-2 architecture pages (`kernel.md`, `runtime.md`, `driver.md`, `deployment.md`) to what version 1 promises. Move deferred material to a clearly labelled "later" section; do not delete it.
-2. Draft the factory documents: an intent page and a function catalog.
+1. Rewrite the documents under `docs/` to the [style sheet](docs/maintenance/style.md). Architecture pages state the goal; version scope lives only in the [roadmap](docs/plan/roadmap.md), and claims ArrokothI no longer makes live only in [withdrawn claims](docs/plan/withdrawn.md).
+2. Run the two-day spike described in the roadmap.
 3. Build the thin execution layer, importing existing open-source pieces wherever they are good enough.
 
-The owner proofreads every change to `mental-model/`. Propose those changes on a branch; do not merge them yourself.
+The owner reads every change to `docs/articles/` and `docs/architecture/`. Propose those changes on a branch; do not merge them yourself.
 
 ## Principles
 
