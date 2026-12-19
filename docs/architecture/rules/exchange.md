@@ -27,7 +27,7 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
 - A Runtime that already has filesystem or network access can act without asking. No Kernel decision reaches what it does with that access.
 - Stopping that takes one of two guarantees. Mediation is the Kernel's: route the action through the Kernel. Physical isolation is the deployment's: take the access away.
 - Logging what the Runtime did is neither guarantee.
-- [Exposure and mediation](../core/authority.md#exposure-and-mediation) owns all three ideas.
+- [Exposure and mediation](authority.md#rules-on-exposure-mediation-and-native-action) owns all three ideas.
 
 ### The Runtime
 
@@ -173,9 +173,9 @@ Three other operations are also, in plain English, a dispatch or a delivery. Eac
 
 | Operation | What it does | Owner |
 | --- | --- | --- |
-| Action dispatch | Sends a mediated action toward an external service | [Admission and physical action attempt](../core/actions.md#admission-and-physical-action-attempt) |
-| Destination-mailbox acceptance | Makes sending a message successful | [Message request and correlation](../core/children-and-messages.md#message-request-and-correlation) |
-| External output delivery | Gets accepted output to somebody outside the protocol | [External delivery](../core/observing.md#external-delivery) |
+| Action dispatch | Sends a mediated action toward an external service | [Admission and physical action attempt](effects.md#admitting-an-action-attempt) |
+| Destination-mailbox acceptance | Makes sending a message successful | [Message request and correlation](children.md#sending-a-message) |
+| External output delivery | Gets accepted output to somebody outside the protocol | [External delivery](output.md#rules-for-a-channel-adapter) |
 
 Bare "Execution delivery" names none of them and is not written.
 
@@ -188,7 +188,7 @@ Two identities answer two questions about any answer that arrives. The Activatio
 - A [Runtime attempt](../10-two-workers-one-question.md) is the currently authorized effort to perform one unresolved Activation.
 - It is a separate identity from the Activation because one question can outlive more than one effort to answer it.
 - A Runtime attempt is not a model call, a conversation turn or a native run. How attempts line up with the Runtime's own runs and sessions is the Driver's mapping to declare.
-- A *physical action attempt* is one invocation of a mediated action by a trusted adapter. [Admission](../core/actions.md#admission-and-physical-action-attempt) defines it.
+- A *physical action attempt* is one invocation of a mediated action by a trusted adapter. [Admission](effects.md#admitting-an-action-attempt) defines it.
 - The two kinds of attempt are not nested sizes of one idea. A Runtime attempt is an effort to answer the Kernel's question. A physical action attempt is an effort to change something in the world.
 - Each kind is guarded against stale attempts separately, and they fail for unrelated reasons.
 
@@ -236,7 +236,7 @@ The token adds a power and replaces none.
 
 - A fresh Outcome needs an authenticated caller who may see the Execution, and the current token.
 - Seeing the Execution without the token is not enough.
-- Holding the [separate power](../core/authority.md#establish-identity-at-trusted-ingress) that control commands such as takeover require is not enough either. [Inspection is not control](../core/observing.md#inspection-grows-with-the-supported-mechanism).
+- Holding the [separate power](authority.md#establishing-who-is-asking) that control commands such as takeover require is not enough either. [Inspection is not control](../core/observing.md#inspection-grows-with-the-supported-mechanism).
 - Exception: an exact replay of an already accepted Outcome needs no token, because it accepts nothing. [Accepting an Outcome](#accepting-an-outcome) fixes where the check sits.
 
 The Kernel stores only a hash of the token, so the token survives a Kernel restart. Redelivery after recovery keeps the same attempt's token valid, and a replaced attempt's token stays dead. This settles how an attempt's right to answer survives a restart, which was open before ([W10](../../plan/withdrawn.md#w10)).
@@ -295,7 +295,7 @@ An implementation that merges any two of the three operations cannot say what a 
 
 ### All of it or none of it
 
-- The parts of an Outcome describe one decision the Runtime made: its progress, the acknowledgment of the Events it accounted for, the output it produced, and the [action intents](../core/actions.md#logical-action-and-intent) it proposed.
+- The parts of an Outcome describe one decision the Runtime made: its progress, the acknowledgment of the Events it accounted for, the output it produced, and the [action intents](effects.md#accepting-an-effect) it proposed.
 - An *acknowledgment* is the record that the Runtime took an Event into account. Action intents become obligations to carry out their Effects once accepted.
 - An accepted Outcome advances every one of those facts. A rejected Outcome advances none of them.
 
@@ -312,7 +312,7 @@ An implementation that merges any two of the three operations cannot say what a 
 | --- | --- |
 | `continue` | There is more to do and nothing to wait for. The Execution becomes eligible for another Activation right away. |
 | `await` | The Runtime cannot go further until something arrives that the Kernel can observe. The Outcome carries the [wait](../03-waiting-for-the-editor.md) that says what. |
-| `complete` | The work is finished, with a result. The Kernel checks this claim rather than taking it on trust. [Completion is an accounting check](../core/lifecycle.md#completion-is-an-accounting-check) says what it is checked against. |
+| `complete` | The work is finished, with a result. The Kernel checks this claim rather than taking it on trust. [Completion is an accounting check](lifecycle.md#accepting-completion) says what it is checked against. |
 | `fail` | The work ended without a result. Like `complete`, it ends this logical lifetime. By itself it says nothing about work still running elsewhere. |
 
 ### Other traffic is not an Outcome
@@ -342,9 +342,9 @@ The Kernel performs these steps in order.
    - Only a well-formed [Activation identity](#activation-ids), under the binding's producer-compatible rule, addresses an accepted Outcome. A missing, malformed or unobservable one matches none, and the proposal continues as fresh.
    - This lookup comes before all fresh validation, including after later policy changes or cancellation.
 3. **Validate a new proposal.** Validate the whole submitted Outcome, in three groups, in this order:
-   - *The exchange:* the cancellation fence or a terminal state, the current Activation and the base progress revision. The *cancellation fence* is the recorded line after which the Kernel accepts no new progress, because a [cancellation](../08-finishing.md) was accepted; [cancellation order](../core/lifecycle.md#cancellation-order) owns it.
+   - *The exchange:* the cancellation fence or a terminal state, the current Activation and the base progress revision. The *cancellation fence* is the recorded line after which the Kernel accepts no new progress, because a [cancellation](../08-finishing.md) was accepted; [cancellation order](lifecycle.md#cancelling-an-execution) owns it.
    - *The attempt:* the current attempt token.
-   - *The content:* bounded values, unique proposal and emission keys, a supported next step, wait references and completion obligations ([what a `complete` Outcome must account for](../core/lifecycle.md#what-a-complete-outcome-must-account-for)).
+   - *The content:* bounded values, unique proposal and emission keys, a supported next step, wait references and completion obligations ([what a `complete` Outcome must account for](lifecycle.md#accepting-completion)).
 
    A proposal states which exchange it answers through two *coordinates*, which the Kernel compares with its records: the Activation identity and the base progress revision. It shows which attempt it comes from through the token beside it. The refusals follow from the order above.
    - A proposal that no longer answers the current exchange is refused as stale, whatever token it presents.
@@ -367,11 +367,11 @@ The Kernel performs these steps in order.
 - The Kernel records the reason. It never silently drops the proposal or retries it endlessly.
 - Exception: an invalid response from the current Runtime that cannot be classified does not simply get rejected. It ends or holds the exchange, under a protocol-failure or recovery decision that can be inspected.
 - In every case, rejection does not roll back native mutations.
-- [What a losing Outcome leaves behind](../core/lifecycle.md#what-a-losing-outcome-leaves-behind) owns what an exact retry returns when the Outcome was rejected because a cancellation was accepted first. Do not confuse it with a retry of an already accepted Outcome.
+- [What a losing Outcome leaves behind](lifecycle.md#answering-an-outcome-that-lost-to-a-cancellation) owns what an exact retry returns when the Outcome was rejected because a cancellation was accepted first. Do not confuse it with a retry of an already accepted Outcome.
 
 ### Accepted intents are separate records
 
-- Operation-specific validation, or a policy denial at [admission](../core/actions.md#admission-and-sending), can later settle one accepted intent without discarding the others.
+- Operation-specific validation, or a policy denial at [admission](effects.md#admitting-an-action-attempt), can later settle one accepted intent without discarding the others.
 - A dispatcher acts only on intents that an accepted Outcome committed. It never acts on a proposal or a refused Outcome.
 - It records each physical attempt separately from the intent it serves.
 - A [deployment](../17-where-it-runs.md) whose published settings support no Effects refuses an Outcome containing one, at whole-envelope validation. No Effect ID, "denied action", admission or settlement record is created for it.
@@ -392,9 +392,9 @@ An Outcome is one of several decisions in which the Kernel commits a group of fa
 | Create/input | Request identity, fingerprint and stored answer; content and input; applicable readiness | [Creating an Execution](requests.md#creating-an-execution) and [sending input](requests.md#sending-input-to-an-execution) |
 | Dispatch intent | Pinned exchange, batch reservation, current attempt and the hash of its attempt token | [Before sending](#before-sending) |
 | Outcome | Acknowledgment, progress, output, intents and next state | [Accepting an Outcome](#accepting-an-outcome) and [registering a wait](waits.md#registering-a-wait) |
-| Action admission | Current policy/consent decision and attempt intent | [Authority](../core/authority.md) |
-| Action settlement | Evidence, action observation, Event and applicable readiness | [Actions](../core/actions.md) |
-| Child/message operation | Creation/routing responsibility, correlation, applicable budget | [Communication](../core/children-and-messages.md) |
+| Action admission | Current policy/consent decision and attempt intent | [Authority](authority.md) |
+| Action settlement | Evidence, action observation, Event and applicable readiness | [Actions](effects.md) |
+| Child/message operation | Creation/routing responsibility, correlation, applicable budget | [Communication](children.md) |
 
 - A transaction, a journal or a mature durable store may implement these decisions. Check first [what that store re-runs on its own](../../articles/deployment.md#check-what-a-durable-substrate-retries-on-its-own).
 - Derived queues are allowed. No second source of accepted truth is required.

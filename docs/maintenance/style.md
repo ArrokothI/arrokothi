@@ -39,7 +39,7 @@ A chapter answers one question. Its parts come in this order, and none of them n
 1. **The situation.** Pick up the report where the previous chapter left it, and change one thing. Two to four sentences.
 2. **The names.** Introduce only the names the situation needs. Each gets one or two sentences: what kind of thing it is and what job it does, with the example right there. Bold the name at that one place.
 3. **How they work together.** Follow the example in time order, as numbered steps, a trace or a diagram.
-4. **What you can now predict.** Change one fact and show what changes.
+4. **What you can now predict.** Change one fact and show what changes. The changed story must be possible at that point: check which state the Execution is in, and which Activation could act, before writing what the agent does next.
 5. **Easy to confuse.** At most three points, and only for mistakes a reader would actually make. Each is a quick example and a one-line comparison. This part is optional.
 6. **A link to the exact rules.**
 
@@ -54,10 +54,12 @@ A chapter may leave a rule out. It may not state a rule more broadly than its ru
 - If a condition changes the answer, keep it in a short clause ("while the Kernel still keeps that record"). Otherwise leave the statement out.
 - A clock reaching a deadline is not yet a decision. Say what the Kernel does once the deadline has passed, not what happens at that minute.
 - Every decision the Kernel accepts is in durable storage, so it survives a restart. What may not survive is the Runtime's own unsaved work; say which one a sentence means.
+- A security claim names every condition it rests on. "The publication service needs a key, and the agent holds none, so it cannot publish directly", not "the agent holds no keys, so it cannot act outside". "Hard to guess" is not "cannot be obtained".
 
 ### Names arrive before they are used
 
 - A chapter uses only names the reader already has: from the opening, an earlier chapter, or an earlier sentence of the same chapter. A word is defined before the first sentence that relies on it.
+- A later chapter's topic is mentioned only where the current story needs it, never as a preview.
 - A later idea that must be mentioned gets plain words and a chapter link, not its name: "whoever the Kernel currently allows to answer A1", not "the worker holding the lease".
 - A new fact of the running example, such as a time, a deadline or another Execution, enters at the step where it happens. It never enters in a recap or a list of examples.
 - *Easy to confuse* compares only things the reader already has.
@@ -72,7 +74,7 @@ A chapter may leave a rule out. It may not state a rule more broadly than its ru
 
 A rules page states the exact decisions behind one or two chapters: the order of checks, precedence, crash windows, edge cases and refusals. It uses only names the book has taught, links back to the chapter that teaches each, and tells no story. A reader never needs a rules page to follow the book. Accuracy reviews compare rules pages against their sources for promises that were lost, weakened or strengthened.
 
-- **Move rules; do not restate them.** Splitting sentences, reordering them and turning prose into tables or steps are all fine. Every qualifier stays: which caller (one that can see the work, or one that may send to it), which kind of thing (pre-declared, Kernel-mediated) and which deployment (storage that survives a restart). A shorter sentence that drops one is a changed rule.
+- **Move rules; do not restate them.** Splitting sentences, reordering them and turning prose into tables or steps are all fine. Every qualifier stays: which caller (one that can see the work, or one that may send to it), which kind of thing (pre-declared, Kernel-mediated) and which deployment (storage that survives a restart). A shorter sentence that drops one is a changed rule. So is a list whose *and* became *or*: evidence checked against "the adapter, the provider, the account and the original attempt" is not evidence checked against "the provider or account".
 - **An ordered procedure lists every outcome at its step.** A refusal, a conflict or an expired record that a reader following the steps would meet belongs in that step, not in a paragraph after the list.
 - **Every rule has a home on a rules page.** A chapter may teach a rule, but it is never the rule's only home. A rule whose page is not written yet goes on the nearest existing rules page.
 - **Examples come from the running example.** An example that uses week 37 matches [the running example](example.md) exactly, or names the chapter whose variation it comes from. An example outside week 37 uses plain labels (E, P, child C), not week 37's names. The old architecture pages used other examples, such as `report-17`; never copy them.
@@ -90,7 +92,7 @@ A rules page is read to look something up, so every page has the same layout. It
    - *What it commits:* the facts recorded together in that one decision.
    - *Cases:* a table of situation and answer, for the cases the steps do not make obvious.
    - *Open choices:* the `OPEN` markers that belong to this decision.
-4. **At a glance.** A closing table, situation to answer, for the whole page.
+4. **At a glance.** A closing table, situation to answer, for the whole page. Each row says no more and no less than its section; check the rows again whenever a section changes.
 
 A rule appears on exactly one rules page. Another page that needs it links to it.
 
@@ -118,6 +120,8 @@ A rule appears on exactly one rules page. Another page that needs it links to it
 - **One name per thing.** A defined term is never swapped for a synonym. If a chapter says *Execution*, it does not also say *run*, *job* or *task* for the same thing.
 - **One thing per name.** A word given to one thing is not used for another. *Revision* is the Kernel's numbering of accepted progress; anything a publisher releases, such as a Definition or a Runtime contract, has a *version*.
 - **A defined word keeps its meaning.** Once *wait*, *ready*, *running*, *handled* or another everyday word is a defined term, do not use it in its everyday sense where a reader could take it for the term. "The Kernel hands A1 to the Driver and is free for other work", not "the Kernel hands A1 to the Driver and stops waiting".
+- **A term applies only to its own kind of thing.** States belong to Executions: "while week 37 is `RUNNING` in A3", not "while A3 is `RUNNING`".
+- **Name the permission.** Inspecting an Execution, reading its output, sending it input, cancelling it and approving its actions are separate permissions. Never let one stand for another, as in "those allowed to inspect it can read its drafts".
 - **Defined terms are capitalized** (Execution, Activation, Outcome, Effect, Event).
 - **About six new names per chapter at most.** A chapter that needs more is two chapters.
 - **American spelling.**
@@ -184,6 +188,7 @@ The facts are the same. The second version says one thing per sentence and expla
 2. Draft each chapter from the existing material, which is a source, not a template. Place each definition where it first becomes useful and each exact rule on its rules page. Preserve conditions, exceptions and open choices.
 3. Check coverage in both directions. Every rule in the source pages has a home on a rules page. Everything the coverage map says a chapter teaches, the chapter does teach. Delete a source page only when every one of its rules has moved.
 4. Before review, sweep each draft against this sheet: words that claim every case, names used before they are taught, names glossed again, and example values against [the running example](example.md).
+5. When a decision withdraws or changes something, search every page for each word that carries it, including Terms and At a glance tables, and change only what the decision names. A rule that sits next to a withdrawn one in the same sentence stays.
 
 ## Reviews
 

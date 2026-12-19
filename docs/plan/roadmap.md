@@ -21,13 +21,13 @@ From the mental model, version 1 builds:
 - Output that is retained and can be read again without waking the Execution.
 - Agents that are safe to put on a public website (owner decision 2026-12-19):
   - **Public entry.** A widget uses a publishable key, tied to one published blueprint and the sites allowed to use it. Each visitor gets a token that reaches only their own Execution. Each key has a rate limit, and each Execution and each key per day has a spending cap.
-  - **Keys stay with the execution layer.** A factory-built agent holds no key for an outside service, the model provider's included. Trusted adapters hold them, and every outside action is a declared operation. Model calls go through the execution layer, which meters them against the spending caps.
+  - **Keys stay with the execution layer.** A factory-built agent holds no key for an outside service, the model provider's included. Trusted adapters hold them. The agent loop offers the model only the blueprint's tools, each a declared operation, and turns on none of the model provider's own tools. Model calls go through the execution layer, which meters them against the spending caps.
   - **Fixed arguments.** A blueprint can fix some of a tool's arguments, such as the recipient of an email. The agent fills in only the rest, and the Kernel refuses a proposal that changes a fixed one.
   - **Safe rendering.** The widget shows no remote images from the agent's replies, and links only to allowed domains.
 
 ### How it runs
 
-One backend process holds one Kernel Worker, one Driver and the Runtime code, over a SQLite database on one machine or Postgres on a server. Every decision is committed to that database; in-memory storage is only for tests. Execution is [trusted](../architecture/core/hosts-and-resources.md#trusted-execution): the Runtime runs in the same process without a sandbox. A factory-built agent still cannot act outside except through declared operations, because it holds no keys. The core is written in Python and served over HTTP; the web UI is TypeScript, using a client generated from the service's OpenAPI description.
+One backend process holds one Kernel Worker, one Driver and the Runtime code, over a SQLite database on one machine or Postgres on a server. Every decision is committed to that database; in-memory storage is only for tests. Execution is [trusted](../architecture/core/hosts-and-resources.md#trusted-execution): the Runtime runs in the same process without a sandbox. A factory-built agent still acts outside only through declared operations: it holds no keys, and its model can act only by calling the blueprint's tools. A Runtime written by hand gets no such guarantee without a sandbox. The core is written in Python and served over HTTP; the web UI is TypeScript, using a client generated from the service's OpenAPI description.
 
 ### Where agents run
 
