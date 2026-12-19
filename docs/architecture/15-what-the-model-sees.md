@@ -12,7 +12,6 @@
 
 - **Context**: what a Runtime shows a model for one call: information, plus the tools it may call.
 - **Projection**: the list of operations shown to the model, under names a model handles well.
-- **Invocation binding** and **snapshot**: the record of what each tool name meant for one call, kept so the model's answer is read with the meaning it was given.
 - **View**: what one part of the work is allowed to see.
 - **Structured state**: facts the work asserts and answers for, such as the final figures.
 - **Derived semantic memory**: claims inferred from past work, such as "the editor prefers figures in thousands", kept with their source and open to correction.
@@ -22,12 +21,14 @@
 
 1. The agent builds A3's context: the brief, the final figures, the editor's correction, and a note it left itself.
 2. The projection shows `publish_report` revision 2 as "Publish this week's report".
-3. While the model is thinking, the operation catalog is republished, and the name now points at revision 3.
-4. The model answers with "Publish this week's report". The agent reads it as revision 2, from the snapshot of the call it sent.
+3. While week 37 runs, the team publishes `publish_report` revision 3.
+4. The model answers with "Publish this week's report". *Weekly report* v3 pins revision 2, so for all of week 37 the name means revision 2. Only a later blueprint version can move it to revision 3.
 
 **What you can now predict.** Two inferred claims about the editor's preferences contradict each other. Each keeps its source, so the agent can tell where each came from, and correcting one keeps the earlier claim explainable.
 
 **Easy to confuse.** Showing the model a tool is exposure, not permission (chapter 5).
+
+**Writer's notes.** No invocation bindings or snapshots: the published blueprint version pins its operations' versions ([W14](../plan/withdrawn.md#w14)).
 
 **Exact rules.** `rules/context-and-memory.md`, written with this chapter. Like chapter 14, these patterns are optional.
 

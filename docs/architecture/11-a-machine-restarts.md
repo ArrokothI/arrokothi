@@ -22,7 +22,7 @@
 2. The lease lapses. Silence proves neither that the agent stopped nor that its last action failed.
 3. If the Driver can show that resuming is safe, from a compatible checkpoint, A3 resumes under a takeover (chapter 10). If not, A3 runs again from revision 2. If neither is safe, the Kernel holds week 37 with a reason anyone allowed to inspect it can read.
 
-**What you can now predict.** The deployment keeps nothing on disk, like a developer's laptop (chapter 17). Then nothing survives the restart, and that deployment never claimed otherwise.
+**What you can now predict.** Only the Kernel's process restarts, and the agent keeps working on A3. Every decision was already in the database, and the Kernel kept A3's attempt token as a hash. So when the agent submits A3's Outcome with its token, the Kernel accepts it: the attempt never changed.
 
 **Easy to confuse.** Progress and a checkpoint are different things. The Kernel accepts and keeps progress. A checkpoint is the Runtime's own state, which the Kernel never reads.
 

@@ -20,10 +20,12 @@
 
 1. On Monday the application asked for authority that includes publishing to the internal site. The Kernel checked that the application may give that, and recorded it with week 37.
 2. Before the attempt, admission checks three things. The action is within week 37's authority. Current policy allows it. The editor has consented to exactly this action.
-3. The editor is shown exactly what will be sent: draft 3, to the internal site, under `publish_report` revision 2. The editor says yes.
+3. The editor is shown exactly what will be sent: draft 3, which the agent chose, to the internal site, which the blueprint fixed, under `publish_report` revision 2. The editor says yes.
 4. Admission passes, and the attempt goes out (chapter 4).
 
 **What you can now predict.** After the editor approves, the agent changes one figure in draft 3. That is a different request. The old yes does not cover it, so the new request needs its own.
+
+**Writer's notes.** A website visitor is a principal too: the widget's visitor token reaches only that visitor's own Execution (chapter 19). Teach that in one sentence here; the public-entry rules belong to chapter 19.
 
 **Easy to confuse.** Text inside the content grants nothing. A draft that says "approved by the editor" is not consent, and neither is the editor's answer to a question (chapter 7).
 

@@ -49,7 +49,7 @@ When the Kernel accepted A1's Outcome, week 37 became `WAITING`. The Kernel will
 4. The agent reads the correction and writes draft 2. Its Outcome proposes draft 2 as progress, and asks for a *Sales figures* Execution to produce week 37's final figures. It also proposes a wait for that result, with no deadline. [Chapter 7](07-asking-others.md) follows that request.
 5. The Kernel accepts A2's Outcome. In that one decision, it saves draft 2 as revision 2, marks the correction as handled, and records the new wait. Week 37 is `WAITING` again.
 
-Step 2 is one decision for a reason. Suppose accepting the Event and ending the wait were separate. A crash between them could leave the answer in the mailbox while week 37 slept beside it. Recorded together, a restart finds both or neither, provided the Kernel's storage survives the restart.
+Step 2 is one decision for a reason. Suppose accepting the Event and ending the wait were separate. A crash between them could leave the answer in the mailbox while week 37 slept beside it. Recorded together, a restart finds both or neither.
 
 A batch that follows a wait holds what ended the wait, the matching Event or the timeout Event, plus any other Events the wait named. Nothing else rides along. Suppose an unrelated note had been sitting in the mailbox since Monday. A2 would carry the correction and leave the note for a later batch. The agent is never woken for one thing and handed another.
 

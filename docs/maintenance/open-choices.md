@@ -266,7 +266,7 @@ naming an `OPEN(...)` marker claim that one exists.
   null/typeof without inspecting caller properties. The same BASELINE section records its unit table,
   the budget B = 3,145,728 with its derivation and costliest acceptance found, and the
   `too_much_work` stop. BINDING-01 preserves these wrapper rules; the core owns and validates byte roots and returns its own frozen parse (`concepts/values.md#canonical-bytes-core`). No wrapper realm-hardening claim is added.
-- Receipt serialization / token representation; request-key hashing — `OPEN(implementation)` in
+- Receipt serialization (now the stored answer, [W11](../plan/withdrawn.md#w11)) / token representation; request-key hashing — `OPEN(implementation)` in
   `concepts/identity.md#acceptance-boundary-and-receipt`; WS §2. The in-process binding's choice,
   recorded in BASELINE `#request-identity-api`: a receipt is a structured record of its boundary,
   an opaque token and the owning Execution's acceptance position, and lookup keys length-prefix
@@ -282,7 +282,7 @@ naming an `OPEN(...)` marker claim that one exists.
   engine-allocation qualification.
   The in-process binding's choice is any primitive JavaScript string with exact UTF-16 code-unit
   equality, no length or Unicode-content check; recorded in BASELINE `#outcome-acceptance-api`.
-- Writer-epoch representation, and **whether it resets across a later Activation** —
+- Writer-epoch representation (now the attempt token's, [W10](../plan/withdrawn.md#w10)), and **whether it resets across a later Activation** —
   `OPEN(implementation)` in `concepts/identity.md#writer-epoch`; WS ID-4, K0.2 `K02-R13-01`. The
   in-process binding's choice, recorded in BASELINE `#outcome-acceptance-api`: an integer restarting at
   1 for each new exchange, advanced by exactly 1 per accepted takeover — an *implementation* choice,
@@ -301,10 +301,9 @@ naming an `OPEN(...)` marker claim that one exists.
   one frozen `SubmissionGrant` per writer-epoch attempt, supplied as the third `deliver`
   argument and required back by reference identity. That choice fixes no universal token,
   wire format, remote credential, or K2 policy language.
-- **How submission authority survives a Kernel restart** in a persistent profile, so that
-  redelivery after recovery keeps the same attempt's authority while a superseded attempt's stays
-  dead — `OPEN(K3.2)` in `mechanisms/execution-cycle.md#submission-authority`. The in-process binding
-  has no restart.
+- ~~**How submission authority survives a Kernel restart**~~ — closed 2026-12-19 by
+  [W10](../plan/withdrawn.md#w10): one attempt token per Runtime attempt, stored by the Kernel only
+  as a hash, so it survives a restart and a replaced attempt's token stays dead.
 - Wait generation representation; declared-input-subscription spelling — `mechanisms/waits.md#declare-what-can-wake-the-execution`,
   WS W-9/§5. WS assigns the subscription spelling to K1.3. The in-process binding's choice, recorded
   in BASELINE `#waits-timers-and-cancellation-api`: a per-Execution integer from 1, one per accepted

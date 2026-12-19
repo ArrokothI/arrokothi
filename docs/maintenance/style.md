@@ -29,7 +29,7 @@ The architecture is one book, *Introduction to ArrokothI*. Its [opening](../arch
 - **One running example.** Every chapter follows week 37's report. [The running example](example.md) records its history. A chapter in Parts I and II reveals more of that history. A chapter in Parts III and IV changes exactly one fact, and says which.
 - **Each name is taught once,** in the chapter where it is first needed. Later chapters use it with a link at its first use in that chapter, plus a few words of reminder: "the Outcome, the Runtime's proposed answer, …".
 - **Visible behavior first, mechanism later.** A chapter may state a later chapter's result in plain words: "the Kernel checks permission before each attempt; chapter 5 explains how". It never uses a later chapter's vocabulary.
-- **True at its depth.** A sentence may leave detail for later, but it may not leave out a condition that changes the answer. A promise to survive a restart says which storage survives; how that storage works can wait.
+- **True at its depth.** A sentence may leave detail for later, but it may not leave out a condition that changes the answer. A promise that something is decided once says while the record is kept; how long it is kept can wait.
 - **Tell each story once.** A scenario, such as a takeover or a lost reply, is told in full in the chapter that owns it. Another chapter that needs it says what happened in one sentence and links there.
 
 ## Chapters
@@ -53,7 +53,7 @@ A chapter may leave a rule out. It may not state a rule more broadly than its ru
 - If a statement holds only in week 37, say it about week 37: "week 37's revisions are numbered 1, 2, 3", not "the Kernel gives new progress the next number".
 - If a condition changes the answer, keep it in a short clause ("while the Kernel still keeps that record"). Otherwise leave the statement out.
 - A clock reaching a deadline is not yet a decision. Say what the Kernel does once the deadline has passed, not what happens at that minute.
-- Anything that survives a restart survives only if the deployment's storage does. Say so.
+- Every decision the Kernel accepts is in durable storage, so it survives a restart. What may not survive is the Runtime's own unsaved work; say which one a sentence means.
 
 ### Names arrive before they are used
 

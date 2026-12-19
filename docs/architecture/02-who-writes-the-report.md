@@ -31,7 +31,7 @@ Here is A1, from question to accepted answer.
 5. The Kernel checks the Outcome. It must answer A1, build on the progress A1 started from, come from whoever the Kernel currently allows to answer A1, and be well formed.
 6. The Kernel accepts the whole Outcome in one decision. The progress becomes revision 1.
 
-The Kernel records A1 before sending it. Suppose it sent first and crashed before recording. A Runtime could then be working on a question that nobody can reconstruct: which inputs, and from which progress? With A1 recorded first, a restart finds the exact question and can send it again unchanged, as long as the Kernel's storage survives the restart. Whether sending it again is safe is a separate matter, which [chapter 11](11-a-machine-restarts.md) takes up.
+The Kernel records A1 before sending it. Suppose it sent first and crashed before recording. A Runtime could then be working on a question that nobody can reconstruct: which inputs, and from which progress? With A1 recorded first, a restart finds the exact question and can send it again unchanged. Whether sending it again is safe is a separate matter, which [chapter 11](11-a-machine-restarts.md) takes up.
 
 Once recorded, A1 never changes. New input needs a new Activation. Suppose the Kernel slipped a note from the editor into A1 while the agent was working. The agent's answer would then be accepted against inputs it was never computed from. [Chapter 3](03-waiting-for-the-editor.md) shows where such input waits instead.
 
