@@ -48,7 +48,7 @@ The two revisions of [progress](../02-who-writes-the-report.md):
 - The two revisions often carry the same value. Comparing them tells the Kernel whether a proposal was built on what is still current.
 - The Kernel never needs to know what the progress means. That meaning stays with the Runtime.
 - A4 starts from progress revision 3. That says only which accepted progress A4 works from. It does not say that three attempts came before A4's attempt. It does not say that anything else in week 37 sits at version 3: week 37 also runs *Weekly report* v3, and the two numbers are unrelated.
-- Several kinds of revision can survive a restart intact and still no longer fit the code that now uses them. [Compatibility and migration](../core/state-and-recovery.md#compatibility-and-migration) owns the check each needs before reconstructed state may be used.
+- Several kinds of revision can survive a restart intact and still no longer fit the code that now uses them. [Compatibility and migration](recovery.md#checking-compatibility) owns the check each needs before reconstructed state may be used.
 
 ## Creating an Execution
 
@@ -104,7 +104,7 @@ Where each created fact is read later:
 | Accepted at creation | Read later by |
 |---|---|
 | Execution ID | Every later request that names this Execution. Besides creating it, the application can do three things to an Execution: send it input, inspect it and cancel it |
-| Definition and Runtime contract versions | [Dispatch](exchange.md#before-sending), which pins them into every Activation, and [recovery](../core/state-and-recovery.md#compatibility-and-migration), which checks them before restored progress runs |
+| Definition and Runtime contract versions | [Dispatch](exchange.md#before-sending), which pins them into every Activation, and [recovery](recovery.md#checking-compatibility), which checks them before restored progress runs |
 | Authority binding | [Authority](authority.md), whenever this Execution asks for a mediated action |
 | Initial input | [Batch selection](waits.md#selecting-the-batch), because it sits in the mailbox as the first candidate for the first Activation |
 | Execution deadline, when set | The Execution's deadline timer, whose accepted expiry runs the same [cancellation](lifecycle.md#cancelling-an-execution) as an explicit request |
@@ -157,7 +157,7 @@ This page's examples fill the caller's context with the caller's authenticated i
 - The same period bounds lookup. A stored answer can be returned only while it is kept.
 - Every procedure that takes a request key looks the request up right after it has checked the caller, and before it checks any current state, such as whether a mailbox has room or a question is still open. The first arrival may itself have changed that state, so checking it first would refuse an exact repeat that should get its stored answer.
 - A tombstone is a small record kept after the content is deleted. It keeps the fingerprint, so it can still recognize a very late exact repeat.
-- [Retention and deletion](../core/observing.md#retention-and-deletion) owns that contract, including what a deployment retains and for how long.
+- [Retention and deletion](evidence.md#retaining-records) owns that contract, including what a deployment retains and for how long.
 
 **Cases.**
 

@@ -33,7 +33,7 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
 
 - The Runtime owns the meaning of its own saved state, its [progress](../02-who-writes-the-report.md). Its algorithms and internal workers are hidden from the Kernel.
 - The Runtime can put whatever its code needs into progress: a small structured value, a reference to a native checkpoint, or a pointer to a job still running elsewhere.
-- The Kernel stores progress and hands it back unchanged at the next Activation. It never interprets it. [Progress](../core/state-and-recovery.md#progress) sets out exactly what keeping it involves.
+- The Kernel stores progress and hands it back unchanged at the next Activation. It never interprets it. [Progress](recovery.md#keeping-progress) sets out exactly what keeping it involves.
 - So the Kernel cannot tell whether a saved value can still be resumed. The Driver answers that question.
 - [Agent and Workflow](../14-inside-a-runtime.md) are patterns for building a Runtime, not kinds the Kernel can see. No such label appears anywhere in the Kernel's model.
 - A Runtime is not a language runtime, such as a Python interpreter or a JavaScript engine.
@@ -51,7 +51,7 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
 - The route Kernel → Driver → Runtime does not mean two physical hops, whether over a network or between processes.
 - A Driver adapts one Runtime, not one Execution. Any number of Executions can share one Driver.
 - An Execution's creation fixes versions, and none of them names a Driver. So the Driver behind an Execution can be replaced, even in the middle of a long-lived Execution.
-- The replacement must follow the same Runtime contract version. Whether the work may then continue is still decided by [recovery](../core/state-and-recovery.md#decide-permission-before-replacing-work).
+- The replacement must follow the same Runtime contract version. Whether the work may then continue is still decided by [recovery](recovery.md#deciding-permission-before-replacing-work).
 - An Execution or an Activation does not have to match one native run, session or job. A Driver may map one Activation onto several native calls, or several Activations onto one long-lived session.
 - Each Driver declares in its support record how the identities line up.
 - The Kernel does not protect its process against arbitrary Driver code running in the same process. Physical containment remains a deployment guarantee.
@@ -76,7 +76,7 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
 - Whether a Driver can read an Execution's exchange is decided by this pin, never by a label such as "Agent" or "Workflow".
 - A new [Definition](../01-starting-a-report.md) version is a different program. A new Runtime contract version is the same program, translated differently. Each has its own pin.
 - Matching pins is necessary for an Execution to continue, but not sufficient.
-- Continuing also needs current ownership of the work, its resources, current authority, and a Driver guarantee for the exact point the work stopped at. [Decide permission before replacing work](../core/state-and-recovery.md#decide-permission-before-replacing-work) owns that full check.
+- Continuing also needs current ownership of the work, its resources, current authority, and a Driver guarantee for the exact point the work stopped at. [Decide permission before replacing work](recovery.md#deciding-permission-before-replacing-work) owns that full check.
 - The Runtime contract also fixes the format progress is stored in. The Kernel never decodes progress, so a change of progress format is a new Runtime contract version.
 - Old progress can still decode perfectly and yet mean something different under a new contract. An Execution in that state must be held, not resumed.
 
@@ -138,7 +138,7 @@ The accepted intent can be reconstructed even if the notification about it is lo
 
 - The intent settles which question to resend. It does not settle whether resending is safe.
 - A lost hand-off acknowledgment can hide native work that started successfully. So the intent records the Kernel's decision, and is not a license to repeat the world's work.
-- [Crash windows](../core/state-and-recovery.md#crash-windows) and what the Driver can preserve own that question.
+- [Crash windows](recovery.md#reconstructing-what-a-crash-interrupted) and what the Driver can preserve own that question.
 
 ### Who decides when to dispatch
 
@@ -225,7 +225,7 @@ What the token is not:
 A superseded attempt may still hold live native work. So authorizing a takeover needs a separate guarantee from the Driver: that native continuation is exclusive, or otherwise safe to replace.
 
 - Where no such guarantee can be established, takeover is refused or held rather than assumed.
-- [Decide permission before replacing work](../core/state-and-recovery.md#decide-permission-before-replacing-work) owns that decision.
+- [Decide permission before replacing work](recovery.md#deciding-permission-before-replacing-work) owns that decision.
 
 Inspection never exposes the token.
 
@@ -236,7 +236,7 @@ The token adds a power and replaces none.
 
 - A fresh Outcome needs an authenticated caller who may see the Execution, and the current token.
 - Seeing the Execution without the token is not enough.
-- Holding the [separate power](authority.md#establishing-who-is-asking) that control commands such as takeover require is not enough either. [Inspection is not control](../core/observing.md#inspection-grows-with-the-supported-mechanism).
+- Holding the [separate power](authority.md#establishing-who-is-asking) that control commands such as takeover require is not enough either. [Inspection is not control](evidence.md#answering-an-inspection).
 - Exception: an exact replay of an already accepted Outcome needs no token, because it accepts nothing. [Accepting an Outcome](#accepting-an-outcome) fixes where the check sits.
 
 The Kernel stores only a hash of the token, so the token survives a Kernel restart. Redelivery after recovery keeps the same attempt's token valid, and a replaced attempt's token stays dead. This settles how an attempt's right to answer survives a restart, which was open before ([W10](../../plan/withdrawn.md#w10)).
@@ -282,7 +282,7 @@ An implementation that merges any two of the three operations cannot say what a 
 
 ### Four limits
 
-- Retrying delivery is not permission to repeat native work. [Recovery](../core/state-and-recovery.md) establishes permission for the specific phase before a takeover or a replay.
+- Retrying delivery is not permission to repeat native work. [Recovery](recovery.md#deciding-permission-before-replacing-work) establishes permission for the specific phase before a takeover or a replay.
 - New mailbox arrivals cannot replace the batch under an existing Activation ID.
 - Current policy may forbid showing the Runtime the pinned view again. Then the Kernel holds or refuses the exchange, or explicitly abandons it.
 - The Kernel never silently trims the pinned view and calls the result an identical replay.

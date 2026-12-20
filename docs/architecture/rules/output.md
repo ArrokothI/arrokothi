@@ -1,6 +1,6 @@
 # Rules: output and observers
 
-This page states the exact decisions behind [chapter 6, The team follows along](../06-the-team-follows-along.md): accepting output, answering a read of it, retaining it for a bounded period, and keeping observation apart from input. It closes with the rules for a bridge from output to input and for delivering output outside. What a record proves, inspection and deletion belong to [chapter 13](../13-what-the-record-proves.md); until its rules page exists, [inspecting accepted facts and proving claims](../core/observing.md#inspecting-accepted-facts-and-proving-claims) holds them.
+This page states the exact decisions behind [chapter 6, The team follows along](../06-the-team-follows-along.md): accepting output, answering a read of it, retaining it for a bounded period, and keeping observation apart from input. It closes with the rules for a bridge from output to input and for delivering output outside. What a record proves, inspection and deletion belong to [chapter 13](../13-what-the-record-proves.md) and [evidence and retention](evidence.md).
 
 ## Terms
 
@@ -91,7 +91,7 @@ The rules that follow from it:
 
 1. **The published limits.** The deployment publishes, as ordinary settings, the bytes, count and age limits for output, the replay and deduplication periods, and what deletion does ([W12](../../plan/withdrawn.md#w12)).
 2. **The promised period.** The Kernel keeps output through the promised period, including after completion.
-3. **The edges.** Expired replay returns an explicit gap or expired cursor. Privacy [deletion](../core/observing.md#retention-and-deletion) and access revocation may end availability, and must say so.
+3. **The edges.** Expired replay returns an explicit gap or expired cursor. Privacy [deletion](evidence.md#deleting-retained-data) and access revocation may end availability, and must say so.
 
 **What it commits.** Nothing new. Retention bounds what acceptance promised.
 

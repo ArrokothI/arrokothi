@@ -283,7 +283,7 @@ For this one reservation, the candidates are the Events unacknowledged **at rese
 
 - Ineligible backlog is never a candidate, even when there is spare capacity.
 - Which members are selected and the order they are presented in are separate rules.
-- Wait-ended readiness [survives a crash](../core/state-and-recovery.md) and is consumed at **durable reservation**.
+- Wait-ended readiness [survives a crash](recovery.md#reconstructing-what-a-crash-interrupted) and is consumed at **durable reservation**.
 - Like all [readiness](#readiness), it never re-arms for a redelivery or takeover, which use the batch already pinned. It never spans two exchanges.
 - A retired selector is finished, not paused. After a wake or an expiry it survives only inside wait-ended readiness, where its one remaining job is to filter the next batch. It is consumed along with that readiness.
 - After the next Outcome, `continue` produces ordinary readiness. Another `await` needs a new registration under a new generation, even for a need that is word for word the same.
@@ -324,7 +324,7 @@ Races:
 | --- | --- | --- |
 | Wait deadline | How long one wait registration stays open | Ends that wait and produces a [timeout Event](#timeout-events) |
 | Execution deadline | How long the logical Execution may live | Sends the Execution into ordered [cancellation](lifecycle.md#cancelling-an-execution) |
-| [Scheduler lease](../11-a-machine-restarts.md) | How long one worker's exclusive claim on advancing the Execution lasts | Lets [recovery](../core/state-and-recovery.md) inspect the claim and, if warranted, reassign it |
+| [Scheduler lease](../11-a-machine-restarts.md) | How long one worker's exclusive claim on advancing the Execution lasts | Lets [recovery](recovery.md#deciding-permission-before-replacing-work) inspect the claim and, if warranted, reassign it |
 
 - These are the three clocks the Kernel's own rules turn on. They are not an inventory of every timer in a deployment.
 - A Driver's heartbeat, a provider's call timeout, a request's expiry and a cleanup schedule can run alongside them. None of those is one of the three, and none inherits what the three mean.
@@ -349,7 +349,7 @@ Races:
 - A scheduler lease expiring proves only that time passed. A lapse is equally consistent with a dead worker and with a slow one still writing.
 - So expiry makes recovery inspection and reassignment *eligible*. It decides nothing by itself.
 - It does not replace the [attempt token](exchange.md#the-attempt-token), the secret that says which attempt's Outcome may be accepted. Only an accepted takeover does that.
-- It does not license replacing native work. [Deciding permission before replacing work](../core/state-and-recovery.md#decide-permission-before-replacing-work) needs a guarantee from the Driver, and a lapsed timer cannot supply one.
+- It does not license replacing native work. [Deciding permission before replacing work](recovery.md#deciding-permission-before-replacing-work) needs a guarantee from the Driver, and a lapsed timer cannot supply one.
 - Treating either expiry as proof is a guess about a process that may still be running. [Shared mutation](../core/hosts-and-resources.md#shared-mutation) owns what a wrong guess costs.
 
 ### How clocks are represented
@@ -391,7 +391,7 @@ An authenticated response that is valid under the schema does four things. It do
 - A restart reconstructs the same request.
 - Showing the request again does not create a new one. The form a person sees is a view of the durable request.
 - Rendering it twice costs nothing. A new, different answer is refused, because the request has already closed.
-- An exact retry of a response returns its [stored answer](requests.md#answering-a-repeated-request) or disposition, within [retention](../core/state-and-recovery.md#retention-pin-and-tombstone).
+- An exact retry of a response returns its [stored answer](requests.md#answering-a-repeated-request) or disposition, within [retention](evidence.md#retaining-records).
 
 ### Responses the Kernel refuses
 

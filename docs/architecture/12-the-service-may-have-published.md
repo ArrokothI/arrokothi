@@ -2,30 +2,54 @@
 
 *Unknown results, reconciliation and safe retry*
 
-> This chapter is an outline. It fixes what the chapter teaches, in the order the [style sheet](../maintenance/style.md#chapters) gives. The story follows [the running example](../maintenance/example.md). *Sources* lists the pages the chapter will be written from.
+Wednesday, 09:00. The editor has approved draft 3, and [admission](04-publishing-the-report.md) has passed ([chapter 5](05-the-editor-approves.md)). One fact changes: the trusted adapter's call to the publication service times out. This chapter answers what happens after an [action attempt](04-publishing-the-report.md)'s result is unknown.
 
-**Question.** What happens after an action's result is unknown?
+## Five names for what comes after "unknown"
 
-**Where the report is.** One fact changes: on Wednesday at 09:00, the adapter's call to the publication service times out.
+A **logical action** is the one action an [Effect](04-publishing-the-report.md) asked for, across every action attempt at it. The [Kernel](01-starting-a-report.md) creates it when it accepts the Effect, and its arguments never change. A3's Effect created one logical action: publish draft 3 to the internal site under `publish_report` version 2. Another action attempt at it keeps the same arguments. Different arguments make a different logical action.
 
-**Names it introduces.**
+**Reconciliation** is finding out what an action attempt did, by asking the service or reading its records through a trusted path. The Kernel adds what it finds to the action attempt's record, beside the earlier [settlement](04-publishing-the-report.md). After Wednesday's timeout, reconciliation asks the publication service whether it published anything for that action attempt.
 
-- **Logical action**: the one action an Effect asked for, across every action attempt at it. A retry is another action attempt at the same logical action.
-- **Reconciliation**: finding out what an action attempt did, by asking the service or reading its evidence, and updating the settlement.
-- **Safe retry**: a new action attempt after one whose result is unknown, allowed only when the service ignores repeats for this request within a known window, or when there is proof the first action attempt did not run. Admission checks it again, like every action attempt.
-- **Withdrawal**: preventing any further action attempt at an action. Taking back consent (chapter 5) is one way to cause it.
-- **Compensation**: a new action that counters one that happened, such as publishing a retraction. It is not an undo.
+A **safe retry** is a further action attempt after one whose result is unknown, allowed only on one of two grounds. Either the service itself promises to act only once on a repeated request, and that promise covers this request and has not run out. Or there is reliable proof that the earlier action attempt did not run. For example, suppose the publication service promised to treat requests with the same request ID, sent within a day, as one. A retry with the first action attempt's request ID, within that day, would then be safe.
 
-**How they work together.**
+A **withdrawal** stops every further action attempt at one logical action. The application applies it to that named action. The editor taking back a yes ([chapter 5](05-the-editor-approves.md)) is one way to cause one. A withdrawal changes what week 37 does next. It cannot change what an earlier action attempt already did.
 
-1. The Kernel settles the action attempt as unknown, and the result the agent receives says so.
-2. Reconciliation asks the service whether a page exists for this action attempt.
-3. If it does, the settlement becomes published. If the service proves it never received the request, a retry is allowed. Otherwise the result stays unknown, and someone must own it before week 37 can complete (chapter 8).
+**Compensation** is a new action that counters one that already happened, such as a retraction notice. It undoes nothing: a retraction notice is a second publication, not the removal of the first. It goes through admission like any other action, and it can fail like one. The application or the [Runtime](02-who-writes-the-report.md) decides whether to compensate. The Kernel never proposes compensation on its own.
 
-**What you can now predict.** The editor's approval has expired by the time a retry is allowed. The retry is the same logical action, but admission checks it against current consent, so it needs a new yes.
+## How the Kernel finds out
 
-**Easy to confuse.** Unknown is not failed. Treating it as failed is how a report gets published twice.
+1. **Unknown.** The Kernel settles the action attempt as unknown, and A4 carries that to the agent ([chapter 4](04-publishing-the-report.md)). The agent cannot complete while the publication is unknown ([chapter 8](08-finishing.md)). Suppose it proposes a [wait](03-waiting-for-the-editor.md) for news of the publication. Week 37 is `WAITING`.
+2. **The Kernel asks.** Reconciliation asks the publication service about Wednesday's action attempt, through a trusted path such as the trusted adapter. Asking never means publishing again to see what happens.
+3. **The answer decides what comes next.**
+   - *The page exists.* The Kernel adds new evidence to the action attempt's record: published, at the page's address. It also records an [Event](03-waiting-for-the-editor.md) for week 37 saying so. The unknown that A4 carried stays in the record, unedited. The Event ends the agent's wait. A5 carries it to the agent. The publication now has a known result, so A5 can propose `complete` with the page's address.
+   - *The service shows reliably that the action attempt never ran.* A safe retry is then possible: a second action attempt at the same logical action. Admission checks it first, including the editor's yes.
+   - *Nobody can tell.* There may be no reliable way to ask. Then the result stays unknown, and the Kernel reports it to the application. Week 37 cannot complete until the result is known, or until the duty is [transferred](08-finishing.md) or [abandoned](08-finishing.md).
 
-**Exact rules.** `rules/effects.md`, written with chapter 4.
+### Only evidence changes "unknown"
 
-**Sources.** [Logical action](core/actions.md#logical-action-and-intent), [settlement and reconciliation](core/actions.md#settlement-and-reconciliation), [retrying an action](core/actions.md#retrying-an-action), [settlement and refinement](core/actions.md#settlement-and-refinement), [withdrawal and compensation](core/actions.md#withdrawal-and-compensation), [remaining responsibility](core/actions.md#withdrawal-and-remaining-responsibility).
+Only trusted evidence about this action attempt can turn unknown into published or failed. A search that misses the page is not such evidence. Suppose someone searches the internal site at 09:05 and finds nothing. The page may simply not be listed yet, so the empty search proves nothing.
+
+### A retry needs the service's promise, or proof
+
+The timed-out action attempt may have published the page. A blind second action attempt could then publish it again. No record in the Kernel could undo the second page. A record in the Kernel's own database does not prevent this. It can stop this Kernel from sending twice by mistake. It cannot stop the service from acting on two requests that both arrived. Only the service's own promise, or proof that the first action attempt did not run, makes a second one safe.
+
+Every action attempt goes through admission again, with consent that is valid at that moment. A retry keeps the logical action, so the editor's yes covers it while that yes is still valid ([chapter 5](05-the-editor-approves.md)).
+
+### Stopping and countering are different
+
+Suppose that after the timeout, the team decides week 37 should not be published at all. The application withdraws the publication. From then on, admission refuses every further action attempt at it. The withdrawal leaves the first action attempt's result unknown. Week 37 still answers for it.
+
+Now suppose reconciliation then finds that the page went live at 09:00. The withdrawal came after admission, so it could not stop that send ([chapter 5](05-the-editor-approves.md)). Countering the page takes compensation. The agent could propose a retraction notice through `publish_report`. That is a new logical action, with its own admission. [Policy](05-the-editor-approves.md) requires the editor's yes for it too.
+
+## What you can now predict
+
+**The editor's yes has expired.** Change one fact: by the time a safe retry becomes possible, the editor's yes has expired. Say the yes lasted until Wednesday 12:00, and the service's proof that nothing ran arrives on Thursday. The retry would be an action attempt at the same logical action. Admission checks consent before every action attempt. The Wednesday yes no longer covers this one, so admission does not pass. The retry needs consent that is valid now. Until it has that, no action attempt is made.
+
+## Easy to confuse
+
+- **A retry and a second proposal.** In A4, unsure, the agent proposes publishing draft 3 again. That is a new Effect, so a new logical action. It needs its own admission and a yes of its own. Equal content alone never makes the Kernel treat it as a repeat. If the first action attempt did publish, this one could publish the report twice. A retry keeps the logical action; a new Effect starts another.
+- **Withdrawal and compensation.** After the timeout, a withdrawal stops any retry. It cannot remove a page that already went live; only a new action can counter that. Withdrawal acts on the action's future; compensation acts on what the action already did.
+
+You can now follow an unknown publication to its answer, and say when a second action attempt is allowed.
+
+**Exact rules:** [acting on the outside world](rules/effects.md).

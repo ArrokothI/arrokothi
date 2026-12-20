@@ -59,11 +59,11 @@ The rules that follow from it:
 
 - `RUNNING` means an Activation is unresolved: the Kernel recorded its dispatch intent and has accepted no Outcome for it. It does not mean a process is healthy.
 - A process that dies is not an accepted decision, so the Execution stays `RUNNING`.
-- Work lost that way can stay visibly [recovery-held](../core/state-and-recovery.md#recovery-and-re-execution). It is still `RUNNING`, held with a reason that those allowed to inspect the Execution can read, because no way of continuing it can be shown to be safe.
+- Work lost that way can stay visibly [recovery-held](recovery.md#deciding-permission-before-replacing-work). It is still `RUNNING`, held with a reason that those allowed to inspect the Execution can read, because no way of continuing it can be shown to be safe.
 - `WAITING` exists only for an accepted dependency the Runtime declared on something the Kernel can observe ([what a wait means and holds](waits.md#what-a-wait-means-and-holds)).
 - [Registering a wait](waits.md#registering-a-wait) decides whether an accepted `await` leads straight to `READY` instead, for example when what the wait needs is already in the mailbox.
 - A terminal state never reopens.
-- Running the same work again on purpose creates a new Execution, with a new ID. It does not move the old one out of its terminal state. [Recovery and re-execution](../core/state-and-recovery.md#recovery-and-re-execution) says how the new one points back at the old one.
+- Running the same work again on purpose creates a new Execution, with a new ID. It does not move the old one out of its terminal state. [Recovery and re-execution](recovery.md#restarting-from-input) says how the new one points back at the old one.
 
 **Cases.**
 
@@ -131,7 +131,7 @@ The rules that follow from it:
 
 - An exact, authenticated retry of the losing Outcome returns the same recorded rejection. This holds even after the cancellation's later steps, such as the native interrupt, are done.
 - The retry never manufactures an acceptance.
-- [Retention](../core/state-and-recovery.md#retention-pin-and-tombstone) expiry never removes the terminal fence.
+- [Retention](evidence.md#retaining-records) expiry never removes the terminal fence.
 - The losing Outcome's reserved batch stays unacknowledged. The cancellation control path gives each of its unprocessed Events a terminal disposition, which records that the Execution ended before anything processed it.
 
 **Cases.**
