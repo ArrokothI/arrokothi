@@ -14,7 +14,7 @@ A month after week 37 completed, an auditor asks a question: did the editor appr
 
 A **pin** is a hold that keeps a record from being deleted while something still needs it, within the deployment's published limits. Had week 37's publication stayed unknown ([chapter 12](12-the-service-may-have-published.md)), its evidence would be pinned while someone still answered for it. A pin lasts as long as that need, and no longer.
 
-A **tombstone** is what the [Kernel](01-starting-a-report.md) keeps after a request's content is deleted: enough to recognize a repeat, not enough to restore the content. Suppose the deployment deletes the content of Monday's create request. A tombstone keeps the three things that name the request, and its fingerprint. So a very late exact repeat is still recognized as one ([chapter 9](09-the-reply-is-lost.md)). It cannot give back the preliminary figures. A fingerprint of a short or guessable value can often be reversed by trying candidates. So a tombstone does not make the content anonymous.
+A **tombstone** is a small record that a deployment may choose to keep after a request's content is deleted: enough for the [Kernel](01-starting-a-report.md) to recognize a repeat, not enough to restore the content. Suppose the deployment deletes the content of Monday's create request and keeps a tombstone. A tombstone keeps the three things that name the request, and its fingerprint. So a very late exact repeat is still recognized as one ([chapter 9](09-the-reply-is-lost.md)). It cannot give back the preliminary figures. A fingerprint of a short or guessable value can often be reversed by trying candidates. So a tombstone does not make the content anonymous.
 
 ## How the auditor answers the question
 
@@ -36,18 +36,17 @@ A **tombstone** is what the [Kernel](01-starting-a-report.md) keeps after a requ
 
 Later evidence is added beside earlier evidence, never written over it. In [chapter 12](12-the-service-may-have-published.md)'s variation, the auditor would see both records. One is the unknown that A4 carried. The other is the later evidence that the page was published.
 
-### A missing record says it is missing
+### A missing record never looks like nothing happened
 
-A record that is gone says so. A request for an expired record answers that it has expired. A request for a deleted record answers that it was deleted. Where it is allowed to, the Kernel keeps who authorized the deletion. Neither answer is ever an empty list, which would read as "nothing happened". [Chapter 6](06-the-team-follows-along.md) showed this for output; it holds for every kind of record.
+A read of a record that is no longer kept answers that it is unavailable. It never answers with an empty list, which would read as "nothing happened". Often the answer also says whether the record expired or was deleted, and the Kernel keeps who authorized a deletion where it is allowed to. A reader who may not see the record learns nothing about whether it ever existed. [Chapter 6](06-the-team-follows-along.md) showed this for output; it holds for every kind of record.
 
 ## What you can now predict
 
-**Some records have expired.** Change one fact: the deployment keeps output for two weeks, and action records, with the exact requests they carry, for a year. A month later, the auditor asks to read draft 3 as output. The answer is that week 37's output has expired. The yes, the admission, the action attempt and the settlement are still kept. They still show that the editor approved exactly the request that was sent, and what the service answered. Drafts 1 and 2 can no longer be read at all. Draft 3's exact text survives only inside the action records. Each answer for output says "expired", so the auditor knows which questions the record no longer answers.
+**Some records have expired.** Change one fact: the deployment keeps output for two weeks, and action records, with the exact requests they carry, for a year. A month later, the auditor asks to read draft 3 as output. The answer is that week 37's output has expired. The yes, the admission, the action attempt and the settlement are still kept. They still show that the editor approved exactly the request that was sent, and what the service answered. No draft can be read as output any more, and the answer says so. Other copies, such as the progress revisions that saved the drafts, have retention periods of their own. Draft 3's exact text is also in the action records. So the auditor knows which questions the output no longer answers, and where else to look.
 
 ## Easy to confuse
 
-- **Inspecting week 37 and acting on it.** The auditor may inspect week 37 and read its output. Neither lets the auditor send week 37 input, cancel it or approve its actions. Each of those is a separate permission.
-- **A passing test and a guarantee.** Suppose the team tests *Weekly report* against a fake publication service, and the agent names a public website. The test checks that no page appeared, and it passes. But if the fake refused the request, the request got past admission, which should have refused it ([chapter 4](04-publishing-the-report.md)). A test shows a guarantee only when it checks the record of the part that keeps it: here, admission's refusal, with no action attempt.
+- **A passing test and a guarantee.** Suppose the team tests *Weekly report* against a fake publication service. The test proposes publishing to a public website in place of the fixed site, checks that no page appeared, and passes. But the fake might have refused the request itself, after it got past admission, which should have refused it ([chapter 4](04-publishing-the-report.md)). A test shows a guarantee only when it checks the record of the part that keeps it: here, admission's refusal, with no action attempt.
 
 You can now say what each of week 37's records proves, what it cannot, and what a missing record answers.
 

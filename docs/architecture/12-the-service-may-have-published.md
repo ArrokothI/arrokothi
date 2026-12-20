@@ -8,13 +8,13 @@ Wednesday, 09:00. The editor has approved draft 3, and [admission](04-publishing
 
 A **logical action** is the one action an [Effect](04-publishing-the-report.md) asked for, across every action attempt at it. The [Kernel](01-starting-a-report.md) creates it when it accepts the Effect, and its arguments never change. A3's Effect created one logical action: publish draft 3 to the internal site under `publish_report` version 2. Another action attempt at it keeps the same arguments. Different arguments make a different logical action.
 
-**Reconciliation** is finding out what an action attempt did, by asking the service or reading its records through a trusted path. The Kernel adds what it finds to the action attempt's record, beside the earlier [settlement](04-publishing-the-report.md). After Wednesday's timeout, reconciliation asks the publication service whether it published anything for that action attempt.
+**Reconciliation** is finding out what an action attempt did, by asking the service or reading its records through a trusted path that is allowed to read them. Permission to publish does not include permission to read the service's records. The Kernel adds what it finds to the action attempt's record, beside the earlier [settlement](04-publishing-the-report.md). After Wednesday's timeout, reconciliation asks the publication service whether it published anything for that action attempt.
 
-A **safe retry** is a further action attempt after one whose result is unknown, allowed only on one of two grounds. Either the service itself promises to act only once on a repeated request, and that promise covers this request and has not run out. Or there is reliable proof that the earlier action attempt did not run. For example, suppose the publication service promised to treat requests with the same request ID, sent within a day, as one. A retry with the first action attempt's request ID, within that day, would then be safe.
+A **safe retry** is a further action attempt after one whose result is unknown, allowed only on one of two grounds. Either the service itself promises to act only once on a repeated request, and that promise covers this request and has not run out. Or there is reliable proof that the earlier action attempt did not run. For example, suppose the publication service promised to treat requests carrying the same idempotency key of its own, sent within a day, as one. A retry with the first action attempt's idempotency key, within that day, would then be safe.
 
 A **withdrawal** stops every further action attempt at one logical action. The application applies it to that named action. The editor taking back a yes ([chapter 5](05-the-editor-approves.md)) is one way to cause one. A withdrawal changes what week 37 does next. It cannot change what an earlier action attempt already did.
 
-**Compensation** is a new action that counters one that already happened, such as a retraction notice. It undoes nothing: a retraction notice is a second publication, not the removal of the first. It goes through admission like any other action, and it can fail like one. The application or the [Runtime](02-who-writes-the-report.md) decides whether to compensate. The Kernel never proposes compensation on its own.
+**Compensation** is a new action that counters one that already happened, such as a retraction notice. It undoes nothing: a retraction notice is a second publication, not the removal of the first. It goes through admission like any other action, and it can fail like one. The application decides whether to compensate, or lets the agent propose it under the application's policy. The Kernel never proposes compensation on its own.
 
 ## How the Kernel finds out
 
@@ -47,7 +47,7 @@ Now suppose reconciliation then finds that the page went live at 09:00. The with
 
 ## Easy to confuse
 
-- **A retry and a second proposal.** In A4, unsure, the agent proposes publishing draft 3 again. That is a new Effect, so a new logical action. It needs its own admission and a yes of its own. Equal content alone never makes the Kernel treat it as a repeat. If the first action attempt did publish, this one could publish the report twice. A retry keeps the logical action; a new Effect starts another.
+- **A retry and a second proposal.** In A4, unsure, the agent proposes publishing draft 3 again. That is a new Effect. Unless the application gave both proposals the same idempotency key for that purpose, it is a new logical action. It needs its own admission and a yes of its own. Equal content alone never makes the Kernel treat it as a repeat. If the first action attempt did publish, this one could publish the report twice. A retry keeps the logical action; a new Effect starts another.
 - **Withdrawal and compensation.** After the timeout, a withdrawal stops any retry. It cannot remove a page that already went live; only a new action can counter that. Withdrawal acts on the action's future; compensation acts on what the action already did.
 
 You can now follow an unknown publication to its answer, and say when a second action attempt is allowed.

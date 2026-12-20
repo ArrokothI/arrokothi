@@ -83,7 +83,7 @@ The rules that follow from it:
 | Situation | Answer |
 | --- | --- |
 | A month later, an auditor allowed to inspect week 37 asks whether the editor approved exactly the text that was published | While the records are kept: the editor's consent, bound to draft 3's exact request, and the admission, the action attempt and the settlement, each linked to that request |
-| An Execution's owner inspects its child | It sees none of the child's private native prompts, notes or resource metadata |
+| An Execution's owner inspects its child | Owning the child grants no view of the child's private native prompts, notes or resource metadata. The owner sees only what it is separately allowed to see |
 | A caller who may inspect an Execution wants to take over its Runtime attempt or settle its action | Inspection grants neither. Each needs its own power ([establishing who is asking](authority.md#establishing-who-is-asking)) |
 
 **Open choices.** None.
@@ -127,7 +127,7 @@ The rules that follow from it:
 **What the Kernel checks, in order.**
 
 1. **Keep the permitted minimum.** The Kernel preserves the permitted minimal causation and disposition, and who authorized the deletion.
-2. **Keep a tombstone where permitted** ([keeping a tombstone](#keeping-a-tombstone)).
+2. **A tombstone may be kept,** where the deployment permits one ([keeping a tombstone](#keeping-a-tombstone)). Keeping one is the deployment's choice, not a duty.
 3. **Say what can no longer be answered.** Deletion that removes required data explicitly reports it: recovery unavailable, source unavailable, or cursor expiry.
 
 **What it commits.** The deletion, with the permitted minimal causation and disposition, who authorized it, and each report of what it made unavailable.
@@ -152,7 +152,7 @@ The rules that follow from it:
 
 ## Keeping a tombstone
 
-**When it applies.** A request's full content is deleted, and the deployment permits a tombstone.
+**When it applies.** A request's full content is deleted, and the deployment chooses to keep a tombstone, where it is permitted to.
 
 **What the Kernel checks, in order.**
 
@@ -172,7 +172,7 @@ The rules that follow from it:
 
 | Situation | Answer |
 | --- | --- |
-| Week 37's input has been deleted, and a very late exact repeat of the `week-37` create request arrives | The tombstone still links the request's identity to its content. The repeat is recognized as a repeat, never taken for a new request |
+| Week 37's input has been deleted with a tombstone kept, and a very late exact repeat of the `week-37` create request arrives | The tombstone still links the request's identity to its content. The repeat is recognized as a repeat, never taken for a new request |
 | A late request under the same identity carries different content | Told apart from an exact repeat: a conflict |
 | Someone wants the deleted input back from the tombstone | Not possible. The tombstone recognizes; it does not restore |
 
@@ -250,7 +250,7 @@ These are rules for anyone who runs a benchmark or reads its result.
 | A pin | Holds data while an accepted or in-use reference requires it, only within the supported period |
 | Deletion | Keeps permitted minimal causation, disposition and who authorized it; never silent |
 | A question about deleted required data | Recovery unavailable, source unavailable or cursor expiry, never an empty answer |
-| A tombstone | Recognizes a late repeat and tells it from a conflict; restores nothing; does not make hashes anonymous |
+| A tombstone, where the deployment keeps one | Recognizes a late repeat and tells it from a conflict; restores nothing; does not make hashes anonymous |
 | A record used as evidence | Proves its own decision and nothing further |
 | A structural move | Not a migration; never reported as progress |
 | A check that cannot read its input | Fails |

@@ -156,7 +156,7 @@ This page's examples fill the caller's context with the caller's authenticated i
 - The Kernel keeps the stored answer for a period the deployment publishes, so a caller can know how long asking again stays safe.
 - The same period bounds lookup. A stored answer can be returned only while it is kept.
 - Every procedure that takes a request key looks the request up right after it has checked the caller, and before it checks any current state, such as whether a mailbox has room or a question is still open. The first arrival may itself have changed that state, so checking it first would refuse an exact repeat that should get its stored answer.
-- A tombstone is a small record kept after the content is deleted. It keeps the fingerprint, so it can still recognize a very late exact repeat.
+- A tombstone is a small record that a deployment may keep after the content is deleted ([keeping a tombstone](evidence.md#keeping-a-tombstone)). It keeps the fingerprint, so it can still recognize a very late exact repeat.
 - [Retention and deletion](evidence.md#retaining-records) owns that contract, including what a deployment retains and for how long.
 
 **Cases.**

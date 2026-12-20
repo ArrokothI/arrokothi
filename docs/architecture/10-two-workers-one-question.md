@@ -10,7 +10,7 @@ A **Runtime attempt** is one effort to answer an Activation. The first worker's 
 
 An **attempt token** is an unguessable secret the [Kernel](01-starting-a-report.md) issues to one Runtime attempt. The Kernel hands A2's token to the Driver beside A2. The Driver presents it beside A2's [Outcome](02-who-writes-the-report.md). The Kernel accepts a new Outcome only with the current token. This is how it knows that an Outcome comes from whoever it currently allows to answer ([chapter 2](02-who-writes-the-report.md)).
 
-The token adds a check and replaces none. The Kernel still identifies the submitter from the authenticated connection. It stores only a hash of the token, never the token itself. Anyone allowed to inspect week 37 can read A2's ID, but nothing they can see there reproduces the token.
+The token adds a check and replaces none. The Kernel still identifies the submitter from the authenticated connection. Its database holds only a hash of the token, so a copy of the database cannot reproduce it. The Kernel can still give the same token to a second send of the same Runtime attempt, for example by deriving the token from a secret it keeps outside the database. Anyone allowed to inspect week 37 can read A2's ID, but nothing they can see there reproduces the token.
 
 A **takeover** is the Kernel's decision to replace a Runtime attempt with a new one at the same Activation. The new Runtime attempt gets a new token. The old token stops working once the Kernel accepts the takeover. A takeover of A2 keeps A2 itself: its ID, its [batch](03-waiting-for-the-editor.md) and the [progress](02-who-writes-the-report.md) it starts from. Nothing but a takeover replaces a token.
 
@@ -39,7 +39,7 @@ The token does not stop the first worker. That worker can keep running, and keep
 
 **The first worker answers before any takeover.** Change one fact: the first worker answers after a long silence, before the Kernel has decided on any takeover. Week 37 is still `RUNNING` in A2, and the first Runtime attempt is still the current one. Its token is the current token, so the Kernel accepts the Outcome if it passes the usual checks. No second Runtime attempt starts. The silence and the second send changed nothing about who may answer.
 
-**The second worker repeats itself.** Change a different fact: after step 5, the second worker's Driver loses the Kernel's answer and submits the same Outcome again. It is an exact repeat of an accepted answer. So it gets the stored answer, as [chapter 9](09-the-reply-is-lost.md) describes for repeated requests. Nothing is accepted twice. An exact repeat of an accepted Outcome gets its stored answer; an Outcome from a replaced Runtime attempt is refused.
+**The second worker repeats itself.** Change a different fact: after step 5, the second worker's Driver loses the Kernel's answer and submits the same Outcome again. It is an exact repeat of an accepted answer. So it gets the stored answer, as [chapter 9](09-the-reply-is-lost.md) describes for repeated requests. Nothing is accepted twice. Once A2 has an accepted answer, an exact repeat of it gets the stored answer, whoever sends it, and any different answer is refused.
 
 ## Easy to confuse
 

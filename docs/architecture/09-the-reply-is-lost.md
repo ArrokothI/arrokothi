@@ -8,9 +8,9 @@ Monday, 09:00. The report application sends the create request for week 37's rep
 
 A **request key** is a name the caller chooses for one request that changes what the Kernel has recorded. Week 37's create request carries the request key `week-37`. Payment APIs call the same idea an *idempotency key*. A request is idempotent when sending it twice has the same effect as sending it once.
 
-Three things together name a request: who sent it, what it is for, and its request key. For input, what it is for is the [Execution](01-starting-a-report.md) it is sent to. The Kernel takes who sent it from the authenticated connection, as it does for every request.
+Three things together name a request: who sent it, what it is for, and its request key. For a create request, what it is for is the [authority](01-starting-a-report.md) the new work will have, here `weekly-reports`. For input, it is the [Execution](01-starting-a-report.md) the input is sent to. The Kernel takes who sent it from the authenticated connection, as it does for every request.
 
-When the Kernel accepts a request, it keeps a record of it in the same decision. The record holds those three things, a fingerprint of the content, and the answer the Kernel gave. The fingerprint is a short value computed from the content, so different content gives a different fingerprint. Reformatting the same JSON on the way does not change it.
+When the Kernel accepts a request, it keeps a record of it in the same decision. The record holds those three things, a fingerprint of the content, and the answer the Kernel gave. The fingerprint is a hash of the content in a standard form. Reformatting the same JSON on the way does not change it. The Kernel compares fingerprints to tell whether a repeat carries the same content.
 
 Every request that changes what the Kernel has recorded carries a request key and follows this rule. That includes creating an Execution, sending it input, and a person's answer or approval passed on by the application.
 
@@ -30,7 +30,7 @@ Returning a stored answer decides nothing again. By the time the repeat arrives,
 
 The same loss can hit input. On Tuesday at 10:00, the report application passes on the editor's correction, the answer to the review, under a request key of its own. The Kernel accepts the correction as an [Event](03-waiting-for-the-editor.md) and closes the review request ([chapter 7](07-asking-others.md)). Suppose the Kernel's answer to the application is lost again. The application sends the correction again, under the same key.
 
-By now the review request is closed. A new answer to it would be refused. But the Kernel looks the request up right after checking the caller, before anything else. The lookup finds Tuesday's record, with a matching fingerprint. So the application gets the stored answer, which names the same Event. The correction is recorded once. Week 37 is not woken a second time.
+By now the review request is closed. A new answer to it would be refused. But the Kernel looks the request up right after checking the caller, before anything else. The lookup finds Tuesday's record, with a matching fingerprint. So the application gets the stored answer. The correction is recorded once. Week 37 is not woken a second time.
 
 The order is what makes this work. The first arrival closed the review request. If the Kernel checked whether the request was still open before the lookup, it would refuse an exact repeat. Every request that carries a key is looked up right after the caller is checked. So even after week 37 has completed, a repeat of Tuesday's correction gets its stored answer, while the Kernel keeps it.
 
@@ -38,7 +38,7 @@ The order is what makes this work. The first arrival closed the review request. 
 
 **A key reused for new work.** Monday of week 38. Through a bug, the application sends week 38's create request under `week-37`. The caller and the key match Monday's record, but the fingerprint does not: the request names week 38's input and *Weekly report* v4. While the Kernel still keeps Monday's record, it refuses the request as a conflict. It changes nothing: week 37 stays as it was, and no week 38 report is created. The application must send week 38's request under its own key, such as `week-38`.
 
-**A repeat after the record is gone.** The Kernel keeps each stored answer for a period the deployment publishes, so a caller knows how long asking again is safe. Suppose the application repeats Monday's request only after that period. Once the stored answer is no longer kept, a repeat is never quietly treated as new work. The deployment publishes what happens instead: the Kernel refuses the repeat outright, or requires a fresh, deliberate request. [Chapter 13](13-what-the-record-proves.md) covers how long records are kept.
+**A repeat after the record is gone.** The Kernel keeps each stored answer for a period the deployment publishes, so a caller knows how long asking again is safe. Suppose the application repeats Monday's request only after that period. Once the stored answer is no longer kept, a repeat is never quietly treated as new work. The deployment publishes what happens instead: the Kernel refuses the repeat outright, or requires a fresh, deliberate request. [Chapter 13](13-what-the-record-proves.md) shows the small record that lets a deployment recognize such a late repeat.
 
 ## Easy to confuse
 
