@@ -43,7 +43,7 @@ Now suppose reconciliation then finds that the page went live at 09:00. The with
 
 ## What you can now predict
 
-**The editor's yes has expired.** Change one fact: by the time a safe retry becomes possible, the editor's yes has expired. Say the yes lasted until Wednesday 12:00, and the service's proof that nothing ran arrives on Thursday. The retry would be an action attempt at the same logical action. Admission checks consent before every action attempt. The Wednesday yes no longer covers this one, so admission does not pass. The retry needs consent that is valid now. Until it has that, no action attempt is made.
+**The editor's yes has expired.** Change one fact: by the time a safe retry becomes possible, the editor's yes has expired. Say the yes lasted until Wednesday 12:00, and the service's proof that nothing ran arrives on Thursday. The retry would be an action attempt at the same logical action. Admission checks consent before every action attempt. The Wednesday yes no longer covers this one, so admission does not pass. A later yes for the same action would only return the first decision ([chapter 5](05-the-editor-approves.md)). So no further action attempt is made. Publishing now takes a new proposal, with a yes of its own.
 
 ## Easy to confuse
 
