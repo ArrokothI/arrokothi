@@ -18,7 +18,10 @@ From the mental model, version 1 builds:
 - The effect chain: an accepted intent, [exact approval](../architecture/core/authority.md#exact-action-consent), dispatch, then a result or an honest "unknown", and reconciliation when the result is unknown.
 - A pinned [Definition](../architecture/core/execution.md#definition): a published blueprint version.
 - Recovery that restores accepted state first and holds an Execution visibly when continuing is not proven safe.
+- After a restart, a factory-built agent's open Activation runs again, as a new Runtime attempt with a new token (owner decision 2026-12-21). Such an agent acts outside only through Effects in an accepted Outcome, so only its model calls repeat. Version 1 accepts paying for them again. After three re-runs of one Activation, the Execution is [held](../architecture/rules/recovery.md#deciding-permission-before-replacing-work) with a visible reason.
+- An Execution deadline, set at creation. Once it has passed, the Kernel cancels the Execution, so an agent that is stuck does not stay `RUNNING` without end (owner decision 2026-12-21).
 - Output that is retained and can be read again without waking the Execution.
+- Factory-built agents that stop after each Outcome, so a crash during a wait loses no work. A hand-written Runtime may keep working while its Execution is `WAITING` (owner decision 2026-12-21).
 - Agents that are safe to put on a public website (owner decision 2026-12-19):
   - **Public entry.** A widget uses a publishable key, tied to one published blueprint and the sites allowed to use it. Each visitor gets a token that reaches only their own Execution. Each key has a rate limit, and each Execution and each key per day has a spending cap.
   - **Keys stay with the execution layer.** A factory-built agent holds no key for an outside service, the model provider's included. Trusted adapters hold them. The agent loop offers the model only the blueprint's tools, each a declared operation, and turns on none of the model provider's own tools. Model calls go through the execution layer, which meters them against the spending caps.
@@ -88,9 +91,9 @@ These stay on their pages as goals. Each comes in when a story needs it.
 | --- | --- | --- |
 | Child Executions in the smaller form: spawn, wait, cancel, account for required results, a spawn budget. Nested blueprints arrive with them | S4, S5 | [children](../architecture/core/children-and-messages.md#children) |
 | Messages between Executions, likely through A2A | S4, S5 | [addressed messages](../architecture/core/children-and-messages.md#addressed-messages-and-replies) |
-| Waits on several alternatives, wait timeouts and Execution deadlines | a story with deadlines | [waits](../architecture/core/input-and-waits.md#declare-what-can-wake-the-execution) |
+| Waits on several alternatives, and wait timeouts | a story with a deadline on one wait | [waits](../architecture/core/input-and-waits.md#declare-what-can-wake-the-execution) |
 | Resumable output subscriptions | live dashboards or replay | [output](../architecture/core/observing.md#authorized-subscriptions-and-replay) |
-| Several Kernel Workers and takeover of a stale attempt | load beyond one process | [writer epoch](../architecture/core/exchange.md#writer-epoch) |
+| Several Kernel Workers, and taking over work from one that has gone silent | load beyond one process | [attempt token](../architecture/rules/exchange.md#the-attempt-token) |
 | Runtimes outside the process: remote jobs, exposing blueprints over A2A | a remote Runtime | [Driver](../articles/driver.md#recovery-needs-more-than-a-job-id) |
 | Isolated Execution through an imported sandbox | running untrusted code | [containment](../architecture/core/hosts-and-resources.md#containment-claims) |
 | Managed resources: reattachment, cleanup, capacity | sandboxes or workspaces | [resources](../architecture/core/hosts-and-resources.md#resource-operations) |

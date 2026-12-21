@@ -42,14 +42,14 @@ Chapters in Parts I and II tell the history above, revealing more of it as they 
 | Chapter | The one fact it changes |
 | --- | --- |
 | 2 | On Tuesday the team upgrades the Driver. The new Driver saves the agent's conversation in a different shape. |
-| 3 | The editor sends a correction through the application while A1 is still running. Or the editor never answers, and Wednesday 12:00 passes. |
+| 3 | The editor sends a correction through the application while A1 is still running. Or the editor never answers, and Wednesday 12:00 passes. Or the agent keeps working on the charts after A1's Outcome. |
 | 5 | After the editor approves, the agent changes one figure in draft 3. |
 | 6 | The team also wants the final report emailed. |
 | 7 | The child fails. Or the agent needs a number from the finance team's quarter-close Execution, which it does not own. |
 | 8 | The publication result is still unknown at completion. Or the application cancels week 37 while A4's completion is being accepted. Or Friday 18:00 passes. |
 | 9 | Monday's reply to the create request is lost. |
 | 10 | The worker running A2 goes silent after the Kernel sends it. |
-| 11 | The machine running the agent restarts during A3. |
+| 11 | The machine running the agent restarts during A3. Or only the Kernel restarts, or both. |
 | 12 | The adapter's call to the publication service times out. |
 | 14 | The same Runtime is written as a workflow instead of an agent. |
 | 17 | The application runs on a developer's laptop instead of in production. |
@@ -58,5 +58,6 @@ Chapters in Parts I and II tell the history above, revealing more of it as they 
 
 - Revisions: A1 accepts revision 1, A2 revision 2, A3 revision 3. The Kernel assigns these numbers.
 - Week 37 runs *Weekly report* v3 throughout. Week 38 runs v4.
+- Week 37's agent stops after each Outcome. That is how this agent is built, not something the Kernel requires.
 - The authority `weekly-reports` covers reading the sales data, starting a *Sales figures* child, asking the editor and publishing to the internal site.
 - The wait in A1 has a deadline. The waits in A2 and A3 do not.

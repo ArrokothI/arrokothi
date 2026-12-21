@@ -51,9 +51,20 @@ A chapter may leave a rule out. It may not state a rule more broadly than its ru
 
 - A sentence about how ArrokothI behaves must hold in every case the rules allow. *Every*, *always*, *never*, *all*, *the same*, *until* and *everything* are claims about every case. Check each one against the rules page.
 - If a statement holds only in week 37, say it about week 37: "week 37's revisions are numbered 1, 2, 3", not "the Kernel gives new progress the next number".
+- A state, a lease and a silence say what the Kernel or a clock knows. They never say what the agent is doing. "Week 37 is `WAITING`" does not mean "the agent has stopped".
 - If a condition changes the answer, keep it in a short clause ("while the Kernel still keeps that record"). Otherwise leave the statement out.
 - A clock reaching a deadline is not yet a decision. Say what the Kernel does once the deadline has passed, not what happens at that minute.
 - Every decision the Kernel accepts is in durable storage, so it survives a restart. What may not survive is the Runtime's own unsaved work; say which one a sentence means.
+- Keep the force of each verb. *May* stays *may*: a permission is not a duty. "Grants no view" is not "sees nothing": the absence of a grant is not a prohibition, since another permission may allow it. A hash is not a guarantee that different content always differs.
+- Where the rules leave a choice open (the deployment publishes it, the Driver's contract declares it, the application decides), the chapter says that it is open, or says which choice week 37's deployment made. It never tells one choice as what always happens, and never adds an order among choices that the rules leave unordered.
+- When a chapter covers more than one situation, it names them first, says what holds in all of them, and then takes each in turn. When two things can each fail, it also says what happens when both do.
+- When two parts act on their own, such as the Kernel and a worker, check every order in which their steps can fall, not only the ideal one. The rules page lists them all. The chapter tells the ones a reader would ask about.
+- Describe recovery from what the Kernel's record shows. The writer knows which process died and where the Outcome went; the Kernel does not. A rule that needs that knowledge cannot be built.
+- Introduce a term at the step that first needs it. A chapter opens with a list of terms only when the whole chapter uses every one of them.
+- Introduce a mechanism with its purpose: what goes wrong without it.
+- On a rules page, two ways that have the same effect carry the same conditions.
+- A chapter's answer to its own question never depends on a later chapter. A later chapter may own a condition the story assumes ("suppose it has"), but the step states the plain rule the reader needs now.
+- A chapter mentions a mechanism only if the reader needs it, and then shows how it fits what the chapter describes. A mechanism that seems to contradict a step (a token the Kernel never stores, yet sends again) is explained in the same place, never hedged with "for example".
 - A security claim names every condition it rests on. "The publication service needs a key, and the agent holds none, so it cannot publish directly", not "the agent holds no keys, so it cannot act outside". "Hard to guess" is not "cannot be obtained".
 
 ### Names arrive before they are used
@@ -77,7 +88,7 @@ A rules page states the exact decisions behind one or two chapters: the order of
 - **Move rules; do not restate them.** Splitting sentences, reordering them and turning prose into tables or steps are all fine. Every qualifier stays: which caller (one that can see the work, or one that may send to it), which kind of thing (pre-declared, Kernel-mediated) and which deployment (storage that survives a restart). A shorter sentence that drops one is a changed rule. So is a list whose *and* became *or*: evidence checked against "the adapter, the provider, the account and the original attempt" is not evidence checked against "the provider or account".
 - **An ordered procedure lists every outcome at its step.** A refusal, a conflict or an expired record that a reader following the steps would meet belongs in that step, not in a paragraph after the list.
 - **Every rule has a home on a rules page.** A chapter may teach a rule, but it is never the rule's only home. A rule whose page is not written yet goes on the nearest existing rules page.
-- **Examples come from the running example.** An example that uses week 37 matches [the running example](example.md) exactly, or names the chapter whose variation it comes from. An example outside week 37 uses plain labels (E, P, child C), not week 37's names. The old architecture pages used other examples, such as `report-17`; never copy them.
+- **Examples come from the running example.** An example keeps every specific of its source: "new draft objects that nothing reads until accepted" is not "new objects in a store". A widened example is a widened rule. An example that uses week 37 matches [the running example](example.md) exactly, or names the chapter whose variation it comes from. An example outside week 37 uses plain labels (E, P, child C), not week 37's names. The old architecture pages used other examples, such as `report-17`; never copy them.
 - **Say the thing, not the word.** Where a source discussed what a word means, as in "three meanings of *scope*", name each thing instead and drop the discussion.
 
 ### How a rules page is laid out
@@ -101,6 +112,8 @@ A rule appears on exactly one rules page. Another page that needs it links to it
 - One idea per paragraph, stated in its first sentence. The rest of the paragraph supports it.
 - A concrete case comes before the general rule. Show the email sent twice, then name the problem.
 - Say why when the reason helps the reader remember the rule. Give only reasons the sources support; never invent history.
+- In a chapter, a list of conditions says who needs each one, or what goes wrong without it. A bare list has to be memorized.
+- An example that imagines a broken part says first what the working design does, and then which part is broken. Otherwise the reader takes the fault for the design.
 - Readable on the first pass. If a paragraph needs a second reading, split it, reorder it, or add the missing step. Density is not precision.
 
 ## Sentences
@@ -188,7 +201,8 @@ The facts are the same. The second version says one thing per sentence and expla
 2. Draft each chapter from the existing material, which is a source, not a template. Place each definition where it first becomes useful and each exact rule on its rules page. Preserve conditions, exceptions and open choices.
 3. Check coverage in both directions. Every rule in the source pages has a home on a rules page. Everything the coverage map says a chapter teaches, the chapter does teach. Delete a source page only when every one of its rules has moved.
 4. Before review, sweep each draft against this sheet: words that claim every case, names used before they are taught, names glossed again, and example values against [the running example](example.md).
-5. When a decision withdraws or changes something, search every page for each word that carries it, including Terms and At a glance tables, and change only what the decision names. A rule that sits next to a withdrawn one in the same sentence stays.
+5. When this sheet gains a rule, check the outlines not yet written against it before their part starts. An outline written before the rule can carry the mistake into the chapter.
+6. When a decision withdraws or changes something, search every page for each word that carries it, including Terms and At a glance tables, and change only what the decision names. Then search for the idea in other words: "the Runtime cannot go on" says what `WAITING` was once thought to mean, without naming it. A rule that sits next to a withdrawn one in the same sentence stays.
 
 ## Reviews
 

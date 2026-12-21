@@ -17,7 +17,7 @@ Each of those results must be in an [Event](03-waiting-for-the-editor.md) that a
 
 A loose end can also be accounted for in two other ways, which the next two names describe.
 
-A **transfer** hands an unfinished duty to a named, lasting owner that explicitly agrees to answer for it. For week 37 that could be the team's operations queue, the list of open issues the operations staff work from. A passing worker process cannot take a duty. A transferred duty no longer holds up completion. A deployment may refuse transfers altogether.
+A **transfer** hands an unfinished duty to a named, lasting owner that explicitly agrees to answer for it. For week 37 that could be the team's operations queue, the list of open issues the operations staff work from. A process that runs only for a while cannot take a duty. A transferred duty no longer holds up completion. A deployment may refuse transfers altogether.
 
 An **abandonment** gives up an unfinished duty by an explicit policy decision. The Kernel records the duty as given up, and it keeps what is known about it. Ending an Execution never abandons anything by itself.
 

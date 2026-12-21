@@ -20,7 +20,7 @@ A **reply** is the answer to a message that asked a question. The Kernel keeps a
 
 1. **The request.** A2's [Outcome](02-who-writes-the-report.md) proposes an Effect: start a *Sales figures* Execution with the input "week 37". The Effect asks for only the authority the child needs to produce the figures. The same Outcome declares a [wait](03-waiting-for-the-editor.md) for the child's result, with no deadline.
 2. **Admission.** The [Kernel](01-starting-a-report.md) accepts A2's Outcome. [Admission](04-publishing-the-report.md) checks the Effect: `weekly-reports` includes starting a *Sales figures* child, and the authority it names for the child. The Kernel creates the child and records week 37 as its owner.
-3. **The child works on its own.** It has its own [Activations](02-who-writes-the-report.md), [Runtime](02-who-writes-the-report.md) and record. Meanwhile week 37 is `WAITING`, and nothing runs for it.
+3. **The child works on its own.** It has its own [Activations](02-who-writes-the-report.md), [Runtime](02-who-writes-the-report.md) and record. Meanwhile week 37 is `WAITING` for its result.
 4. **The result.** Tuesday, 15:00. The child completes. The Kernel routes its result to week 37's mailbox as an Event. The Event matches A2's wait, so week 37 becomes `READY`. A3 carries the final figures.
 
 The result reaches week 37 even if a crash interrupts the delivery. When the child completes, the Kernel records the duty to deliver its result together with the completion, and delivers it from that record. Delivering it again never runs the child again.

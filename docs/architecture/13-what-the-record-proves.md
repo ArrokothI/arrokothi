@@ -2,28 +2,50 @@
 
 *Evidence, inspection and retention*
 
-> This chapter is an outline. It fixes what the chapter teaches, in the order the [style sheet](../maintenance/style.md#chapters) gives. The story follows [the running example](../maintenance/example.md). *Sources* lists the pages the chapter will be written from.
+A month after week 37 completed, an auditor asks a question: did the editor approve exactly the text that was published? Nobody who worked on week 37 needs to remember the answer. This chapter answers what the record can be trusted to show, and what it cannot.
 
-**Question.** What can the record, an inspection or a test be trusted to show?
+## How the auditor answers the question
 
-**Where the report is.** A month later, an auditor asks whether the editor approved exactly the text that was published.
+1. **The auditor inspects week 37.** **Inspection** is reading an [Execution](01-starting-a-report.md)'s accepted record. The [Kernel](01-starting-a-report.md) checks that the auditor is a [principal](05-the-editor-approves.md) allowed to inspect week 37, and shows only what the auditor may see. Within that, it shows week 37's [Execution History](11-a-machine-restarts.md) and states, its [Activations](02-who-writes-the-report.md) and their [Outcomes](02-who-writes-the-report.md), and its [Events](03-waiting-for-the-editor.md) and what became of each. For each action, it shows the consent, the [action attempts](04-publishing-the-report.md) and their [settlements](04-publishing-the-report.md). It never shows an [attempt token](10-two-workers-one-question.md). Inspecting changes nothing in week 37 and grants no other permission. Reading its output is separate ([chapter 1](01-starting-a-report.md)); the auditor may do that too.
+2. **The record keeps the chain.** A3's [batch](03-waiting-for-the-editor.md) carried the final figures. A3's accepted Outcome saved draft 3 as revision 3 and proposed the publication. The editor's yes, an [exact consent](05-the-editor-approves.md), names that action's exact request. [Admission](04-publishing-the-report.md) recorded the decision that allowed it, together with the action attempt and its exact request. The settlement records the service's answer to that action attempt: published, at the page's address.
+3. **Two records name the same request.** The yes and the action attempt each record the exact request: `publish_report` version 2, the internal site and draft 3's exact text. The auditor checks that they match. They do, because admission checks that the yes covers exactly that request before each action attempt.
+4. **Together, they answer the auditor.** The editor approved exactly the request the adapter sent. The service reported that it published that request.
+5. **The record claims nothing more.** The yes shows that the editor said yes to this exact request. It does not show that the editor read every line. The settlement shows what the service reported about this action attempt. It does not show what the page shows today. The History also cannot say why the agent chose its figures, because the Kernel never saw the agent's model calls.
 
-**Names it introduces.**
+### Each record proves one thing
 
-- **Evidence**: a kept record that supports one specific claim. Here: the consent bound to draft 3's exact request, the admission, the attempt and the service's answer.
-- **Inspection**: reading an Execution's accepted record, by those allowed to.
-- **Retention**, **pin** and **tombstone**: how long each kind of record is kept; a hold that stops a record from being deleted while something still needs it; and what is kept after a request's content is deleted, enough to recognize a repeat but not to restore the content.
+**Evidence** is a kept record that supports one specific claim, and nothing beyond it.
 
-**How they work together.**
+| Record | Shows | Does not show |
+| --- | --- | --- |
+| A3's accepted Outcome | The Kernel accepted a proposal to publish draft 3 | That anything was published |
+| The editor's yes | The editor approved this exact request | That the editor read every line |
+| Admission and the action attempt | This action attempt was allowed, with this exact request | That the request reached the service |
+| The settlement | What the service reported about this action attempt | What happened to the page afterward |
+| The agent's own words, such as "published as approved" | What the agent claimed | Consent, a publication, or any decision the Kernel accepted |
 
-1. The auditor inspects week 37's history.
-2. The consent names draft 3's exact request. The admission, the attempt and the settlement each point to it. Together they answer the question.
-3. What the record cannot show, it does not claim. For example, the consent shows that the editor said yes to this exact request. It does not show that the editor read every line.
+Later evidence is added beside earlier evidence, never written over it. In [chapter 12](12-the-service-may-have-published.md)'s variation, the auditor would see both records. One is the unknown that A4 carried. The other is the later evidence that the page was published.
 
-**What you can now predict.** Some of week 37's records are past retention by the time the auditor asks. What remains still answers some questions, and the auditor can tell which ones it no longer answers.
+## What is kept, and for how long
 
-**Easy to confuse.** A passing test or a name in the code shows less than it seems. The chapter closes with what structural evidence can and cannot prove.
+The auditor's answer depends on records still being there. **Retention** is how long the deployment keeps each kind of record. The deployment publishes a separate period for each kind, such as stored answers ([chapter 9](09-the-reply-is-lost.md)), output ([chapter 6](06-the-team-follows-along.md)) and action records. A month after week 37, it still keeps every record the auditor needs.
 
-**Exact rules.** `rules/evidence.md`, written with this chapter.
+Sometimes a record is still needed for unfinished work. A **pin** keeps that record from being deleted while something still needs it, within the deployment's published limits. Had week 37's publication stayed unknown ([chapter 12](12-the-service-may-have-published.md)), its evidence would be pinned while someone still answered for it. A pin lasts as long as that need, and no longer.
 
-**Sources.** [What evidence proves](core/observing.md#what-evidence-proves), [inspection](core/observing.md#inspection-grows-with-the-supported-mechanism), [retention and deletion](core/observing.md#retention-and-deletion), [structural evidence](core/observing.md#structural-evidence), [attribution and gates](core/observing.md#attribution-and-gates), [retention, pin and tombstone](core/state-and-recovery.md#retention-pin-and-tombstone).
+When a deployment deletes a request's content, it may choose to keep a **tombstone**: enough for the Kernel to recognize a repeat, not enough to restore the content. Suppose the deployment deletes the content of Monday's create request and keeps a tombstone. The tombstone keeps the three things that name the request, and its fingerprint. So a very late exact repeat is still recognized as one ([chapter 9](09-the-reply-is-lost.md)). It cannot give back the preliminary figures. It does not make the content anonymous either: the fingerprint of a short or guessable value can often be reversed by trying candidates.
+
+### A missing record never looks like nothing happened
+
+A read of a record that is no longer kept answers that it is unavailable. It never answers with an empty list, which would read as "nothing happened". Often the answer also says whether the record expired or was deleted, and the Kernel keeps who authorized a deletion where it is allowed to. A reader who may not see the record learns nothing about whether it ever existed. [Chapter 6](06-the-team-follows-along.md) showed this for output; it holds for every kind of record.
+
+## What you can now predict
+
+**Some records have expired.** Change one fact: the deployment keeps output for two weeks, and action records, with the exact requests they carry, for a year. A month later, the auditor asks to read draft 3 as output. The answer is that week 37's output has expired. The yes, the admission, the action attempt and the settlement are still kept. They still show that the editor approved exactly the request that was sent, and what the service answered. No draft can be read as output any more, and the answer says so. Other copies, such as the progress revisions that saved the drafts, have retention periods of their own. Draft 3's exact text is also in the action records. So the auditor knows which questions the output no longer answers, and where else to look.
+
+## Easy to confuse
+
+- **"No page appeared" and "admission refused".** If the agent names a public website instead of the fixed site, admission refuses the action, and nothing reaches any service ([chapter 4](04-publishing-the-report.md)). Suppose the team writes a test to check that this protection works. It uses a fake publication service, makes the agent's Effect name a public website, and checks only that no page appeared. That check is too weak. If admission were broken, the fake service might still refuse the website, and the test would pass. A missing page does not show what prevented it. So the test must check the Kernel's record: admission refused the action, and there was no action attempt.
+
+You can now say what each of week 37's records proves, what it cannot, and what a missing record answers.
+
+**Exact rules:** [evidence and retention](rules/evidence.md).
