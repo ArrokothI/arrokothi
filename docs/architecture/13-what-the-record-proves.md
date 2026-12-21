@@ -44,7 +44,7 @@ A read of a record that is no longer kept answers that it is unavailable. It nev
 
 ## Easy to confuse
 
-- **A passing test and a guarantee.** Suppose the team tests *Weekly report* against a fake publication service. The test proposes publishing to a public website in place of the fixed site, checks that no page appeared, and passes. But the fake might have refused the request itself, after it got past admission, which should have refused it ([chapter 4](04-publishing-the-report.md)). A test shows a guarantee only when it checks the record of the part that keeps it: here, admission's refusal, with no action attempt.
+- **"No page appeared" and "admission refused".** If the agent names a public website instead of the fixed site, admission refuses the action, and nothing reaches any service ([chapter 4](04-publishing-the-report.md)). Suppose the team writes a test to check that this protection works. It uses a fake publication service, makes the agent name a public website, and checks only that no page appeared. That check is too weak. If admission were broken, the fake service might still refuse the website, and the test would pass. A missing page shows only that nothing was published, not who prevented it. So the test must check the Kernel's record: admission refused the action, and there was no action attempt.
 
 You can now say what each of week 37's records proves, what it cannot, and what a missing record answers.
 

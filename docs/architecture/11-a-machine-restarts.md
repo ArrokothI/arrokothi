@@ -32,11 +32,16 @@ Now suppose the machine running the worker restarts instead. This is the harder 
 1. **The unsaved work is gone.** The half-written draft 3 is lost. Nothing the Kernel accepted is.
 2. **Someone has to notice.** In week 37's deployment, the worker holds a **scheduler lease** from the moment it takes an Activation of week 37 until the Kernel has answered its Outcome. It is a short claim on week 37 that the worker keeps renewing, and it does two jobs. It keeps a second worker from taking up week 37 at the same time. And when its holder goes quiet, it lapses, so the deployment notices. A lapse proves only that time passed: a slow worker looks exactly like a dead one. So a lapse decides nothing. It only lets recovery begin. While week 37 is `WAITING`, nobody holds a lease on it, because no Activation is open. So if an agent keeps working during a wait and its machine dies, no lease lapses to show it ([chapter 3](03-waiting-for-the-editor.md)).
 3. **Recovery reads the record.** **Recovery** is how the Kernel takes up an Execution whose worker went quiet. It reads back what it accepted, then decides how the work may go on. The Kernel recorded A3 before sending it ([chapter 2](02-who-writes-the-report.md)), so it knows exactly which question is open: A3, from revision 2, with the final figures. What the record cannot show is what the worker did with A3 before the crash.
-4. **Can week 37 go on at all?** All of these must still hold:
-   - The deployment has *Weekly report* v3, the program week 37 was created to run, and a Driver that follows week 37's [Runtime contract](02-who-writes-the-report.md) version.
-   - Week 37's [authority](01-starting-a-report.md) still holds.
-   - The Kernel may still show the final figures to the worker that will work on A3.
-   - Anything else the agent needs from the deployment, such as files it works on, is still there.
+4. **Can week 37 go on at all?** A3 may now go to another machine, and permissions may have changed since A3 was first sent. So the Kernel checks that each part still has what it needs. All of these must hold:
+
+   | Who needs it | What must still hold | What would go wrong without it |
+   | --- | --- | --- |
+   | The agent | The deployment has *Weekly report* v3, the program week 37 was created to run | A different program would go on from a state it did not write |
+   | The agent | Anything else its work relies on, such as files, is still there | The agent would go on with part of its work missing |
+   | The Driver | The deployment has one that follows week 37's [Runtime contract](02-who-writes-the-report.md) version | Another Driver would read the saved conversation under the wrong rules |
+   | The Kernel | Week 37's [authority](01-starting-a-report.md) still holds | Week 37 would go on without permission |
+   | The Kernel | It may still show the final figures to the worker that will work on A3 | The worker would see figures it is not allowed to see |
+
 5. **How may A3 go on?** The Kernel cannot see inside the worker. So the Driver's author declares in advance, for each point where work can stop, what may safely happen next. The Kernel applies that declaration:
 
    | Way on | When the declaration allows it | What the Kernel records |

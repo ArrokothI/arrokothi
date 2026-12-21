@@ -111,6 +111,8 @@ A rule appears on exactly one rules page. Another page that needs it links to it
 - One idea per paragraph, stated in its first sentence. The rest of the paragraph supports it.
 - A concrete case comes before the general rule. Show the email sent twice, then name the problem.
 - Say why when the reason helps the reader remember the rule. Give only reasons the sources support; never invent history.
+- In a chapter, a list of conditions says who needs each one, or what goes wrong without it. A bare list has to be memorized.
+- An example that imagines a broken part says first what the working design does, and then which part is broken. Otherwise the reader takes the fault for the design.
 - Readable on the first pass. If a paragraph needs a second reading, split it, reorder it, or add the missing step. Density is not precision.
 
 ## Sentences
