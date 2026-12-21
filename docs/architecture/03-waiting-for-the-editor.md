@@ -2,7 +2,7 @@
 
 *Input, waits and states*
 
-Monday, 09:00. The [Kernel](01-starting-a-report.md) has just accepted A1's [Outcome](02-who-writes-the-report.md): draft 1 is [progress](02-who-writes-the-report.md) revision 1, the editor has been asked for a review, and the next step is to wait. This chapter answers how week 37 continues on Tuesday, with nothing running in between.
+Monday, 09:00. The [Kernel](01-starting-a-report.md) has just accepted A1's [Outcome](02-who-writes-the-report.md): draft 1 is [progress](02-who-writes-the-report.md) revision 1, the editor has been asked for a review, and the next step is to wait. This chapter answers what the Kernel keeps while week 37 waits, and how week 37 continues on Tuesday.
 
 ## Input arrives as Events and waits in a mailbox
 
@@ -37,9 +37,11 @@ An Execution is always in one of six **states**. Only a decision the Kernel acce
 
 The last three states end the Execution, and they never reopen. Doing the same work again creates a new Execution, with a new ID.
 
-## Nothing runs while the report waits
+## `WAITING` describes the Kernel's record, not the agent
 
-When the Kernel accepted A1's Outcome, week 37 became `WAITING`. The agent has given its answer, so it has nothing to do for week 37 until the next Activation. If the agent were still working, week 37 would still be `RUNNING`. The Kernel sends no Activation until the wait ends. It keeps the wait in its record, and no process of the Kernel's has to stay alive for it. The agent's next Activation will start from the saved progress, revision 1. If the agent's own framework keeps a process open meanwhile, that is a matter for the agent and its deployment.
+When the Kernel accepted A1's Outcome, week 37 became `WAITING`. The Kernel sends no Activation until the wait ends. It keeps the wait in its record, and no process of the Kernel's has to stay alive for it.
+
+`WAITING` does not say whether the agent has stopped. The Kernel cannot see that, and does not need to. Week 37's agent stops after each Outcome. Another agent could keep working during the wait. Either way, the next Activation starts from the saved progress, revision 1. So work done during a wait counts only when a later accepted Outcome carries it.
 
 ## How the editor's answer wakes the report
 
@@ -49,7 +51,7 @@ When the Kernel accepted A1's Outcome, week 37 became `WAITING`. The agent has g
 4. The agent reads the correction and writes draft 2. Its Outcome proposes draft 2 as progress, and asks for a *Sales figures* Execution to produce week 37's final figures. It also proposes a wait for that result, with no deadline. [Chapter 7](07-asking-others.md) follows that request.
 5. The Kernel accepts A2's Outcome. In that one decision, it saves draft 2 as revision 2, marks the correction as handled, and records the new wait. Week 37 is `WAITING` again.
 
-Step 2 is one decision for a reason. Suppose accepting the Event and ending the wait were separate. A crash between them could leave the answer in the mailbox while week 37 slept beside it. Recorded together, a restart finds both or neither.
+Step 2 is one decision for a reason. Suppose accepting the Event and ending the wait were separate. A crash between them could leave the answer in the mailbox while week 37 went on waiting for it. Recorded together, a restart finds both or neither.
 
 A batch that follows a wait holds what ended the wait, the matching Event or the timeout Event, plus any other Events the wait named. Nothing else rides along. Suppose an unrelated note had been sitting in the mailbox since Monday. A2 would carry the correction and leave the note for a later batch. The agent is never woken for one thing and handed another.
 
@@ -63,10 +65,14 @@ Accepting A1's Outcome is still one decision. In it, the Kernel marks A1's batch
 
 **The editor never answers.** Change a different fact: the editor never replies. Once Wednesday 12:00 has passed, the Kernel creates a timeout Event for A1's wait. In the same decision, it ends the wait, and week 37 becomes `READY`. The next Activation's batch carries the timeout Event. It tells the agent that Wednesday 12:00 passed, and nothing more. The editor may simply have been away. The agent decides what to do next, such as asking again or proposing `fail`.
 
+**The agent keeps working while it waits.** Change a different fact: this agent does not stop after A1's Outcome. While the editor reads draft 1, it starts on the report's charts. Week 37 is `WAITING` all the same. On Tuesday, A2 brings the correction. If the charts are ready, the agent can use them, and A2's Outcome can save them with draft 2.
+
+Now suppose the agent's machine dies on Monday night. The Kernel does not notice, because no Activation is open. On Tuesday, A2 still starts from revision 1, and the agent has to make the charts again. So an agent should do during a wait only work that it can afford to lose.
+
 ## Easy to confuse
 
 - **Wednesday 12:00 and Friday 18:00.** Wednesday 12:00 limits A1's wait only. If it passes while the wait is open, the Kernel ends the wait with a timeout Event, and the agent continues. In week 37 the editor answered on Tuesday, so by Wednesday noon that deadline does nothing. Friday 18:00 is the deadline the [create request](01-starting-a-report.md) set for all of week 37. Once it has passed, the Kernel cancels week 37 if it has not ended, with no timeout Event and no further Activation. [Chapter 8](08-finishing.md) covers that.
-- **`RUNNING` and a live process.** `RUNNING` means only that an Activation is recorded and unanswered. If the agent's machine dies during A2, week 37 stays `RUNNING`, because a crash is not an accepted decision. An agent waiting on its own model call has declared nothing to the Kernel either, so week 37 stays `RUNNING`. Only an accepted wait makes an Execution `WAITING`.
+- **A state and a live process.** `RUNNING` means only that an Activation is recorded and unanswered. `WAITING` means only that an accepted wait has not ended. If the agent's machine dies during A2, week 37 stays `RUNNING`, because a crash is not an accepted decision. An agent waiting on its own model call has declared nothing to the Kernel either, so week 37 stays `RUNNING`. Only an accepted wait makes an Execution `WAITING`.
 
 ## What the Kernel has recorded by Tuesday 15:00
 

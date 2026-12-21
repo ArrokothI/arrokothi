@@ -19,6 +19,7 @@ From the mental model, version 1 builds:
 - A pinned [Definition](../architecture/core/execution.md#definition): a published blueprint version.
 - Recovery that restores accepted state first and holds an Execution visibly when continuing is not proven safe.
 - Output that is retained and can be read again without waking the Execution.
+- Factory-built agents that stop after each Outcome, so a crash during a wait loses no work. A hand-written Runtime may keep working while its Execution is `WAITING` (owner decision 2026-12-21).
 - Agents that are safe to put on a public website (owner decision 2026-12-19):
   - **Public entry.** A widget uses a publishable key, tied to one published blueprint and the sites allowed to use it. Each visitor gets a token that reaches only their own Execution. Each key has a rate limit, and each Execution and each key per day has a spending cap.
   - **Keys stay with the execution layer.** A factory-built agent holds no key for an outside service, the model provider's included. Trusted adapters hold them. The agent loop offers the model only the blueprint's tools, each a declared operation, and turns on none of the model provider's own tools. Model calls go through the execution layer, which meters them against the spending caps.

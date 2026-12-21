@@ -20,7 +20,7 @@
 **How they work together.**
 
 1. On the laptop, one process is both Kernel Worker and Execution Host, over a SQLite file. The agent's code could open any file, but it holds no keys.
-2. In production, a pool of Kernel Workers shares a Postgres database. The agent runs in a container that can reach only the Kernel and the trusted adapters.
+2. In production, a pool of Kernel Workers shares a Postgres database. The agent runs in a container that can reach only the Kernel and the trusted adapters. Week 37 being `WAITING` does not tell the deployment that the agent has stopped (chapter 3). A deployment that shuts containers down during a wait says so in its published settings.
 3. The protocol and the promises are the same in both. Every decision is committed to the database, so accepted state outlives any one process in both. What differs is what the agent's code can reach.
 4. The ways a site reaches an agent (chapter 19) map onto these roles. With a widget or an API key, the site calls a separate deployment. With a library inside the app, the app's own process is both Kernel Worker and Execution Host, and the app supplies the database.
 

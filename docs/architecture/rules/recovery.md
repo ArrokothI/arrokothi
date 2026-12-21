@@ -293,7 +293,7 @@ The rules that follow from it:
 
 These are rules for a deployment, not a decision the Kernel makes. [The scheduler lease](waits.md#scheduler-lease) states what a lease's expiry proves, and [the three clocks](waits.md#the-three-clocks) keep a Driver's heartbeat and a provider's call timeout apart from it.
 
-- A dormant `WAITING` Execution need not keep a dedicated worker, or a continuously renewed lease of its own.
+- A `WAITING` Execution need not keep a dedicated worker, or a continuously renewed lease of its own. Whether its Runtime has stopped is a separate question ([what a wait means and holds](waits.md#what-a-wait-means-and-holds)).
 - The Kernel persists the wait, its deadline and the obligation to wake it. Work is claimed when a transition needs processing.
 - Whatever runs the Kernel Worker may lease a shard or a queue instead.
 - Lease granularity and renewal are deployment choices.

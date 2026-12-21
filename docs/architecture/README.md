@@ -50,7 +50,7 @@ flowchart LR
 
 ### Part I: One report, start to finish
 
-Part I follows week 37's report when everything goes right. The application creates the report and later reads its result. The Kernel and the Runtime take turns: the Kernel asks, the Runtime answers, and the Kernel decides what counts. Then the work waits for the editor, for a day, with nothing running. By the end of Part I you can follow one report from request to result, and say at each moment what the Kernel has recorded.
+Part I follows week 37's report when everything goes right. The application creates the report and later reads its result. The Kernel and the Runtime take turns: the Kernel asks, the Runtime answers, and the Kernel decides what counts. Then the work waits a day for the editor. By the end of Part I you can follow one report from request to result, and say at each moment what the Kernel has recorded.
 
 1. [Starting a report](01-starting-a-report.md): what an application can do with one Execution.
 2. [Who writes the report](02-who-writes-the-report.md): the Kernel, the Runtime and the Driver, and one question and answer between them.

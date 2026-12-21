@@ -313,7 +313,7 @@ An implementation that merges any two of the three operations cannot say what a 
 | Next step | What it says |
 | --- | --- |
 | `continue` | There is more to do and nothing to wait for. The Execution becomes eligible for another Activation right away. |
-| `await` | The Runtime cannot go further until something arrives that the Kernel can observe. The Outcome carries the [wait](../03-waiting-for-the-editor.md) that says what. |
+| `await` | The Runtime needs no further Activation until something arrives that the Kernel can observe. The Outcome carries the [wait](../03-waiting-for-the-editor.md) that says what. |
 | `complete` | The work is finished, with a result. The Kernel checks this claim rather than taking it on trust. [Completion is an accounting check](lifecycle.md#accepting-completion) says what it is checked against. |
 | `fail` | The work ended without a result. Like `complete`, it ends this logical lifetime. By itself it says nothing about work still running elsewhere. |
 

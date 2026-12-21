@@ -51,6 +51,7 @@ A chapter may leave a rule out. It may not state a rule more broadly than its ru
 
 - A sentence about how ArrokothI behaves must hold in every case the rules allow. *Every*, *always*, *never*, *all*, *the same*, *until* and *everything* are claims about every case. Check each one against the rules page.
 - If a statement holds only in week 37, say it about week 37: "week 37's revisions are numbered 1, 2, 3", not "the Kernel gives new progress the next number".
+- A state, a lease and a silence say what the Kernel or a clock knows. They never say what the agent is doing. "Week 37 is `WAITING`" does not mean "the agent has stopped".
 - If a condition changes the answer, keep it in a short clause ("while the Kernel still keeps that record"). Otherwise leave the statement out.
 - A clock reaching a deadline is not yet a decision. Say what the Kernel does once the deadline has passed, not what happens at that minute.
 - Every decision the Kernel accepts is in durable storage, so it survives a restart. What may not survive is the Runtime's own unsaved work; say which one a sentence means.

@@ -178,6 +178,10 @@ Well-formedness is structural. It is **not a test that the wait can ever be sati
 - *Kernel-visible* means the Runtime has told the Kernel it needs something the Kernel can observe and deliver.
 - A Runtime waiting on its own model API call is not waiting in this sense. That call is not mediated, and the Kernel has no record of it.
 - `WAITING` is the Kernel's bookkeeping about dispatch, not a report about a process. The Kernel sends no further Activation until the declared observation arrives or the wait's deadline expires.
+- It neither requires nor shows that the Runtime has stopped. A Runtime may keep working during a wait. The Kernel cannot see that work, does not record it, and does not notice if it dies.
+- Work done during a wait reaches the Kernel's record only in an accepted Outcome, and an Outcome answers an Activation. So until the wait ends, that work cannot save progress, commit an Emission or ask for an Effect. The next Activation starts from the last accepted progress, whatever the Runtime did meanwhile.
+- If the work finds something that should not wait, a caller allowed to [send input](requests.md#sending-input-to-an-execution) can send input of a class the wait names. The Kernel treats it like any other application input.
+- A deployment never infers from `WAITING` that a Runtime has stopped. One that shuts workers down during a wait says so in its published settings.
 - A wait whose answer is already in the mailbox never reaches `WAITING`. The Execution is ready again at once ([registering a wait](#registering-a-wait)).
 - Waiting holds no Kernel resources open. No store lock survives an external call or a human wait. A stored wait needs no worker standing over it.
 - Native resources are another matter. A Runtime's own connection, process or provider slot may stay occupied during a wait. That is the Runtime's and the deployment's concern.
