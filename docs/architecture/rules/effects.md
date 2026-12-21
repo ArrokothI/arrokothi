@@ -74,7 +74,7 @@ The rules that follow from it:
 
 | Situation | Answer |
 | --- | --- |
-| A resource, a service or a Skill | None is an operation. A resource is acted on rather than called. A [service](../core/runtime-patterns.md#service-and-interaction-template) is a private implementation behind selected operations. A [Skill](../14-inside-a-runtime.md) packages instructions. Treating any of them as an operation would put permission and evidence on the wrong object |
+| A resource, a service or a Skill | None is an operation. A resource is acted on rather than called. A service is a private implementation behind selected operations. A [Skill](../14-inside-a-runtime.md) packages instructions. Treating any of them as an operation would put permission and evidence on the wrong object |
 | One Activation proposes several operations, or many Activations name one operation over time | Both are allowed. The Activation is the exchange; the operation is the kind of work |
 | An implementation later enforces more schema features | Allowed. A feature it does not enforce is refused, never approximated |
 
@@ -113,7 +113,7 @@ The rules that follow from it:
 | --- | --- |
 | A Runtime calls the service natively and reports the call afterward | Not a Kernel-mediated action. No later report turns a native call the Kernel never saw into one |
 | The Runtime produces draft 3 | Draft 3 is an [Emission](../06-the-team-follows-along.md), output the Runtime produced, and the Kernel admits nothing for it. Asking the publication service to publish draft 3 is the Effect |
-| A read of governed data | It can be an Effect, admitted and settled like any other ([state service contract](../core/context-and-memory.md#state-service-contract)). Not every read must be one. A read the deployment leaves native stays native, with its access owner declared, and no rule on this page applies to it |
+| A read of governed data | It can be an Effect, admitted and settled like any other ([state service contract](runtime-patterns.md#rules-for-shared-state)). Not every read must be one. A read the deployment leaves native stays native, with its access owner declared, and no rule on this page applies to it |
 | A question to a person, a child or a message forced into an operation | Never. Each binds facts an operation schema has no place for: who may answer, who stays answerable for the new work, what counts as send success |
 | A replaced Runtime attempt submits an Outcome that carries an Effect | Refused with the rest of that Outcome. The [attempt token](exchange.md#the-attempt-token) fences the whole acceptance, Effect intents included |
 

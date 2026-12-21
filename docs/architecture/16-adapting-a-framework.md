@@ -75,4 +75,4 @@ The reporting team can also offer its own work outside. Suppose it lets another 
 
 You can now say what a Driver does with each thing its framework already does, and what a support record must be able to show.
 
-**Exact rules:** [Drivers and external protocols](core/drivers-and-protocols.md).
+**Exact rules:** [Drivers and external protocols](rules/drivers.md).

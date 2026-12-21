@@ -50,7 +50,7 @@ Earlier chapters left some choices to the deployment. Whoever builds on it needs
 - how long it keeps stored answers, output and action records ([chapters 9](09-the-reply-is-lost.md) and [13](13-what-the-record-proves.md));
 - how often it runs one Activation again before it [holds](11-a-machine-restarts.md) the Execution;
 - what happens to an Execution when no Driver for its version is left ([chapter 11](11-a-machine-restarts.md));
-- whether it shuts workers down during a wait;
+- that it shuts workers down during a wait, if it does;
 - whether execution is trusted or isolated, and what the tests covered.
 
 ## What you can now predict
@@ -67,4 +67,4 @@ Earlier chapters left some choices to the deployment. Whoever builds on it needs
 
 You can now say what the laptop and production each provide, and which of week 37's promises rest on each.
 
-**Exact rules:** [hosts, trust and resources](core/hosts-and-resources.md).
+**Exact rules:** [hosts, trust and resources](rules/hosts.md).

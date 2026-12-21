@@ -60,4 +60,4 @@ The same care applies to a note. A note the agent only holds in memory is lost i
 
 You can now say what one model call contains, what the agent keeps after it, and how far each kept thing can be trusted.
 
-**Exact rules:** [context and memory](core/context-and-memory.md).
+**Exact rules:** [what a Runtime does inside](rules/runtime-patterns.md).

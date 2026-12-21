@@ -202,19 +202,19 @@ The rules that follow from it:
 These rules bound what any claim of prevention may say. [What the Kernel checks](exchange.md#what-the-kernel-checks) states the basics: the Kernel checks only what goes through it, and stopping an action the Runtime takes without asking needs mediation or physical isolation.
 
 - Exposure is not a grant, and not a mandatory durable object. Showing a model that `publish_report` exists authorizes no publication.
-- Descriptor [disclosure](../core/context-and-memory.md#view-and-disclosure) is itself authorized before metadata is ranked or sent to a model or search provider.
+- Descriptor [disclosure](runtime-patterns.md#reading-and-sending) is itself authorized before metadata is ranked or sent to a model or search provider.
 - A cached catalog or a stale exposure view cannot authorize arguments.
 - No Kernel decision stops ambient native action. Telemetry that observes it neither mediates it nor prevents it.
 - A model's refusal and a log of a native call are not evidence that anything was prevented.
-- Mediation stops ambient action only if the Runtime actually uses the mediated path. [Physical isolation](../core/hosts-and-resources.md#isolated-execution) stops it only under a tested threat model. Neither substitutes for the other.
+- Mediation stops ambient action only if the Runtime actually uses the mediated path. [Physical isolation](hosts.md#rules-for-trusted-and-isolated-execution) stops it only under a tested threat model. Neither substitutes for the other.
 - A well-isolated Execution can still make an unmediated native call that isolation permits. A well-mediated Execution may have no isolation at all.
-- A claim of complete mediation requires inspecting nested tools, fallbacks, subprocesses and shared credentials, plus [physical enforcement](../core/hosts-and-resources.md#containment-claims).
+- A claim of complete mediation requires inspecting nested tools, fallbacks, subprocesses and shared credentials, plus [physical enforcement](hosts.md#what-an-isolation-claim-tests).
 
 ## Rules on content that looks like authority
 
-- Retrieved text, [working notes](../15-what-the-model-sees.md), inferred memory, [Skill](../14-inside-a-runtime.md) manifests and provider descriptions can influence what a Runtime proposes. They cannot supply grants, approvals or settlement facts.
+- Retrieved text, [working notes](../15-what-the-model-sees.md), inferred claims, [Skill](../14-inside-a-runtime.md) manifests and provider descriptions can influence what a Runtime proposes. They cannot supply grants, approvals or settlement facts.
 - A Skill manifest that requests publication is still only a request.
-- Asserted [structured state](../core/context-and-memory.md#structured-state) is policy evidence only under an explicit trusted policy contract.
+- An [asserted fact](runtime-patterns.md#rules-for-what-the-work-keeps) is policy evidence only under an explicit trusted policy contract.
 - Login or OAuth can satisfy a prerequisite without widening authority.
 - Credential refresh keeps the intended account. Substituting another account needs a new decision.
 

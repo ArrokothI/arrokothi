@@ -354,7 +354,7 @@ Races:
 - So expiry makes recovery inspection and reassignment *eligible*. It decides nothing by itself.
 - It does not replace the [attempt token](exchange.md#the-attempt-token), the secret that says which attempt's Outcome may be accepted. Only an accepted takeover does that.
 - It does not license replacing native work. [Deciding permission before replacing work](recovery.md#deciding-permission-before-replacing-work) needs a guarantee from the Driver, and a lapsed timer cannot supply one.
-- Treating either expiry as proof is a guess about a process that may still be running. [Shared mutation](../core/hosts-and-resources.md#shared-mutation) owns what a wrong guess costs.
+- Treating either expiry as proof is a guess about a process that may still be running. [Shared mutation](hosts.md#rules-for-shared-mutation) owns what a wrong guess costs.
 
 ### How clocks are represented
 

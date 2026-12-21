@@ -49,4 +49,4 @@ A Skill also goes wherever it is copied. So nobody should pack a key, a login or
 
 You can now say what goes on inside A2, which part of it the Kernel records, and who answers for the rest.
 
-**Exact rules:** [Runtime patterns](core/runtime-patterns.md).
+**Exact rules:** [what a Runtime does inside](rules/runtime-patterns.md).

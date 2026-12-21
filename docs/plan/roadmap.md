@@ -30,7 +30,7 @@ From the mental model, version 1 builds:
 
 ### How it runs
 
-One backend process holds one Kernel Worker, one Driver and the Runtime code, over a SQLite database on one machine or Postgres on a server. Every decision is committed to that database; in-memory storage is only for tests. Execution is [trusted](../architecture/core/hosts-and-resources.md#trusted-execution): the Runtime runs in the same process without a sandbox. A factory-built agent still acts outside only through declared operations: it holds no keys, and its model can act only by calling the blueprint's tools. A Runtime written by hand gets no such guarantee without a sandbox. The core is written in Python and served over HTTP; the web UI is TypeScript, using a client generated from the service's OpenAPI description.
+One backend process holds one Kernel Worker, one Driver and the Runtime code, over a SQLite database on one machine or Postgres on a server. Every decision is committed to that database; in-memory storage is only for tests. Execution is [trusted](../architecture/rules/hosts.md#rules-for-trusted-and-isolated-execution): the Runtime runs in the same process without a sandbox. A factory-built agent still acts outside only through declared operations: it holds no keys, and its model can act only by calling the blueprint's tools. A Runtime written by hand gets no such guarantee without a sandbox. The core is written in Python and served over HTTP; the web UI is TypeScript, using a client generated from the service's OpenAPI description.
 
 ### Where agents run
 
@@ -39,7 +39,7 @@ Version 1 installs the factory and the execution layer together, as one package.
 Later, in this order:
 
 1. A hosted factory website with a shared gallery of blueprints, whose agents still run on the builders' own installs (S8).
-2. One install hosting the agents of many businesses, each with its own settings, allowed domains and limits (S6). This needs [isolated execution](../architecture/core/hosts-and-resources.md#isolated-execution), because the provider runs code from people it does not control.
+2. One install hosting the agents of many businesses, each with its own settings, allowed domains and limits (S6). This needs [isolated execution](../architecture/rules/hosts.md#rules-for-trusted-and-isolated-execution), because the provider runs code from people it does not control.
 3. One-click deployment to a business's own cloud account, and running a blueprint inside an app's own process, each when a story needs it.
 
 ### What version 1 imports
@@ -50,12 +50,12 @@ Each import needs the license review in [AGENTS.md](../../AGENTS.md) before it i
 | --- | --- | --- |
 | Atomic commits and conditional writes | PostgreSQL transactions | [atomic decisions](../architecture/core/exchange.md#atomic-decisions-across-the-system) |
 | Durable steps, dispatch and timers | DBOS (*spike*) | [before sending](../architecture/core/exchange.md#before-sending) |
-| Agent loop, pausing on a tool call and resuming with its result, conversation state | Pydantic AI (*spike*) | [mediated tool sequence](../architecture/core/drivers-and-protocols.md#mediated-tool-sequence) |
-| Tool argument and result validation | jsonschema | [value and schema fidelity](../architecture/core/drivers-and-protocols.md#value-and-schema-fidelity) |
+| Agent loop, pausing on a tool call and resuming with its result, conversation state | Pydantic AI (*spike*) | [mediated tool sequence](../architecture/rules/drivers.md#rules-for-a-tool-call-that-goes-through-the-kernel) |
+| Tool argument and result validation | jsonschema | [value and schema fidelity](../architecture/rules/drivers.md#rules-for-keeping-values-and-schemas-intact) |
 | Canonical JSON for hashing approved payloads | an RFC 8785 (JCS) library | [values](../architecture/core/values.md#the-rules) |
-| Retrieval for S3 | pgvector | [views and retrieval](../architecture/core/context-and-memory.md#views-and-retrieval) |
-| Skill packages | the Agent Skills format | [skill and package](../architecture/core/runtime-patterns.md#skill-and-package) |
-| MCP tools | the MCP Python SDK | [mapping worksheet](../architecture/core/drivers-and-protocols.md#mapping-worksheet) |
+| Retrieval for S3 | pgvector | [views and retrieval](../architecture/rules/runtime-patterns.md#reading-and-sending) |
+| Skill packages | the Agent Skills format | [skill and package](../architecture/rules/runtime-patterns.md#rules-for-skills-and-templates) |
+| MCP tools | the MCP Python SDK | [mapping worksheet](../architecture/rules/drivers.md#rules-for-mapping-a-protocol) |
 
 ### The spike
 
@@ -95,8 +95,8 @@ These stay on their pages as goals. Each comes in when a story needs it.
 | Resumable output subscriptions | live dashboards or replay | [output](../architecture/core/observing.md#authorized-subscriptions-and-replay) |
 | Several Kernel Workers, and taking over work from one that has gone silent | load beyond one process | [attempt token](../architecture/rules/exchange.md#the-attempt-token) |
 | Runtimes outside the process: remote jobs, exposing blueprints over A2A | a remote Runtime | [Driver](../articles/driver.md#recovery-needs-more-than-a-job-id) |
-| Isolated Execution through an imported sandbox | running untrusted code | [containment](../architecture/core/hosts-and-resources.md#containment-claims) |
-| Managed resources: reattachment, cleanup, capacity | sandboxes or workspaces | [resources](../architecture/core/hosts-and-resources.md#resource-operations) |
+| Isolated Execution through an imported sandbox | running untrusted code | [containment](../architecture/rules/hosts.md#what-an-isolation-claim-tests) |
+| Managed resources: reattachment, cleanup, capacity | sandboxes or workspaces | [resources](../architecture/rules/hosts.md#rules-for-resources) |
 | Progress migrations and forks | long-lived Executions across releases | [compatibility and migration](../architecture/core/state-and-recovery.md#compatibility-and-migration) |
 | Policy rules evaluated by Cedar | approval rules beyond "who may approve" | [check the concrete request](../architecture/core/authority.md#check-the-concrete-request) |
 
