@@ -195,6 +195,7 @@ The rules that follow from it:
 | The [dispatch intent](exchange.md#before-sending) and sending | Keep the Activation and its batch unchanged. The Driver's contract decides whether to send again |
 | A native submit succeeding and saving its handle | Query by the submit identity committed before submission. Otherwise the result is unknown |
 | Writing a candidate checkpoint and accepting the Outcome | Accepted progress stays unchanged. The candidate may be orphaned |
+| The Runtime finishing and the Kernel accepting its Outcome | Nothing was accepted, so the Activation is still unanswered. The Driver [submits the same Outcome again](exchange.md#the-two-directions-of-translation) until it gets an answer. If the Outcome was lost with the Driver's process, [deciding permission](#deciding-permission-before-replacing-work) applies |
 | Accepting an Outcome and returning its answer | Return the stored answer ([W11](../../plan/withdrawn.md#w11)). Do not repeat accepted intents |
 | Admitting an action and its send or result | Reconcile a possible execution under the action rules ([reconciling an unknown result](effects.md#reconciling-an-unknown-result)) |
 | Committing a settlement and notifying the wake | Recover the Event and its readiness |
@@ -207,6 +208,22 @@ The rules that follow from it:
 **What it commits.** What the decision that owns each row commits. A crash window adds no fact of its own.
 
 [Rules for a Driver's recovery contract](#rules-for-a-drivers-recovery-contract) state what closes the window between a native submit and saving its handle.
+
+**Cases.** Every point at which a crash can fall during one Activation:
+
+| The crash falls | Only the Kernel restarts | Only the worker restarts |
+| --- | --- | --- |
+| Before the Activation is recorded | The Execution is still `READY`. The Kernel records the Activation now | Nothing is lost. The Kernel records the Activation as usual |
+| After it is recorded, before a worker has it | The Kernel may send it again, as the same Runtime attempt, where the Driver's contract allows | The same |
+| While the Runtime works | The Kernel leaves the Activation alone. The work goes on | The unsaved work is lost. Recovery decides: reattach, re-execute or hold |
+| After the Runtime finishes, before the Kernel receives the Outcome | The Driver submits the Outcome until it gets an answer. The Kernel accepts it while its token is current | The Outcome is lost, unless the Driver stored it. Recovery decides |
+| After the Kernel receives it, before it accepts it | Nothing was accepted. The Driver submits it again, as in the row above | The Kernel completes its decision without the worker |
+| After the Kernel accepts it, before the Driver has the answer | The Driver submits it again and gets the stored answer | Nothing is lost. The Kernel goes on from the accepted Outcome |
+
+- When both restart, the worker's column applies, with one exception. If the Kernel had received the Outcome but not accepted it, the Outcome is lost as in the row above it, and recovery decides.
+- Every deployment needs a way to notice that a worker has gone quiet, such as its lease lapsing. Recovery then becomes eligible, so the Kernel does not wait forever for a worker that is gone.
+- A long Kernel outage can also let a living worker's lease lapse. The Driver can then still show that the work goes on, or submit the finished Outcome. If a takeover is accepted first, that Outcome is stale and is refused in full. The work is then done twice, but only one answer is accepted.
+- A renewed lease shows that a worker is alive, not that the Runtime is getting anywhere. A stuck Runtime is ended by cancellation, including cancellation when the [Execution's deadline](waits.md#the-three-clocks) passes.
 
 **Open choices.** None.
 
@@ -298,6 +315,7 @@ These are rules for a deployment, not a decision the Kernel makes. [The schedule
 - The Kernel persists the wait, its deadline and the obligation to wake it. Work is claimed when a transition needs processing.
 - Whatever runs the Kernel Worker may lease a shard or a queue instead.
 - Lease granularity and renewal are deployment choices.
+- Where a worker holds the lease for an Activation, it keeps renewing it until the Kernel has answered its Outcome. A lease that ended when the Runtime finished would start recovery for work that is already done.
 - The attempt token and native exclusion stay distinct correctness obligations, whatever the lease design ([W10](../../plan/withdrawn.md#w10)).
 
 ## Rules for publishing a checkpoint
@@ -342,6 +360,7 @@ These are rules for a Driver. [The Driver](exchange.md#the-driver) states the ba
 | A reference to something that can change without the Kernel accepting anything | A locator, whatever it is called |
 | A lapsed lease or a silent host | Proves only that time passed; recovery becomes eligible |
 | `RUNNING` Executions found at startup | Never all rerun automatically |
+| An Outcome that got no answer | The Driver submits it again, unchanged, until the Kernel answers |
 | The store is unavailable | Never failed over to an empty in-memory Kernel |
 | Recovery | Reconstruct the accepted records; establish ownership, versions, resources, principal and permission; apply the phase contract; only then authorize a takeover |
 | Re-execution | Only where the phase contract proves repeating safe; from the accepted progress, or from the checkpoint it names |

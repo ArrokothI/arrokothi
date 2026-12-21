@@ -58,6 +58,7 @@ A chapter may leave a rule out. It may not state a rule more broadly than its ru
 - Keep the force of each verb. *May* stays *may*: a permission is not a duty. "Grants no view" is not "sees nothing": the absence of a grant is not a prohibition, since another permission may allow it. A hash is not a guarantee that different content always differs.
 - Where the rules leave a choice open (the deployment publishes it, the Driver's contract declares it, the application decides), the chapter says that it is open, or says which choice week 37's deployment made. It never tells one choice as what always happens, and never adds an order among choices that the rules leave unordered.
 - When a chapter covers more than one situation, it names them first, says what holds in all of them, and then takes each in turn. When two things can each fail, it also says what happens when both do.
+- When two parts act on their own, such as the Kernel and a worker, check every order in which their steps can fall, not only the ideal one. The rules page lists them all. The chapter tells the ones a reader would ask about.
 - Introduce a term at the step that first needs it. A chapter opens with a list of terms only when the whole chapter uses every one of them.
 - Introduce a mechanism with its purpose: what goes wrong without it.
 - On a rules page, two ways that have the same effect carry the same conditions.

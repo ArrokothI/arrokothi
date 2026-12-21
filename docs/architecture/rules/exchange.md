@@ -65,6 +65,8 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
   - The Driver decides nothing here. The Activation already fixes which program runs and what state the work resumes from.
 - **Inbound.** When the Runtime produces a result, the Driver turns it into an Outcome. Nobody fixes in advance when that happens.
   - The Driver submits the Outcome with the [attempt token](#the-attempt-token) it received with the Activation.
+  - Until the Kernel answers, the Driver keeps that Outcome and submits it again, unchanged. No answer can mean that the Kernel never received it, or that it accepted it and the answer was lost. The same resubmission is right for both ([accepting an Outcome](#accepting-an-outcome)).
+  - A Driver that keeps the Outcome only in memory loses it with its process. [Recovery](recovery.md#deciding-permission-before-replacing-work) then decides how the work continues.
   - The Outcome is still only a proposal until [acceptance](#accepting-an-outcome) decides on it.
   - No part of the outbound call is held open waiting for it.
 

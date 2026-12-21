@@ -15,16 +15,22 @@ These rules hold whatever restarts:
 
 ## If the Kernel restarts
 
-Suppose first that only the Kernel's process restarts, while the worker keeps writing draft 3.
+Suppose first that only the Kernel's process restarts, while the worker keeps running.
 
-The Kernel starts again and reads its records. A3 has no answer yet, but that alone is no reason to give A3 to another worker: the first may still be writing. So the Kernel leaves A3 as it is. The agent finishes draft 3, and the [Driver](02-who-writes-the-report.md) submits A3's Outcome with its [attempt token](10-two-workers-one-question.md). The restart changed nothing about the Runtime attempt, so the token still works. The secret key that the Kernel computes tokens with has not changed either: it is kept in the deployment's secret store, not in the Kernel's memory. The Kernel accepts the Outcome, and week 37 goes on as if nothing had happened.
+The Kernel starts again and reads its records. An unanswered A3 alone is no reason to give A3 to another worker: the first may still be writing. So the Kernel leaves A3 as it is. What happens next depends on when the agent finishes draft 3:
+
+- **After the Kernel is back.** The [Driver](02-who-writes-the-report.md) submits A3's Outcome with its [attempt token](10-two-workers-one-question.md), and the Kernel accepts it.
+- **While the Kernel is down.** The Driver submits the Outcome and gets no answer. It keeps the Outcome and submits it again until the Kernel answers. Once the Kernel is back, it accepts the Outcome.
+- **Just before the crash.** The Kernel may have accepted the Outcome and crashed before it could answer. The Driver cannot tell this from the second case, and does not need to. It submits the same Outcome again, and gets the stored answer ([chapter 10](10-two-workers-one-question.md)).
+
+The restart changed nothing about the Runtime attempt, so the token still works. The secret key that the Kernel computes tokens with has not changed either: it is kept in the deployment's secret store, not in the Kernel's memory. Week 37 goes on as if nothing had happened.
 
 ## If the worker restarts
 
 Now suppose the machine running the worker restarts instead. This is the harder case, because the agent's work on A3 was only in that worker's memory.
 
 1. **The unsaved work is gone.** The half-written draft 3 is lost. Nothing the Kernel accepted is.
-2. **Someone has to notice.** In week 37's deployment, the worker holds a **scheduler lease** while it works on an Activation of week 37: a short claim on week 37 that it keeps renewing. The lease does two jobs. It keeps a second worker from taking up week 37 at the same time. And when its holder goes quiet, it lapses, so the deployment notices. A lapse proves only that time passed: a slow worker looks exactly like a dead one. So a lapse decides nothing. It only lets recovery begin. While week 37 is `WAITING`, nobody holds a lease on it, because no Activation is open. So if an agent keeps working during a wait and its machine dies, no lease lapses to show it ([chapter 3](03-waiting-for-the-editor.md)).
+2. **Someone has to notice.** In week 37's deployment, the worker holds a **scheduler lease** from the moment it takes an Activation of week 37 until the Kernel has answered its Outcome. It is a short claim on week 37 that the worker keeps renewing, and it does two jobs. It keeps a second worker from taking up week 37 at the same time. And when its holder goes quiet, it lapses, so the deployment notices. A lapse proves only that time passed: a slow worker looks exactly like a dead one. So a lapse decides nothing. It only lets recovery begin. While week 37 is `WAITING`, nobody holds a lease on it, because no Activation is open. So if an agent keeps working during a wait and its machine dies, no lease lapses to show it ([chapter 3](03-waiting-for-the-editor.md)).
 3. **Recovery reads the record.** **Recovery** is how the Kernel takes up an Execution whose worker went quiet. It reads back what it accepted, then decides how the work may go on. The Kernel recorded A3 before sending it ([chapter 2](02-who-writes-the-report.md)), so it knows exactly which question is open: A3, from revision 2, with the final figures. What the record cannot show is what the worker did with A3 before the crash.
 4. **Can week 37 go on at all?** All of these must still hold:
    - The deployment has *Weekly report* v3, the program week 37 was created to run, and a Driver that follows week 37's [Runtime contract](02-who-writes-the-report.md) version.
@@ -51,6 +57,8 @@ This case needs no rules of its own. As in the first case, the Kernel starts aga
 So the Kernel does not need to know which restart happened. It finds A3 unanswered, and looks at the lease. While a living worker renews it, the Kernel leaves A3 alone. Once it has lapsed, recovery begins. Suppose the Kernel was down for so long that a living worker's lease lapsed too. Then the Driver can find the agent still at work in step 5, and the Kernel can reattach. The Kernel never runs unanswered Activations again only because it has just started.
 
 Sharing one process has a price: restarting the Kernel, even on purpose, also stops the agent. Whatever the agent has not finished by then is lost. In separate processes, the agent can work on while the Kernel restarts.
+
+The [recovery rules](rules/recovery.md#reconstructing-what-a-crash-interrupted) list every point at which a crash can fall, and what happens after each.
 
 ## Where the agent's saved state lives
 
