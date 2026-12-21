@@ -16,7 +16,7 @@ On this page, an *action* is Kernel-mediated work, unless a sentence calls it na
 | Intent | A logical action's accepted obligation to perform or route the work later. It is not evidence that the work ran. |
 | Admission | The ordered decision that authorizes one concrete action attempt ([chapter 4](../04-publishing-the-report.md)). |
 | Action attempt | One invocation of a logical action through a trusted adapter ([chapter 4](../04-publishing-the-report.md)). A [Runtime attempt](../10-two-workers-one-question.md), an effort to answer an Activation, is a different thing. |
-| Trusted adapter | The deployment's code that holds the keys for an outside service and makes the calls the Kernel admitted ([chapter 17](../17-where-it-runs.md)). |
+| Trusted adapter | The deployment's code that holds the keys for an outside service and makes the calls the Kernel admitted ([chapter 4](../04-publishing-the-report.md)). |
 | Action-dispatch ownership | The right to admit and send actions in one dispatch domain. A domain has one owner at a time, and its *dispatch epoch* says which. |
 | Settlement | Accepting authenticated evidence about one action attempt, and recording its observation for the Runtime ([chapter 4](../04-publishing-the-report.md)). A refusal at [admission](#admitting-an-action-attempt) settles the intent itself, with no action attempt. |
 | Reconciliation | Querying or inspecting existing external work, through a trusted path, to resolve uncertainty ([chapter 12](../12-the-service-may-have-published.md)). |
@@ -67,7 +67,7 @@ The rules that follow from it:
 - Whether a property the schema does not name is refused is the schema's own declaration. A closed object refuses it.
 - The certainty declaration fixes what evidence can establish about certainty. An operation with no safe query or retry can still establish success or failure through authenticated evidence from the original action attempt, even when it arrives late.
 - Without trustworthy evidence, the result stays unknown, however the Kernel records it.
-- An operation keeps its identity when it is shown under a friendlier label. A [projection](../15-what-the-model-sees.md) may show `publish_report` as "Publish this week's report", and the caller still invoked `publish_report`.
+- An operation keeps its identity when it is shown under a friendlier label. The [tools a model is shown](../15-what-the-model-sees.md) may include `publish_report` as "Publish this week's report", and the caller still invoked `publish_report`.
 - A published blueprint version pins the versions of the operations it uses, so a label cannot change meaning during an Execution ([W14](../../plan/withdrawn.md#w14)).
 
 **Cases.**
