@@ -178,7 +178,7 @@ The rules that follow from it:
 | The phase contract declares that an exchange in this phase reaches nothing outside the Runtime except model calls and new draft objects in the Runtime's own store, which nothing reads unless an accepted Outcome names them, and the application has accepted the cost of repeating those | Re-execution is safe. A replacement Runtime attempt gets the same Activation, the same pinned progress and the same batch. An Outcome from the old Runtime attempt is refused if it ever submits one, unless it exactly repeats an answer already accepted ([accepting an Outcome](exchange.md#accepting-an-outcome)) |
 | The Runtime could also send email natively in this phase | Nobody can prove that the dead host did not already send it. The Driver cannot establish that continuing is safe, so the Execution is recovery-held, with its reason visible |
 
-**Open choices.** None.
+**Open choices.** How many times in a row one Activation may be re-executed before it is held. Without a limit, an Activation that crashes its own process would be run, and paid for, after every restart. <!-- OPEN(unassigned): the re-execution limit: how many re-executions of one Activation in a row are allowed before the Execution is recovery-held, and who sets that number. The owner's decision of 2026-12-21 (roadmap, version 1) lets a factory-built agent's open Activation run again after a restart, and sets no limit. Whoever settles it: state the limit in step 3 above, and delete this marker. -->
 
 ## Reconstructing what a crash interrupted
 

@@ -18,6 +18,7 @@ From the mental model, version 1 builds:
 - The effect chain: an accepted intent, [exact approval](../architecture/core/authority.md#exact-action-consent), dispatch, then a result or an honest "unknown", and reconciliation when the result is unknown.
 - A pinned [Definition](../architecture/core/execution.md#definition): a published blueprint version.
 - Recovery that restores accepted state first and holds an Execution visibly when continuing is not proven safe.
+- After a restart, a factory-built agent's open Activation runs again, as a new Runtime attempt with a new token (owner decision 2026-12-21). Such an agent acts outside only through Effects in an accepted Outcome, so only its model calls repeat. Version 1 accepts paying for them again. [How many times in a row](../architecture/rules/recovery.md#deciding-permission-before-replacing-work) is still open.
 - Output that is retained and can be read again without waking the Execution.
 - Factory-built agents that stop after each Outcome, so a crash during a wait loses no work. A hand-written Runtime may keep working while its Execution is `WAITING` (owner decision 2026-12-21).
 - Agents that are safe to put on a public website (owner decision 2026-12-19):
@@ -91,7 +92,7 @@ These stay on their pages as goals. Each comes in when a story needs it.
 | Messages between Executions, likely through A2A | S4, S5 | [addressed messages](../architecture/core/children-and-messages.md#addressed-messages-and-replies) |
 | Waits on several alternatives, wait timeouts and Execution deadlines | a story with deadlines | [waits](../architecture/core/input-and-waits.md#declare-what-can-wake-the-execution) |
 | Resumable output subscriptions | live dashboards or replay | [output](../architecture/core/observing.md#authorized-subscriptions-and-replay) |
-| Several Kernel Workers and takeover of a stale attempt | load beyond one process | [writer epoch](../architecture/core/exchange.md#writer-epoch) |
+| Several Kernel Workers, and taking over work from one that has gone silent | load beyond one process | [writer epoch](../architecture/core/exchange.md#writer-epoch) |
 | Runtimes outside the process: remote jobs, exposing blueprints over A2A | a remote Runtime | [Driver](../articles/driver.md#recovery-needs-more-than-a-job-id) |
 | Isolated Execution through an imported sandbox | running untrusted code | [containment](../architecture/core/hosts-and-resources.md#containment-claims) |
 | Managed resources: reattachment, cleanup, capacity | sandboxes or workspaces | [resources](../architecture/core/hosts-and-resources.md#resource-operations) |
