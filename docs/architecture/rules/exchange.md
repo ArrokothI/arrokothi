@@ -66,6 +66,8 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
 - **Inbound.** When the Runtime produces a result, the Driver turns it into an Outcome. Nobody fixes in advance when that happens.
   - The Driver submits the Outcome with the [attempt token](#the-attempt-token) it received with the Activation.
   - Until the Kernel answers, the Driver keeps that Outcome and submits it again, unchanged. No answer can mean that the Kernel never received it, or that it accepted it and the answer was lost. The same resubmission is right for both ([accepting an Outcome](#accepting-an-outcome)).
+  - The pauses between submissions are the Driver's choice. They should grow up to a limit, so that a Kernel that has just restarted is not flooded by every Driver at once.
+  - The Kernel's decision ends the resubmissions, a refusal included. Silence does not, nor does an error from something in between, such as a proxy. Neither is a refusal.
   - A Driver that keeps the Outcome only in memory loses it with its process. [Recovery](recovery.md#deciding-permission-before-replacing-work) then decides how the work continues.
   - The Outcome is still only a proposal until [acceptance](#accepting-an-outcome) decides on it.
   - No part of the outbound call is held open waiting for it.

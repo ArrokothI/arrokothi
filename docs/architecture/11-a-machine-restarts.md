@@ -20,7 +20,7 @@ Suppose first that only the Kernel's process restarts, while the worker keeps ru
 The Kernel starts again and reads its records. An unanswered A3 alone is no reason to give A3 to another worker: the first may still be writing. So the Kernel leaves A3 as it is. What happens next depends on when the agent finishes draft 3:
 
 - **After the Kernel is back.** The [Driver](02-who-writes-the-report.md) submits A3's Outcome with its [attempt token](10-two-workers-one-question.md), and the Kernel accepts it.
-- **While the Kernel is down.** The Driver submits the Outcome and gets no answer. It keeps the Outcome and submits it again until the Kernel answers. Once the Kernel is back, it accepts the Outcome.
+- **While the Kernel is down.** The Driver submits the Outcome and gets no answer. It keeps the Outcome and submits it again, with growing pauses, until the Kernel answers. So the Driver needs no lease to notice that the Kernel is back. Once it is, the Kernel accepts the Outcome.
 - **Just before the crash.** The Kernel may have accepted the Outcome and crashed before it could answer. The Driver cannot tell this from the second case, and does not need to. It submits the same Outcome again, and gets the stored answer ([chapter 10](10-two-workers-one-question.md)).
 
 The restart changed nothing about the Runtime attempt, so the token still works. The secret key that the Kernel computes tokens with has not changed either: it is kept in the deployment's secret store, not in the Kernel's memory. Week 37 goes on as if nothing had happened.
@@ -43,7 +43,7 @@ Now suppose the machine running the worker restarts instead. This is the harder 
    | --- | --- | --- |
    | **Reattach**: go back to A3's work where it is still running | A3's work is still running somewhere the Driver can find, such as a job at a hosted service, and the Driver can safely take it up again | The decision. The Runtime attempt and its token stay the same |
    | **Re-execute**: run A3 again from revision 2 | Doing A3's work a second time is safe | A [takeover](10-two-workers-one-question.md): a new Runtime attempt with a new token |
-   | **Hold**: go no further for now | Neither of the others can be shown safe | The reason, for those allowed to inspect week 37. Week 37 stays `RUNNING` in A3 until someone acts |
+   | **Hold**: go no further for now | Neither of the others can be shown safe, or A3 has been run again as often as the deployment allows | The reason, for those allowed to inspect week 37. Week 37 stays `RUNNING` in A3 until someone acts |
 
 6. **Week 37 is re-executed.** The agent ran only on the restarted machine, so there is nothing to reattach to. That leaves one question: is doing A3's work a second time safe? Before the crash, the agent had made model calls and written half a draft. It had published nothing. The agent never publishes by itself. It asks for the publication as an [Effect](04-publishing-the-report.md) in its Outcome, and A3's Outcome never reached the Kernel. So a second run repeats nothing but model calls. The Driver declares exactly that, and the team has accepted paying for those calls twice. So the Kernel re-executes A3.
 7. **A new Runtime attempt answers A3.** The Kernel accepts a takeover of A3, with a new attempt token. A worker on another machine gets A3 unchanged. The agent starts from revision 2 with the final figures, writes draft 3 again and proposes the publication. From here, week 37 goes on as in [chapter 4](04-publishing-the-report.md).

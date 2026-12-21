@@ -142,8 +142,9 @@ The rules that follow from it:
    | Way to continue | What it does | Only when |
    | --- | --- | --- |
    | Reattachment | Reconnects to a native job that already exists | The job can still be found, typically through a locator, and the Driver declares exclusive ownership of it or how to reconcile what it did |
-   | Re-execution | Performs the same exchange again: the same Activation, with the same pinned input, from the accepted progress. Where that progress names a checkpoint, the work starts from the checkpoint | The contract for that exact phase proves that repeating it is safe. Where the progress names a checkpoint, that checkpoint, compatible code and the resources it requires are available |
+   | Re-execution | Performs the same exchange again: the same Activation, with the same pinned input, from the accepted progress. Where that progress names a checkpoint, the work starts from the checkpoint | The contract for that exact phase proves that repeating it is safe. Where the progress names a checkpoint, that checkpoint, compatible code and the resources it requires are available. The Activation has not reached the deployment's limit on re-executions |
 
+   - The deployment publishes how many times one Activation may be re-executed. At that limit, the Execution is recovery-held with that reason. Otherwise, an Activation that crashes its own worker would be run, and paid for, after every restart.
    - A phase contract may instead allow continuation only in the same process.
    - Where no way of continuing can be shown safe, the phase contract holds or refuses. The Execution is then recovery-held.
 4. **Only after permission is established, authorize the replacement.** The takeover replaces the old Runtime attempt's token, so that attempt can no longer commit ([retry, takeover and the next exchange](exchange.md#retry-takeover-and-the-next-exchange)).
@@ -178,7 +179,7 @@ The rules that follow from it:
 | The phase contract declares that an exchange in this phase reaches nothing outside the Runtime except model calls and new draft objects in the Runtime's own store, which nothing reads unless an accepted Outcome names them, and the application has accepted the cost of repeating those | Re-execution is safe. A replacement Runtime attempt gets the same Activation, the same pinned progress and the same batch. An Outcome from the old Runtime attempt is refused if it ever submits one, unless it exactly repeats an answer already accepted ([accepting an Outcome](exchange.md#accepting-an-outcome)) |
 | The Runtime could also send email natively in this phase | Nobody can prove that the dead host did not already send it. The Driver cannot establish that continuing is safe, so the Execution is recovery-held, with its reason visible |
 
-**Open choices.** How many times in a row one Activation may be re-executed before it is held. Without a limit, an Activation that crashes its own process would be run, and paid for, after every restart. <!-- OPEN(unassigned): the re-execution limit: how many re-executions of one Activation in a row are allowed before the Execution is recovery-held, and who sets that number. The owner's decision of 2026-12-21 (roadmap, version 1) lets a factory-built agent's open Activation run again after a restart, and sets no limit. Whoever settles it: state the limit in step 3 above, and delete this marker. -->
+**Open choices.** None.
 
 ## Reconstructing what a crash interrupted
 
@@ -363,8 +364,8 @@ These are rules for a Driver. [The Driver](exchange.md#the-driver) states the ba
 | An Outcome that got no answer | The Driver submits it again, unchanged, until the Kernel answers |
 | The store is unavailable | Never failed over to an empty in-memory Kernel |
 | Recovery | Reconstruct the accepted records; establish ownership, versions, resources, principal and permission; apply the phase contract; only then authorize a takeover |
-| Re-execution | Only where the phase contract proves repeating safe; from the accepted progress, or from the checkpoint it names |
-| No way of continuing can be shown safe | Recovery-held: still `RUNNING`, with a visible reason and permitted next steps |
+| Re-execution | Only where the phase contract proves repeating safe, and only up to the deployment's limit; from the accepted progress, or from the checkpoint it names |
+| No way of continuing can be shown safe, or the re-execution limit is reached | Recovery-held: still `RUNNING`, with a visible reason and permitted next steps |
 | A crash between two facts | What was committed first is found; each pair has its own reconstruction, and some end at unknown |
 | Code, a checkpoint or a resource missing at resume | Hold, explicit migration or failure; never empty state presented as restored |
 | Reconstructed state about to be used | Each binding checked: protocol, code, progress format, operation, policy, resource, consumer |
