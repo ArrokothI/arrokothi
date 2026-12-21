@@ -2,11 +2,11 @@
 
 *Saved state and recovery*
 
-Tuesday, 15:00. [Activation](02-who-writes-the-report.md) A3 has just brought the agent week 37's final figures, and the agent is halfway through draft 3. Two processes are at work: the [Kernel](01-starting-a-report.md), and the worker, the process that runs the report agent ([chapter 10](10-two-workers-one-question.md)). Either one can restart. This chapter answers what a restart takes away, and when the work on A3 may go on.
+Tuesday, 15:00. [Activation](02-who-writes-the-report.md) A3 has just brought the agent week 37's final figures, and the agent is halfway through draft 3. Two processes are at work: the [Kernel](01-starting-a-report.md), and the worker, the process that runs the report agent ([chapter 10](10-two-workers-one-question.md)). Either one can restart, or both together. This chapter answers what a restart takes away, and when the work on A3 may go on.
 
 ## What any restart leaves and takes
 
-These rules hold whichever process restarts:
+These rules hold whatever restarts:
 
 - **Everything the Kernel accepted survives.** It is in durable storage, not in a process. For week 37 that includes revision 2, the [mailbox](03-waiting-for-the-editor.md), A3 with its [batch](03-waiting-for-the-editor.md), and A3's [Runtime attempt](10-two-workers-one-question.md). It also includes the **Execution History**: the Kernel's ordered record of its own decisions about one [Execution](01-starting-a-report.md). Week 37's History holds every decision in the table that ends [chapter 3](03-waiting-for-the-editor.md), up to A3.
 - **Everything a process held only in memory is lost.**
@@ -41,6 +41,16 @@ Now suppose the machine running the worker restarts instead. This is the harder 
 
 6. **Week 37 is re-executed.** The agent ran only on the restarted machine, so there is nothing to reattach to. That leaves one question: is doing A3's work a second time safe? Before the crash, the agent had made model calls and written half a draft. It had published nothing. The agent never publishes by itself. It asks for the publication as an [Effect](04-publishing-the-report.md) in its Outcome, and A3's Outcome never reached the Kernel. So a second run repeats nothing but model calls. The Driver declares exactly that, and the team has accepted paying for those calls twice. So the Kernel re-executes A3.
 7. **A new Runtime attempt answers A3.** The Kernel accepts a takeover of A3, with a new attempt token. A worker on another machine gets A3 unchanged. The agent starts from revision 2 with the final figures, writes draft 3 again and proposes the publication. From here, week 37 goes on as in [chapter 4](04-publishing-the-report.md).
+
+## If both restart
+
+The Kernel and the worker can also go down together. They may share a machine that restarts. Or they may be one process, as when a developer runs everything on a laptop.
+
+This case needs no rules of its own. As in the first case, the Kernel starts again and reads its records. As in the second, the agent's unsaved work is gone and nobody renews the lease. Once the lease lapses, recovery follows the same steps, from step 3 on. When there is only one process, that process can take A3 again itself, as a new Runtime attempt.
+
+So the Kernel does not need to know which restart happened. It finds A3 unanswered, and looks at the lease. While a living worker renews it, the Kernel leaves A3 alone. Once it has lapsed, recovery begins. Suppose the Kernel was down for so long that a living worker's lease lapsed too. Then the Driver can find the agent still at work in step 5, and the Kernel can reattach. The Kernel never runs unanswered Activations again only because it has just started.
+
+Sharing one process has a price: restarting the Kernel, even on purpose, also stops the agent. Whatever the agent has not finished by then is lost. In separate processes, the agent can work on while the Kernel restarts.
 
 ## Where the agent's saved state lives
 

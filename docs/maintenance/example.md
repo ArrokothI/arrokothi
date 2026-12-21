@@ -49,7 +49,7 @@ Chapters in Parts I and II tell the history above, revealing more of it as they 
 | 8 | The publication result is still unknown at completion. Or the application cancels week 37 while A4's completion is being accepted. Or Friday 18:00 passes. |
 | 9 | Monday's reply to the create request is lost. |
 | 10 | The worker running A2 goes silent after the Kernel sends it. |
-| 11 | The machine running the agent restarts during A3. |
+| 11 | The machine running the agent restarts during A3. Or only the Kernel restarts, or both. |
 | 12 | The adapter's call to the publication service times out. |
 | 14 | The same Runtime is written as a workflow instead of an agent. |
 | 17 | The application runs on a developer's laptop instead of in production. |
