@@ -56,6 +56,10 @@ A chapter may leave a rule out. It may not state a rule more broadly than its ru
 - Every decision the Kernel accepts is in durable storage, so it survives a restart. What may not survive is the Runtime's own unsaved work; say which one a sentence means.
 - Keep the force of each verb. *May* stays *may*: a permission is not a duty. "Grants no view" is not "sees nothing": the absence of a grant is not a prohibition, since another permission may allow it. A hash is not a guarantee that different content always differs.
 - Where the rules leave a choice open (the deployment publishes it, the Driver's contract declares it, the application decides), the chapter says that it is open, or says which choice week 37's deployment made. It never tells one choice as what always happens, and never adds an order among choices that the rules leave unordered.
+- When a chapter covers more than one situation, it names them first, says what holds in all of them, and then takes each in turn.
+- Introduce a term at the step that first needs it. A chapter opens with a list of terms only when the whole chapter uses every one of them.
+- Introduce a mechanism with its purpose: what goes wrong without it.
+- On a rules page, two ways that have the same effect carry the same conditions.
 - A chapter's answer to its own question never depends on a later chapter. A later chapter may own a condition the story assumes ("suppose it has"), but the step states the plain rule the reader needs now.
 - A chapter mentions a mechanism only if the reader needs it, and then shows how it fits what the chapter describes. A mechanism that seems to contradict a step (a token the Kernel never stores, yet sends again) is explained in the same place, never hedged with "for example".
 - A security claim names every condition it rests on. "The publication service needs a key, and the agent holds none, so it cannot publish directly", not "the agent holds no keys, so it cannot act outside". "Hard to guess" is not "cannot be obtained".

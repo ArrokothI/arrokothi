@@ -4,27 +4,17 @@
 
 A month after week 37 completed, an auditor asks a question: did the editor approve exactly the text that was published? Nobody who worked on week 37 needs to remember the answer. This chapter answers what the record can be trusted to show, and what it cannot.
 
-## Five names for what the record can show
-
-**Evidence** is a kept record that supports one specific claim, and nothing beyond it. The editor's recorded [exact consent](05-the-editor-approves.md) is evidence that the editor approved one exact request: `publish_report` version 2, with draft 3's exact text, to the internal site. It is no evidence that anything was published. Other records answer that.
-
-**Inspection** is reading an [Execution](01-starting-a-report.md)'s accepted record, by a [principal](05-the-editor-approves.md) allowed to inspect it. The auditor is allowed to inspect week 37. The auditor may also read week 37's output, which is a separate permission ([chapter 1](01-starting-a-report.md)). Inspection shows only what the auditor may see. Within that, it shows week 37's states, its [Activations](02-who-writes-the-report.md) and their [Outcomes](02-who-writes-the-report.md). It also shows its [Events](03-waiting-for-the-editor.md) and what became of each. For each action, it shows the consent, the [action attempts](04-publishing-the-report.md) and their [settlements](04-publishing-the-report.md). It never shows an [attempt token](10-two-workers-one-question.md). Inspecting changes nothing in week 37, and it grants no other permission.
-
-**Retention** is how long the deployment keeps each kind of record. The deployment publishes a separate period for each kind, such as stored answers ([chapter 9](09-the-reply-is-lost.md)), output ([chapter 6](06-the-team-follows-along.md)) and action records. A month after week 37, the deployment still keeps every record the auditor needs.
-
-A **pin** is a hold that keeps a record from being deleted while something still needs it, within the deployment's published limits. Had week 37's publication stayed unknown ([chapter 12](12-the-service-may-have-published.md)), its evidence would be pinned while someone still answered for it. A pin lasts as long as that need, and no longer.
-
-A **tombstone** is a small record that a deployment may choose to keep after a request's content is deleted: enough for the [Kernel](01-starting-a-report.md) to recognize a repeat, not enough to restore the content. Suppose the deployment deletes the content of Monday's create request and keeps a tombstone. A tombstone keeps the three things that name the request, and its fingerprint. So a very late exact repeat is still recognized as one ([chapter 9](09-the-reply-is-lost.md)). It cannot give back the preliminary figures. A fingerprint of a short or guessable value can often be reversed by trying candidates. So a tombstone does not make the content anonymous.
-
 ## How the auditor answers the question
 
-1. **The auditor inspects week 37.** The Kernel checks that the auditor may inspect week 37. It then shows week 37's [Execution History](11-a-machine-restarts.md), within what the auditor may see.
-2. **The record keeps the chain.** A3's [batch](03-waiting-for-the-editor.md) carried the final figures. A3's accepted Outcome saved draft 3 as revision 3 and proposed the publication. The editor's yes names that action's exact request. [Admission](04-publishing-the-report.md) recorded the decision that allowed it, together with the action attempt and its exact request. The settlement records the service's answer to that action attempt: published, at the page's address.
+1. **The auditor inspects week 37.** **Inspection** is reading an [Execution](01-starting-a-report.md)'s accepted record. The [Kernel](01-starting-a-report.md) checks that the auditor is a [principal](05-the-editor-approves.md) allowed to inspect week 37, and shows only what the auditor may see. Within that, it shows week 37's [Execution History](11-a-machine-restarts.md) and states, its [Activations](02-who-writes-the-report.md) and their [Outcomes](02-who-writes-the-report.md), and its [Events](03-waiting-for-the-editor.md) and what became of each. For each action, it shows the consent, the [action attempts](04-publishing-the-report.md) and their [settlements](04-publishing-the-report.md). It never shows an [attempt token](10-two-workers-one-question.md). Inspecting changes nothing in week 37 and grants no other permission. Reading its output is separate ([chapter 1](01-starting-a-report.md)); the auditor may do that too.
+2. **The record keeps the chain.** A3's [batch](03-waiting-for-the-editor.md) carried the final figures. A3's accepted Outcome saved draft 3 as revision 3 and proposed the publication. The editor's yes, an [exact consent](05-the-editor-approves.md), names that action's exact request. [Admission](04-publishing-the-report.md) recorded the decision that allowed it, together with the action attempt and its exact request. The settlement records the service's answer to that action attempt: published, at the page's address.
 3. **Two records name the same request.** The yes and the action attempt each record the exact request: `publish_report` version 2, the internal site and draft 3's exact text. The auditor checks that they match. They do, because admission checks that the yes covers exactly that request before each action attempt.
 4. **Together, they answer the auditor.** The editor approved exactly the request the adapter sent. The service reported that it published that request.
 5. **The record claims nothing more.** The yes shows that the editor said yes to this exact request. It does not show that the editor read every line. The settlement shows what the service reported about this action attempt. It does not show what the page shows today. The History also cannot say why the agent chose its figures, because the Kernel never saw the agent's model calls.
 
 ### Each record proves one thing
+
+**Evidence** is a kept record that supports one specific claim, and nothing beyond it.
 
 | Record | Shows | Does not show |
 | --- | --- | --- |
@@ -35,6 +25,14 @@ A **tombstone** is a small record that a deployment may choose to keep after a r
 | The agent's own words, such as "published as approved" | What the agent claimed | Consent, a publication, or any decision the Kernel accepted |
 
 Later evidence is added beside earlier evidence, never written over it. In [chapter 12](12-the-service-may-have-published.md)'s variation, the auditor would see both records. One is the unknown that A4 carried. The other is the later evidence that the page was published.
+
+## What is kept, and for how long
+
+The auditor's answer depends on records still being there. **Retention** is how long the deployment keeps each kind of record. The deployment publishes a separate period for each kind, such as stored answers ([chapter 9](09-the-reply-is-lost.md)), output ([chapter 6](06-the-team-follows-along.md)) and action records. A month after week 37, it still keeps every record the auditor needs.
+
+Sometimes a record is still needed for unfinished work. A **pin** keeps that record from being deleted while something still needs it, within the deployment's published limits. Had week 37's publication stayed unknown ([chapter 12](12-the-service-may-have-published.md)), its evidence would be pinned while someone still answered for it. A pin lasts as long as that need, and no longer.
+
+When a deployment deletes a request's content, it may choose to keep a **tombstone**: enough for the Kernel to recognize a repeat, not enough to restore the content. Suppose the deployment deletes the content of Monday's create request and keeps a tombstone. The tombstone keeps the three things that name the request, and its fingerprint. So a very late exact repeat is still recognized as one ([chapter 9](09-the-reply-is-lost.md)). It cannot give back the preliminary figures. It does not make the content anonymous either: the fingerprint of a short or guessable value can often be reversed by trying candidates.
 
 ### A missing record never looks like nothing happened
 

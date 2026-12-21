@@ -39,7 +39,7 @@ The last three states end the Execution, and they never reopen. Doing the same w
 
 ## Nothing runs while the report waits
 
-When the Kernel accepted A1's Outcome, week 37 became `WAITING`. The Kernel will send no Activation until the wait ends. It keeps the wait in its record, and no process of the Kernel's has to stay alive for it. The agent's next Activation will start from the saved progress, revision 1. Anything the agent's own framework keeps open meanwhile is a matter for the agent and its deployment.
+When the Kernel accepted A1's Outcome, week 37 became `WAITING`. The agent has given its answer, so it has nothing to do for week 37 until the next Activation. If the agent were still working, week 37 would still be `RUNNING`. The Kernel sends no Activation until the wait ends. It keeps the wait in its record, and no process of the Kernel's has to stay alive for it. The agent's next Activation will start from the saved progress, revision 1. If the agent's own framework keeps a process open meanwhile, that is a matter for the agent and its deployment.
 
 ## How the editor's answer wakes the report
 

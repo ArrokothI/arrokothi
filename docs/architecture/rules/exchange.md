@@ -45,7 +45,7 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
 - A [Driver](../02-who-writes-the-report.md) adapts a Runtime to the Kernel's protocol.
 - It also declares which guarantees it can keep about resuming the Runtime's work and about the Runtime's actions.
 - The declaration is part of what a Driver is, not optional documentation attached to one.
-- The Kernel relies on these declarations when it recovers an Execution. They decide whether the Driver may reattach to the running work, resume it from a checkpoint, replay it safely, or must hold it.
+- The Kernel relies on these declarations when it recovers an Execution. They decide whether the Driver may reattach to the running work, may safely re-execute it, or must hold it.
 - Declaring honestly includes declaring that a guarantee is not there. The [support record](../16-adapting-a-framework.md) lists the questions a Driver answers.
 - A Driver is not a second scheduler, a required service or a necessary process boundary. It can be a function in the same process, a client for a subprocess, or an adapter for a remote job.
 - The route Kernel → Driver → Runtime does not mean two physical hops, whether over a network or between processes.
@@ -241,7 +241,7 @@ The token adds a power and replaces none.
 
 The Kernel stores only a hash of the token, so the token survives a Kernel restart. Redelivery after recovery keeps the same attempt's token valid, and a replaced attempt's token stays dead.
 
-- A resend of the same attempt carries the same token, even when the first send never reached the Driver. So the Kernel must be able to produce the token again while its database holds only the hash. One way: derive the token from the attempt's identity with a key the Kernel keeps outside its database. A copy of the database alone must never reproduce a token. This settles how an attempt's right to answer survives a restart, which was open before ([W10](../../plan/withdrawn.md#w10)).
+- A resend of the same attempt carries the same token, even when the first send never reached the Driver. So the Kernel must be able to produce the token again while its database holds only the hash. One way: derive the token from the attempt's identity with a key the Kernel keeps outside its database, in the deployment's secret store. A Kernel restart reads the same key back; replacing the key while attempts are open requires keeping the old key until they end. A copy of the database alone must never reproduce a token. This settles how an attempt's right to answer survives a restart, which was open before ([W10](../../plan/withdrawn.md#w10)).
 
 What the token physically is belongs to each binding. These rules fix no wire format, remote credential or policy language. <!-- OPEN(implementation): attempt-token representation: how a token is generated, encoded and carried beside the Activation and the Outcome, and how the Kernel hashes it. The architecture fixes only that each Runtime attempt has one unguessable token, that only an accepted takeover replaces it, that inspection never exposes it, that the Kernel stores only its hash, and that a resend of the same attempt can carry the same token. This marker replaces the writer-epoch representation marker, whose question W10 removed with the writer epoch. An implementation that settles any of them: record its answer here as that implementation's choice, with a pointer to where it is written down, and leave this marker in place. Only a later decision to fix a representation architecturally deletes it. open-choices.md §4 -->
 

@@ -10,11 +10,11 @@ This page states the exact decisions behind [chapter 11, A machine restarts](../
 | Checkpoint | A reference to one specific resumable native state, together with the compatible code and the resources required to resume it ([chapter 11](../11-a-machine-restarts.md)). What it names cannot change without the Kernel accepting anything. |
 | Locator | A reference that only finds something: a mutable native session, or a job that already exists and may still be running ([chapter 11](../11-a-machine-restarts.md)). |
 | Candidate checkpoint | A checkpoint written to its native store that no accepted progress names yet. |
-| Phase contract | A [Driver](../02-who-writes-the-report.md)'s declaration, for one exact native phase, of how work stopped there may continue: reattach, resume from a checkpoint, re-execute, continue only in the same process, or hold or refuse. |
+| Phase contract | A [Driver](../02-who-writes-the-report.md)'s declaration, for one exact native phase, of how work stopped there may continue: reattach, re-execute, continue only in the same process, or hold or refuse. |
 | Scheduler lease | A worker's exclusive, time-limited claim on advancing an Execution ([chapter 11](../11-a-machine-restarts.md)). [The scheduler lease](waits.md#scheduler-lease) states what its expiry proves. |
 | Recovery | Reconstructing accepted state, and then, if the phase contract allows it, continuing the same logical work ([chapter 11](../11-a-machine-restarts.md)). |
 | Reattachment | Reconnecting to a native job that already exists. |
-| Re-execution | Performing the same exchange again: the same Activation, with the same pinned progress and batch ([chapter 11](../11-a-machine-restarts.md)). |
+| Re-execution | Performing the same exchange again: the same Activation, with the same pinned progress and batch, starting from the state that progress holds or names in a checkpoint ([chapter 11](../11-a-machine-restarts.md)). |
 | Takeover | Replacing a [Runtime attempt](../10-two-workers-one-question.md) with a new one at the same Activation, with a new [attempt token](exchange.md#the-attempt-token) ([chapter 10](../10-two-workers-one-question.md)). |
 | Recovery-held | The condition of an Execution whose unresolved Activation cannot be shown safe to continue. |
 | Restart-from-input | Starting a new, explicitly authorized Execution, linked by causation to the original. It does not continue the original. |
@@ -105,7 +105,7 @@ The rules that follow from it:
 - [Rules for publishing a checkpoint](#rules-for-publishing-a-checkpoint) state what every implementation guarantees across that gap.
 - A reference counts as a checkpoint only if what it points at cannot change without the Kernel accepting anything.
 - So a session ID is a checkpoint only if the session's contents cannot advance independently of accepted progress. Otherwise it is a locator, whatever the field that holds it is called.
-- After a crash, a checkpoint lets the Driver resume from exactly the state the Kernel accepted.
+- After a crash, re-execution can start from exactly the state the Kernel accepted, because a checkpoint cannot change. Starting from a checkpoint is not a separate way to continue: the work done since that point is done again, so it needs the same proof ([deciding permission before replacing work](#deciding-permission-before-replacing-work)).
 - A locator lets the Driver ask where a session or job is now, and what it has done since. That answer serves reattachment. It is no help for getting back to a particular earlier point.
 - *Resumable* need not mean a serialized process image. A native engine may rebuild a resumable state from its own pinned durable history, by rerunning compatible deterministic code.
 - It may do so only if its recovery contract establishes that the rebuilt state is equivalent to the state named.
@@ -141,9 +141,8 @@ The rules that follow from it:
 
    | Way to continue | What it does | Only when |
    | --- | --- | --- |
-   | Resuming from a checkpoint | Continues from the exact native state the Kernel accepted | The checkpoint, compatible code and the resources the checkpoint requires are available |
    | Reattachment | Reconnects to a native job that already exists | The job can still be found, typically through a locator, and the Driver declares exclusive ownership of it or how to reconcile what it did |
-   | Re-execution | Performs the same exchange again: the same Activation, with the same pinned input | The contract for that exact phase proves that repeating it is safe |
+   | Re-execution | Performs the same exchange again: the same Activation, with the same pinned input, from the accepted progress. Where that progress names a checkpoint, the work starts from the checkpoint | The contract for that exact phase proves that repeating it is safe. Where the progress names a checkpoint, that checkpoint, compatible code and the resources it requires are available |
 
    - A phase contract may instead allow continuation only in the same process.
    - Where no way of continuing can be shown safe, the phase contract holds or refuses. The Execution is then recovery-held.
@@ -172,8 +171,8 @@ The rules that follow from it:
 
 | Situation | Answer |
 | --- | --- |
-| Chapter 11's variation: the machine running the agent restarts during A3 | Week 37 stays `RUNNING` in A3. Revision 2, the mailbox, and A3 with its batch are all in durable storage. The agent's unsaved work on A3 may be lost. These steps decide whether A3 resumes from a checkpoint, is replayed from revision 2, or is held |
-| Only the Kernel's process restarts, and the agent keeps working on A3 | The Runtime attempt and its token are unchanged. The Kernel kept the token's hash, so A3's Outcome with that token can be accepted ([the attempt token](exchange.md#the-attempt-token)) |
+| [Chapter 11](../11-a-machine-restarts.md): the machine running the worker restarts during A3 | Week 37 stays `RUNNING` in A3. Revision 2, the mailbox, and A3 with its batch are all in durable storage. The agent's unsaved work on A3 may be lost. These steps decide whether the work on A3 is reattached to, re-executed from revision 2, or held |
+| Only the Kernel's process restarts, and the agent keeps working on A3 | The Runtime attempt and its token are unchanged. The Kernel can still recognize that token, so A3's Outcome with it can be accepted ([the attempt token](exchange.md#the-attempt-token)). A3 is not sent to another worker only because it has no answer yet |
 | A scheduler lease lapses | Recovery inspection and reassignment become eligible. Nothing is replaced until these steps establish permission |
 | The phase contract declares that an exchange in this phase reaches nothing outside the Runtime except model calls and new draft objects in the Runtime's own store, which nothing reads unless an accepted Outcome names them, and the application has accepted the cost of repeating those | Re-execution is safe. A replacement Runtime attempt gets the same Activation, the same pinned progress and the same batch. An Outcome from the old Runtime attempt is refused if it ever submits one, unless it exactly repeats an answer already accepted ([accepting an Outcome](exchange.md#accepting-an-outcome)) |
 | The Runtime could also send email natively in this phase | Nobody can prove that the dead host did not already send it. The Driver cannot establish that continuing is safe, so the Execution is recovery-held, with its reason visible |
@@ -344,7 +343,7 @@ These are rules for a Driver. [The Driver](exchange.md#the-driver) states the ba
 | `RUNNING` Executions found at startup | Never all rerun automatically |
 | The store is unavailable | Never failed over to an empty in-memory Kernel |
 | Recovery | Reconstruct the accepted records; establish ownership, versions, resources, principal and permission; apply the phase contract; only then authorize a takeover |
-| Re-execution | Only where the phase contract proves repeating safe |
+| Re-execution | Only where the phase contract proves repeating safe; from the accepted progress, or from the checkpoint it names |
 | No way of continuing can be shown safe | Recovery-held: still `RUNNING`, with a visible reason and permitted next steps |
 | A crash between two facts | What was committed first is found; each pair has its own reconstruction, and some end at unknown |
 | Code, a checkpoint or a resource missing at resume | Hold, explicit migration or failure; never empty state presented as restored |
