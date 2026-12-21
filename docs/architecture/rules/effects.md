@@ -18,7 +18,7 @@ On this page, an *action* is Kernel-mediated work, unless a sentence calls it na
 | Action attempt | One invocation of a logical action through a trusted adapter ([chapter 4](../04-publishing-the-report.md)). A [Runtime attempt](../10-two-workers-one-question.md), an effort to answer an Activation, is a different thing. |
 | Trusted adapter | The deployment's code that holds the keys for an outside service and makes the calls the Kernel admitted ([chapter 17](../17-where-it-runs.md)). |
 | Action-dispatch ownership | The right to admit and send actions in one dispatch domain. A domain has one owner at a time, and its *dispatch epoch* says which. |
-| Settlement | Accepting authenticated evidence about one action attempt, and recording its observation for the Runtime ([chapter 4](../04-publishing-the-report.md)). |
+| Settlement | Accepting authenticated evidence about one action attempt, and recording its observation for the Runtime ([chapter 4](../04-publishing-the-report.md)). A refusal at [admission](#admitting-an-action-attempt) settles the intent itself, with no action attempt. |
 | Reconciliation | Querying or inspecting existing external work, through a trusted path, to resolve uncertainty ([chapter 12](../12-the-service-may-have-published.md)). |
 | Evidence revision | One accepted version of what is known about an action attempt ([kinds of revision](requests.md#kinds-of-revision)). |
 | Request disposition | The fate of the request itself: waiting for approval, denied, withdrawn, or no more action attempts. |

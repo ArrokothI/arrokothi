@@ -93,7 +93,7 @@ These stay on their pages as goals. Each comes in when a story needs it.
 | Messages between Executions, likely through A2A | S4, S5 | [addressed messages](../architecture/core/children-and-messages.md#addressed-messages-and-replies) |
 | Waits on several alternatives, and wait timeouts | a story with a deadline on one wait | [waits](../architecture/core/input-and-waits.md#declare-what-can-wake-the-execution) |
 | Resumable output subscriptions | live dashboards or replay | [output](../architecture/core/observing.md#authorized-subscriptions-and-replay) |
-| Several Kernel Workers, and taking over work from one that has gone silent | load beyond one process | [writer epoch](../architecture/core/exchange.md#writer-epoch) |
+| Several Kernel Workers, and taking over work from one that has gone silent | load beyond one process | [attempt token](../architecture/rules/exchange.md#the-attempt-token) |
 | Runtimes outside the process: remote jobs, exposing blueprints over A2A | a remote Runtime | [Driver](../articles/driver.md#recovery-needs-more-than-a-job-id) |
 | Isolated Execution through an imported sandbox | running untrusted code | [containment](../architecture/core/hosts-and-resources.md#containment-claims) |
 | Managed resources: reattachment, cleanup, capacity | sandboxes or workspaces | [resources](../architecture/core/hosts-and-resources.md#resource-operations) |

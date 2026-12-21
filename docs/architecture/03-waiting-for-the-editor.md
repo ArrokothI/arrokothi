@@ -41,7 +41,7 @@ The last three states end the Execution, and they never reopen. Doing the same w
 
 When the Kernel accepted A1's Outcome, week 37 became `WAITING`. The Kernel sends no Activation until the wait ends. It keeps the wait in its record, and no process of the Kernel's has to stay alive for it.
 
-`WAITING` does not say whether the agent has stopped. The Kernel cannot see that, and does not need to. Week 37's agent stops after each Outcome. Another agent could keep working during the wait. Either way, the next Activation starts from the saved progress, revision 1. So work done during a wait counts only when a later accepted Outcome carries it.
+`WAITING` does not say whether the agent has stopped. The Kernel cannot see that, and does not need to. Week 37's agent stops after each Outcome. Another agent could keep working during the wait. Either way, the next Activation starts from the saved progress, revision 1. So the Kernel saves work done during a wait only when a later accepted Outcome carries it.
 
 ## How the editor's answer wakes the report
 
@@ -67,7 +67,7 @@ Accepting A1's Outcome is still one decision. In it, the Kernel marks A1's batch
 
 **The agent keeps working while it waits.** Change a different fact: this agent does not stop after A1's Outcome. While the editor reads draft 1, it starts on the report's charts. Week 37 is `WAITING` all the same. On Tuesday, A2 brings the correction. If the charts are ready, the agent can use them, and A2's Outcome can save them with draft 2.
 
-Now suppose the agent's machine dies on Monday night. The Kernel does not notice, because no Activation is open. On Tuesday, A2 still starts from revision 1, and the agent has to make the charts again. So an agent should do during a wait only work that it can afford to lose.
+Now suppose the agent's machine dies on Monday night, and the charts were only in its memory. The Kernel does not notice, because no Activation is open. On Tuesday, A2 still starts from revision 1, and the agent has to make the charts again. So during a wait, an agent should do only work that it can afford to lose, or save that work itself.
 
 ## Easy to confuse
 

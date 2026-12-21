@@ -8,7 +8,7 @@ Monday, 09:00. The report application sends the create request for week 37's rep
 
 A **request key** is a name the caller chooses for one request that changes what the Kernel has recorded. Week 37's create request carries the request key `week-37`. Payment APIs call the same idea an *idempotency key*. A request is idempotent when sending it twice has the same effect as sending it once.
 
-Three things together name a request: who sent it, what it is for, and its request key. For a create request, what it is for is the [authority](01-starting-a-report.md) the new work will have, here `weekly-reports`. For input, it is the [Execution](01-starting-a-report.md) the input is sent to. The Kernel takes who sent it from the authenticated connection, as it does for every request.
+Three things together name a request: who sent it, what it is for, and its request key. In week 37's deployment, a create request is for the [authority](01-starting-a-report.md) the new work will have, here `weekly-reports`. For input, it is the [Execution](01-starting-a-report.md) the input is sent to. The Kernel takes who sent it from the authenticated connection, as it does for every request.
 
 When the Kernel accepts a request, it keeps a record of it in the same decision. The record holds those three things, a fingerprint of the content, and the answer the Kernel gave. The fingerprint is a hash of the content in a standard form. Reformatting the same JSON on the way does not change it. The Kernel compares fingerprints to tell whether a repeat carries the same content.
 

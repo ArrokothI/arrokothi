@@ -44,7 +44,7 @@ A Driver adapts one kind of Runtime, not one Execution. Any number of Executions
 ### Every Outcome ends with one of four next steps
 
 - `continue`: there is more to do and nothing to wait for. The Execution is due for another Activation at once.
-- `await`: the Runtime cannot go on until something arrives that the Kernel can see. A1's next step is this one: wait for the editor. [Chapter 3](03-waiting-for-the-editor.md) follows it.
+- `await`: the Runtime needs no further Activation until something arrives that the Kernel can see. A1's next step is this one: wait for the editor. [Chapter 3](03-waiting-for-the-editor.md) follows it.
 - `complete`: the work is finished, with a result. The Kernel checks this claim before accepting it, as [chapter 8](08-finishing.md) explains.
 - `fail`: the work ended without a result.
 

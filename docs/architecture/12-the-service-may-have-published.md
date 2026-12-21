@@ -44,7 +44,7 @@ Now suppose reconciliation then finds that the page went live at 09:00. The with
 
 ## Easy to confuse
 
-- **A retry and a second proposal.** In A4, unsure, the agent proposes publishing draft 3 again. That is a new Effect. Unless the application gave both proposals the same idempotency key for that purpose, it is a new logical action. It needs its own admission and a yes of its own. Equal content alone never makes the Kernel treat it as a repeat. If the first action attempt did publish, this one could publish the report twice. A retry keeps the logical action; a new Effect starts another.
+- **A retry and a second proposal.** In A4, unsure, the agent proposes publishing draft 3 again. That is a new Effect. Unless an idempotency key chosen by the application matches the two proposals, it is a new logical action. It needs its own admission and a yes of its own. Equal content alone never makes the Kernel treat it as a repeat. If the first action attempt did publish, this one could publish the report twice. A retry keeps the logical action; a new Effect without such a match starts another.
 - **Withdrawal and compensation.** After the timeout, a withdrawal stops any retry. It cannot remove a page that already went live; only a new action can counter that. Withdrawal acts on the action's future; compensation acts on what the action already did.
 
 You can now follow an unknown publication to its answer, and say when a second action attempt is allowed.

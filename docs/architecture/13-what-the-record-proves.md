@@ -44,7 +44,7 @@ A read of a record that is no longer kept answers that it is unavailable. It nev
 
 ## Easy to confuse
 
-- **"No page appeared" and "admission refused".** If the agent names a public website instead of the fixed site, admission refuses the action, and nothing reaches any service ([chapter 4](04-publishing-the-report.md)). Suppose the team writes a test to check that this protection works. It uses a fake publication service, makes the agent name a public website, and checks only that no page appeared. That check is too weak. If admission were broken, the fake service might still refuse the website, and the test would pass. A missing page shows only that nothing was published, not who prevented it. So the test must check the Kernel's record: admission refused the action, and there was no action attempt.
+- **"No page appeared" and "admission refused".** If the agent names a public website instead of the fixed site, admission refuses the action, and nothing reaches any service ([chapter 4](04-publishing-the-report.md)). Suppose the team writes a test to check that this protection works. It uses a fake publication service, makes the agent's Effect name a public website, and checks only that no page appeared. That check is too weak. If admission were broken, the fake service might still refuse the website, and the test would pass. A missing page does not show what prevented it. So the test must check the Kernel's record: admission refused the action, and there was no action attempt.
 
 You can now say what each of week 37's records proves, what it cannot, and what a missing record answers.
 

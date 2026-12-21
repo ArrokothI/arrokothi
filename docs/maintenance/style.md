@@ -59,6 +59,7 @@ A chapter may leave a rule out. It may not state a rule more broadly than its ru
 - Where the rules leave a choice open (the deployment publishes it, the Driver's contract declares it, the application decides), the chapter says that it is open, or says which choice week 37's deployment made. It never tells one choice as what always happens, and never adds an order among choices that the rules leave unordered.
 - When a chapter covers more than one situation, it names them first, says what holds in all of them, and then takes each in turn. When two things can each fail, it also says what happens when both do.
 - When two parts act on their own, such as the Kernel and a worker, check every order in which their steps can fall, not only the ideal one. The rules page lists them all. The chapter tells the ones a reader would ask about.
+- Describe recovery from what the Kernel's record shows. The writer knows which process died and where the Outcome went; the Kernel does not. A rule that needs that knowledge cannot be built.
 - Introduce a term at the step that first needs it. A chapter opens with a list of terms only when the whole chapter uses every one of them.
 - Introduce a mechanism with its purpose: what goes wrong without it.
 - On a rules page, two ways that have the same effect carry the same conditions.
@@ -201,7 +202,7 @@ The facts are the same. The second version says one thing per sentence and expla
 3. Check coverage in both directions. Every rule in the source pages has a home on a rules page. Everything the coverage map says a chapter teaches, the chapter does teach. Delete a source page only when every one of its rules has moved.
 4. Before review, sweep each draft against this sheet: words that claim every case, names used before they are taught, names glossed again, and example values against [the running example](example.md).
 5. When this sheet gains a rule, check the outlines not yet written against it before their part starts. An outline written before the rule can carry the mistake into the chapter.
-6. When a decision withdraws or changes something, search every page for each word that carries it, including Terms and At a glance tables, and change only what the decision names. A rule that sits next to a withdrawn one in the same sentence stays.
+6. When a decision withdraws or changes something, search every page for each word that carries it, including Terms and At a glance tables, and change only what the decision names. Then search for the idea in other words: "the Runtime cannot go on" says what `WAITING` was once thought to mean, without naming it. A rule that sits next to a withdrawn one in the same sentence stays.
 
 ## Reviews
 

@@ -17,7 +17,7 @@ These rules hold whatever restarts:
 
 Suppose first that only the Kernel's process restarts, while the worker keeps running.
 
-The Kernel starts again and reads its records. An unanswered A3 alone is no reason to give A3 to another worker: the first may still be writing. So the Kernel leaves A3 as it is. What happens next depends on when the agent finishes draft 3:
+The Kernel starts again and reads its records. An unanswered A3 alone is no reason to give A3 to another worker: the first may still be writing. So the Kernel leaves A3 as it is. Suppose the restart is short, and nothing else happens to week 37 meanwhile. What comes next depends on when the agent finishes draft 3:
 
 - **After the Kernel is back.** The [Driver](02-who-writes-the-report.md) submits A3's Outcome with its [attempt token](10-two-workers-one-question.md), and the Kernel accepts it.
 - **While the Kernel is down.** The Driver submits the Outcome and gets no answer. It keeps the Outcome and submits it again, with growing pauses, until the Kernel answers. So the Driver needs no lease to notice that the Kernel is back. Once it is, the Kernel accepts the Outcome.
@@ -30,7 +30,7 @@ The restart changed nothing about the Runtime attempt, so the token still works.
 Now suppose the machine running the worker restarts instead. This is the harder case, because the agent's work on A3 was only in that worker's memory.
 
 1. **The unsaved work is gone.** The half-written draft 3 is lost. Nothing the Kernel accepted is.
-2. **Someone has to notice.** In week 37's deployment, the worker holds a **scheduler lease** from the moment it takes an Activation of week 37 until the Kernel has answered its Outcome. It is a short claim on week 37 that the worker keeps renewing, and it does two jobs. It keeps a second worker from taking up week 37 at the same time. And when its holder goes quiet, it lapses, so the deployment notices. A lapse proves only that time passed: a slow worker looks exactly like a dead one. So a lapse decides nothing. It only lets recovery begin. While week 37 is `WAITING`, nobody holds a lease on it, because no Activation is open. So if an agent keeps working during a wait and its machine dies, no lease lapses to show it ([chapter 3](03-waiting-for-the-editor.md)).
+2. **Someone has to notice.** In week 37's deployment, the worker holds a **scheduler lease** from the moment it takes an Activation of week 37 until the Kernel has answered its Outcome. It is a short claim on week 37 that the worker keeps renewing, and it does two jobs. It keeps a second worker from taking up week 37 at the same time. And when its holder goes quiet, it lapses, so the deployment notices. An A3 that no worker ever took has no lease at all, and the deployment must notice that too. A lapse proves only that time passed: a slow worker looks exactly like a dead one. So a lapse decides nothing. It only lets recovery begin. While week 37 is `WAITING`, nobody holds a lease on it, because no Activation is open. So if an agent keeps working during a wait and its machine dies, no lease lapses to show it ([chapter 3](03-waiting-for-the-editor.md)).
 3. **Recovery reads the record.** **Recovery** is how the Kernel takes up an Execution whose worker went quiet. It reads back what it accepted, then decides how the work may go on. The Kernel recorded A3 before sending it ([chapter 2](02-who-writes-the-report.md)), so it knows exactly which question is open: A3, from revision 2, with the final figures. What the record cannot show is what the worker did with A3 before the crash.
 4. **Can week 37 go on at all?** A3 may now go to another machine, and permissions may have changed since A3 was first sent. So the Kernel checks that each part still has what it needs. All of these must hold:
 
@@ -40,7 +40,7 @@ Now suppose the machine running the worker restarts instead. This is the harder 
    | The agent | Anything else its work relies on, such as files, is still there | The agent would go on with part of its work missing |
    | The Driver | The deployment has one that follows week 37's [Runtime contract](02-who-writes-the-report.md) version | Another Driver would read the saved conversation under the wrong rules |
    | The Kernel | Week 37's [authority](01-starting-a-report.md) still holds | Week 37 would go on without permission |
-   | The Kernel | It may still show the final figures to the worker that will work on A3 | The worker would see figures it is not allowed to see |
+   | The Kernel | It may still show what A3 carries, such as the final figures, to the worker that will work on it | The worker would see figures it is not allowed to see |
 
 5. **How may A3 go on?** The Kernel cannot see inside the worker. So the Driver's author declares in advance, for each point where work can stop, what may safely happen next. The Kernel applies that declaration:
 
@@ -48,7 +48,7 @@ Now suppose the machine running the worker restarts instead. This is the harder 
    | --- | --- | --- |
    | **Reattach**: go back to A3's work where it is still running | A3's work is still running somewhere the Driver can find, such as a job at a hosted service, and the Driver can safely take it up again | The decision. The Runtime attempt and its token stay the same |
    | **Re-execute**: run A3 again from revision 2 | Doing A3's work a second time is safe | A [takeover](10-two-workers-one-question.md): a new Runtime attempt with a new token |
-   | **Hold**: go no further for now | Neither of the others can be shown safe, or A3 has been run again as often as the deployment allows | The reason, for those allowed to inspect week 37. Week 37 stays `RUNNING` in A3 until someone acts |
+   | **Hold**: go no further for now | Neither of the others can be shown safe, or A3 has been run again as often as the deployment allows | The reason, for those allowed to inspect week 37. Week 37 stays `RUNNING` in A3 until someone acts, the silent worker answers after all, or week 37's deadline passes |
 
 6. **Week 37 is re-executed.** The agent ran only on the restarted machine, so there is nothing to reattach to. That leaves one question: is doing A3's work a second time safe? Before the crash, the agent had made model calls and written half a draft. It had published nothing. The agent never publishes by itself. It asks for the publication as an [Effect](04-publishing-the-report.md) in its Outcome, and A3's Outcome never reached the Kernel. So a second run repeats nothing but model calls. The Driver declares exactly that, and the team has accepted paying for those calls twice. So the Kernel re-executes A3.
 7. **A new Runtime attempt answers A3.** The Kernel accepts a takeover of A3, with a new attempt token. A worker on another machine gets A3 unchanged. The agent starts from revision 2 with the final figures, writes draft 3 again and proposes the publication. From here, week 37 goes on as in [chapter 4](04-publishing-the-report.md).
@@ -59,7 +59,7 @@ The Kernel and the worker can also go down together. They may share a machine th
 
 This case needs no rules of its own. As in the first case, the Kernel starts again and reads its records. As in the second, the agent's unsaved work is gone and nobody renews the lease. Once the lease lapses, recovery follows the same steps, from step 3 on. When there is only one process, that process can take A3 again itself, as a new Runtime attempt.
 
-So the Kernel does not need to know which restart happened. It finds A3 unanswered, and looks at the lease. While a living worker renews it, the Kernel leaves A3 alone. Once it has lapsed, recovery begins. Suppose the Kernel was down for so long that a living worker's lease lapsed too. Then the Driver can find the agent still at work in step 5, and the Kernel can reattach. The Kernel never runs unanswered Activations again only because it has just started.
+So the Kernel does not need to know which restart happened. It finds A3 unanswered, and looks at the lease. While a living worker renews it, the Kernel leaves A3 alone. Once it has lapsed, recovery begins. Suppose the Kernel was down for so long that a living worker's lease lapsed too. Then the Driver can find the agent still at work in step 5, and the Kernel can reattach. If the agent's Outcome arrives first, it still counts: only a takeover stops its token. The Kernel never runs unanswered Activations again only because it has just started.
 
 Sharing one process has a price: restarting the Kernel, even on purpose, also stops the agent. Whatever the agent has not finished by then is lost. In separate processes, the agent can work on while the Kernel restarts.
 
@@ -69,7 +69,7 @@ The [recovery rules](rules/recovery.md#reconstructing-what-a-crash-interrupted) 
 
 Re-executing A3 starts from revision 2. So revision 2 must still stand for exactly the state the Kernel accepted when A2 ended.
 
-Week 37's [progress](02-who-writes-the-report.md) holds that state itself: the agent's saved conversation. A Runtime whose state is too large for that can keep it in a store of its own, and put only a reference to it in progress. That works only if the stored state never changes. A reference to such a fixed state is a **checkpoint**. The Kernel never looks at what a checkpoint names. It requires only that the Runtime keep that state for as long as the Kernel keeps the progress that names it.
+Week 37's [progress](02-who-writes-the-report.md) holds that state itself: the agent's saved conversation. A Runtime whose state is too large for that can keep it in a store of its own, and put only a reference to it in progress. That works only if the stored state never changes. A reference to such a fixed state is a **checkpoint**. The Kernel never looks at what a checkpoint names. It requires the Runtime to save that state before an Outcome names it, and to keep it for as long as the Kernel keeps that progress.
 
 A **locator** is a reference of a different kind. It finds work that may still be running, such as the ID of a job at a hosted service. What it finds can change at any moment, without the Kernel accepting anything. So a locator can never stand for revision 2. It serves only to reattach.
 
@@ -84,7 +84,7 @@ Both belong to the Runtime, and whether to use them is its own choice. An agent 
 ## Easy to confuse
 
 - **Progress, a checkpoint and a locator.** The Kernel keeps progress and hands it back unchanged. A checkpoint and a locator belong to the Runtime. A checkpoint names a fixed state, so progress can hold one, and work can start again from it. A locator finds work that may have moved on, so it can only show where that work is now.
-- **Reattaching and holding.** Under both, A3 keeps its Runtime attempt and its token. Reattached work goes on, and will answer A3. Held work goes nowhere until someone acts.
+- **Reattaching and holding.** Under both, A3 keeps its Runtime attempt and its token. Reattached work goes on, and can answer A3. Under a hold, the Kernel starts nothing until someone acts.
 - **A lapsed lease and a takeover.** At step 2, the lease lapsed, and A3's first token still worked. Only the takeover in step 7 replaced it. The lease is about which worker may take up week 37 now; the token decides whose answer counts.
 
 You can now say what a restart takes from week 37, what it leaves, and what must be true before the work on A3 goes on.
