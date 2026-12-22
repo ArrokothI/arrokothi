@@ -1,6 +1,6 @@
 # Withdrawn claims
 
-These are claims the [mental model](../articles/overview.md) used to make and no longer does. Each one was removed from its page because it is unrealistic, defends a threat the architecture disclaims, belongs to the earlier JavaScript implementation, or no longer has a use. A claim that is still wanted but not yet built is not here: it stays on its page, and the [roadmap](roadmap.md) says when. So are ideas kept to be tested later, such as child supervision and ArrokothI's own Agent and Workflow implementations.
+These are claims the [architecture](../architecture/README.md) used to make and no longer does. Each one was removed from its page because it is unrealistic, defends a threat the architecture disclaims, belongs to the earlier JavaScript implementation, or no longer has a use. A claim that is still wanted but not yet built is not here: it stays on its page, and the [roadmap](roadmap.md) says when. So are ideas kept to be tested later, such as child supervision and ArrokothI's own Agent and Workflow implementations.
 
 The links point at the pages as they stood before the withdrawal, at commit `7314009`. The triage that produced this list is in [the claim review](../research/2026-12-claim-review.md); the row numbers below are its IDs.
 

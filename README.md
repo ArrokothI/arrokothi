@@ -6,13 +6,28 @@ The execution layer gives each piece of agent or workflow work a stable identity
 
 The factory sits on top. It lets people, including people who have never built an agent, assemble reusable agent and workflow blueprints with an AI assistant's help.
 
+## Why ArrokothI
+
+A small business puts a chat agent on its website. The agent collects a visitor's name and phone number, the owner approves an email with the new lead, and the agent sends it. Three things can go wrong:
+
+- The email service sends the email, and the server restarts before the agent has saved that fact. The agent starts again from its last saved point and sends the same email twice.
+- The agent saves "sent" just before it calls the email service, and the server restarts in between. The lead is lost.
+- The owner approves the email, and the agent then rewrites a sentence. What goes out is not what the owner approved.
+
+None of these is a mistake of the model or the prompt. An agent framework runs the agent. It is not built to keep a trustworthy record of what has really happened and what was really approved. ArrokothI keeps that record, and the framework goes on running the agent.
+
+The factory needs that record. Its first users are people who have never built an agent: a business owner who wants leads from a website, a lawyer who wants a new client's details before the first meeting. They can let an agent act for them only if it does what they approved, once, and says so when nobody can know. People who build further use the same functions from code.
+
+The [architecture book](docs/architecture/README.md) explains how it works.
+
 ## Status
 
-Restarted on 2026-12-15. This repository currently holds design documents only:
+Restarted on 2026-12-15. This repository holds the design and one experiment:
 
-- [docs/](docs/README.md): articles on how to think about ArrokothI, the architecture, the version roadmap, research and the writing style.
+- [docs/](docs/README.md): the architecture book and its rules, the user stories and the roadmap, research, and the writing style.
+- [spikes/](spikes/2026-12-durability/README.md): throwaway code that tested how an agent's work survives a crash.
 
-Code comes next.
+The execution layer comes next.
 
 ## History
 

@@ -98,4 +98,4 @@ This is the picture from the [opening](README.md), a few weeks later.
 
 You can now follow a report all the way round. It starts from a blueprint, it leaves a record of what it did, and that record helps the team make the next version. That is ArrokothI from end to end. The rules pages hold the exact decisions behind each chapter.
 
-**Exact rules:** [the factory function catalog](factory/catalog.md), [accepting a request through a website widget](rules/requests.md#accepting-a-request-through-a-website-widget), and [running as a service or a library](rules/hosts.md#rules-for-running-as-a-service-or-a-library).
+**Exact rules:** [the function catalog](rules/catalog.md), [accepting a request through a website widget](rules/requests.md#accepting-a-request-through-a-website-widget), and [running as a service or a library](rules/hosts.md#rules-for-running-as-a-service-or-a-library).

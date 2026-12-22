@@ -83,4 +83,4 @@ A person does all this in the factory's screens. A program can do the same, beca
 
 You can now say what a blueprint contains, when one should use another, and how a change becomes a new version without disturbing work in progress.
 
-**Exact rules:** [the factory function catalog](factory/catalog.md); one blueprint using another follows [creating a child](rules/children.md#creating-a-child).
+**Exact rules:** [the function catalog](rules/catalog.md); one blueprint using another follows [creating a child](rules/children.md#creating-a-child).

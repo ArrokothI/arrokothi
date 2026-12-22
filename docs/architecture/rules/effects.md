@@ -34,7 +34,7 @@ On this page, an *action* is Kernel-mediated work, unless a sentence calls it na
 
 These are rules for the deployment and the factory, not a decision the Kernel makes.
 
-- A factory-run program holds no key for an outside service, the model provider's included ([catalog rule 7](../factory/catalog.md#rules)).
+- A factory-run program holds no key for an outside service, the model provider's included ([catalog rule 7](catalog.md#rules)).
 - Trusted adapters hold those keys. They make the calls the Kernel admitted.
 - Keys alone would not stop a service that needs none, such as an open web form. What stops it is that a factory-run program can act only by calling its blueprint's tools:
   - the agent loop offers the model only the tools the blueprint declares, a workflow step calls only those, and each is a declared operation;

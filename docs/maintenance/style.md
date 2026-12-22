@@ -10,17 +10,19 @@ A reader finishes a chapter able to explain its points, without rereading a sent
 
 An engineer who knows Python, has used LLMs and agent frameworks, and knows what a database transaction is. They are not a distributed-systems specialist. Words such as *idempotent*, *lease*, *fencing* or *at-least-once* get one plain sentence of explanation the first time a chapter uses them.
 
-## Three kinds of document
+## Two kinds of document
 
-| | Articles (`docs/articles/`) | Book chapters (`docs/architecture/`) | Rules pages (`docs/architecture/rules/`) |
-| --- | --- | --- | --- |
-| Purpose | Argue: why ArrokothI exists, how it compares, longer failure stories | Teach how ArrokothI works, in reading order | State each decision exactly: the order of checks, edge cases, refusals |
-| Voice | "We", conversational, a story first | Neutral, present tense, following the example | Neutral, present tense, no story |
-| Example | The lead-collection agent (S1) | [Week 37's report](example.md) | Only the smallest example that settles a case |
-| Overlap | Allowed between articles | Not allowed: each name is taught once | Not allowed: each rule is stated once |
-| If they disagree | The rules page wins | The rules page wins | |
+| | Book chapters (`docs/architecture/`) | Rules pages (`docs/architecture/rules/`) |
+| --- | --- | --- |
+| Purpose | Teach how ArrokothI works, in reading order | State each decision exactly: the order of checks, edge cases, refusals |
+| Voice | Neutral, present tense, following the example | Neutral, present tense, no story |
+| Example | [Week 37's report](example.md) | Only the smallest example that settles a case |
+| Overlap | Not allowed: each name is taught once | Not allowed: each rule is stated once |
+| If they disagree | The rules page wins | |
 
-None of them carries version or build status. What a version builds lives in the [roadmap](../plan/roadmap.md).
+The [glossary](../architecture/glossary.md) repeats each name in one line. When a chapter changes what a name means, its line changes too.
+
+Neither carries version or build status. What a version builds lives in the [roadmap](../plan/roadmap.md).
 
 ## Teaching the system as one book
 
@@ -67,7 +69,7 @@ A chapter may leave a rule out. It may not state a rule more broadly than its ru
 - A chapter mentions a mechanism only if the reader needs it, and then shows how it fits what the chapter describes. A mechanism that seems to contradict a step (a token the Kernel never stores, yet sends again) is explained in the same place, never hedged with "for example".
 - A security claim names every condition it rests on. "The publication service needs a key, and the agent holds none, so it cannot publish directly", not "the agent holds no keys, so it cannot act outside". "Hard to guess" is not "cannot be obtained".
 - **In a story, *because* and *so* join only what the rules force.** What a model does, and whether a test passes, is a fact of the story: "every scenario still passes, and none of them looks for an email", not "every scenario passes, because none of them looks for an email".
-- **A chapter explains the idea, not the screens.** What a thing is, why it exists and what follows from it belong in the chapter. Which button does what, what a screen shows, which default is filled in and the names of functions belong in the [catalog](../architecture/factory/catalog.md) or in the UI itself. If a sentence would change when a screen is redesigned, it does not belong in a chapter.
+- **A chapter explains the idea, not the screens.** What a thing is, why it exists and what follows from it belong in the chapter. Which button does what, what a screen shows, which default is filled in and the names of functions belong in the [catalog](../architecture/rules/catalog.md) or in the UI itself. If a sentence would change when a screen is redesigned, it does not belong in a chapter.
 
 ### Names arrive before they are used
 
@@ -110,7 +112,7 @@ A rules page is read to look something up, so every page has the same layout. It
    - *What the Kernel checks, in order:* numbered steps, with every outcome at its step.
    - *What it commits:* the facts recorded together in that one decision.
    - *Cases:* a table of situation and answer, for the cases the steps do not make obvious.
-   - *Open choices:* the `OPEN` markers that belong to this decision.
+   - *Open choices:* what this decision leaves to an implementation, in plain words. "None" if nothing is.
 4. **At a glance.** A closing table, situation to answer, for the whole page. Each row says no more and no less than its section; check the rows again whenever a section changes.
 
 A rule appears on exactly one rules page. Another page that needs it links to it.
@@ -161,15 +163,9 @@ A rule appears on exactly one rules page. Another page that needs it links to it
 - Code blocks for traces and sequences of events.
 - Mermaid diagrams where a picture is clearer than a paragraph; GitHub renders them.
 - Bold only for a term at its definition. Italics for a word used as a word.
-- Open questions in the design use `<!-- OPEN(...) -->` markers, never TODO.
+- An open question is stated in the text, where the reader needs it. Never in a hidden comment, and never as TODO.
 
-## Article structure
-
-1. The problem, as something that goes wrong for someone.
-2. The story that shows it.
-3. The idea that fixes it.
-4. What follows from that idea, including its limits.
-5. What to remember, and where to read more.
+## Headings
 
 Headings say what the section tells the reader ("Silence proves nothing"), or ask the question it answers ("When does a wait end?"). A heading never consists of a bare noun.
 

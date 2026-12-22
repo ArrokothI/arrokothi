@@ -109,7 +109,7 @@ The rules that follow from it:
 1. **Validate and normalize the request,** before asking for approval.
 2. **Bind the decision** to all four of these. A yes that is missing any of them is not exact consent.
    - the Execution, the principal and the logical action's ID;
-   - the operation's identity and version, and its fully validated arguments in [canonical form](../core/values.md#canonical-form);
+   - the operation's identity and version, and its fully validated arguments in [canonical form](values.md#comparing-two-values);
    - the destination or account, and the resource revision or an immutable digest of the content, where meaningful;
    - the eligible authenticated approver, the decision's ID, how long it is valid, and the approval policy it satisfies.
 3. **Show the values that matter,** drawn from that exact bound request.

@@ -10,7 +10,7 @@ The reusable workflow lives in
 [the technical-documentation skill](../../.agents/skills/technical-documentation/SKILL.md).
 This longer study supplies reasoning and examples; consult the relevant sections
 rather than loading it in full for every writing or coding task. The
-[rewrite index](open-choices.md) tracks this project's queue and open questions.
+[style sheet](style.md) is the short version to apply.
 Neither this study nor its examples defines ArrokothI semantics.
 
 ## Sources and interpretation
@@ -66,12 +66,7 @@ buries lookup, separate the treatments rather than compressing away either need.
 
 Each rule still needs one canonical owner. An explanatory summary may restate it
 briefly and link to its full contract; it must preserve the rule's qualifications.
-If reference ownership is later moved outside `mental-model/`, transfer it
-explicitly. A new directory or a shorter copy does not establish precedence.
-
-The [rewrite index's reference proposal](open-choices.md#6-possible-later-reference-split-proposal)
-records a possible future arrangement. Current concept and mechanism ownership
-continues until that arrangement is deliberately adopted.
+In this repository, a rules page owns each rule, and a chapter explains it.
 
 ## 2. How a reader builds a mental model of a complex system
 
@@ -254,7 +249,7 @@ alternatives before they understand the subject.
 For ArrokothI, an appropriate distinction is that the Kernel rejects an obsolete
 attempt's Outcome while the Driver must separately establish safe native
 continuation. A stale host can remain alive and capable of mutation. The
-[native recovery contract](../architecture/core/state-and-recovery.md#decide-permission-before-replacing-work)
+[native recovery contract](../architecture/rules/recovery.md#deciding-permission-before-replacing-work)
 owns that distinction; Activation scoping alone does not prevent native-session
 resumption.
 

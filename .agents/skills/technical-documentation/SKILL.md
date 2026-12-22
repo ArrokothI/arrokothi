@@ -27,10 +27,9 @@ and interacting contracts, not the entire architecture on every edit. For API or
 procedural documentation, check the actual public surface and executable examples;
 target contracts do not establish available APIs.
 
-For the ongoing concept rewrite, consult the scope and page queue in
-[the open-choices index](../../../docs/maintenance/open-choices.md). Read its open-choice
-inventory and historical evidence only for the topic at hand. The index and draft
-files are not substitutes for canonical sources.
+Follow the [style sheet](../../../docs/maintenance/style.md) for every page under
+`docs/`. A chapter teaches; its rules page owns the exact rule and wins if the two
+disagree.
 
 ## Rewrite with a semantic baseline
 

@@ -138,7 +138,7 @@ wait
 
 - Either list may be empty.
 - Both empty is malformed, even with a deadline.
-- There is no third list. No entry waits on work local to the Runtime, and there is no `interleave` field, a name from the earlier implementation's vocabulary ([common search terms](../reference.md#common-search-terms)).
+- There is no third list. No entry waits on work local to the Runtime.
 
 A dependency alternative selects Events that are neither application input nor timeouts. Each alternative supplies a nonempty subset of these fields:
 

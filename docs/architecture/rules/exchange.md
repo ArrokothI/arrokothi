@@ -89,7 +89,7 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
 - The Kernel and a Runtime never share a call stack. They trade one question and one answer at a time.
 - An [Activation](../02-who-writes-the-report.md) is one fixed exchange in which the Kernel asks a Runtime to advance an Execution.
 - It starts from pinned progress, and takes a fixed batch of [Events](../03-waiting-for-the-editor.md) into account. *Pinned* means fixed to one exact accepted revision.
-- It carries a [finite batch](waits.md#batches-reservation-and-acknowledgment) and [bounded values](../core/values.md#fixed-semantic-limits), values that stay within fixed size limits.
+- It carries a [finite batch](waits.md#batches-reservation-and-acknowledgment) and [bounded values](values.md#accepting-a-value), values that stay within fixed size limits.
 - The work it asks for has no time limit.
 - An Activation is fixed when it is created. New input requires a new Activation, after this one is resolved.
 - Everything that fixes the question is recorded before anything is sent. [Before sending](#before-sending) lists all of it.
@@ -114,7 +114,7 @@ Whatever representation a binding chooses, these rules hold:
 - Building an ID from parts that are each valid must not leave the exchange impossible to answer within the binding's engine allocation limits. This includes the derived identities the binding is required to compose from it.
 - A well-formed ID neither proves that an exchange exists nor authorizes answering it.
 
-These rules are separate from the limits on [boundary values](../core/values.md#boundary-value-and-root), the values that cross between the Kernel and the parties it talks to.
+These rules are separate from the limits on [values](values.md#accepting-a-value), the data that crosses between the Kernel and the parties it talks to.
 <!-- OPEN(implementation): Activation-identity representation and well-formedness. Every minted ID must round-trip unchanged through every control and replay, and must be usable by its consumers within the allocation qualification above. Record each binding's choice here; leave this marker until an architectural decision fixes the representation. open-choices.md §4 -->
 
 ## Sending an Activation
@@ -403,6 +403,6 @@ An Outcome is one of several decisions in which the Kernel commits a group of fa
 | Action settlement | Evidence, action observation, Event and applicable readiness | [Actions](effects.md) |
 | Child/message operation | Creation/routing responsibility, correlation, applicable budget | [Communication](children.md) |
 
-- A transaction, a journal or a mature durable store may implement these decisions. Check first [what that store re-runs on its own](../../articles/deployment.md#check-what-a-durable-substrate-retries-on-its-own).
+- A transaction, a journal or a mature durable store may implement these decisions. Check first [what that store re-runs on its own](hosts.md#rules-for-an-engine-that-repeats-steps).
 - Derived queues are allowed. No second source of accepted truth is required.
 - Atomicity across shards is not implied. Neither are exactly-once external effects.

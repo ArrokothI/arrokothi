@@ -1,6 +1,6 @@
 # Introduction to ArrokothI
 
-This book explains how ArrokothI works by following one piece of work from request to result. Read it in order: each chapter picks up the story where the previous one left it. The [articles](../articles/overview.md) explain why ArrokothI exists and how it compares with other tools. You can read them before this book, or not at all.
+This book explains how ArrokothI works by following one piece of work from request to result. Read it in order: each chapter picks up the story where the previous one left it. Why ArrokothI exists is in the [repository's README](../../README.md#why-arrokothi).
 
 ## The whole idea in one example
 
@@ -102,4 +102,4 @@ A chapter in a later part states, in plain words, any fact it needs from a part 
 
 ## Looking things up
 
-Each chapter ends with a link to the rules that state its decisions exactly: the order of checks, the edge cases, what each refusal means. You never need the rules to follow the book. Two pages are for direct lookup: [values and canonical form](core/values.md), for questions that turn on exact bytes, and the [factory function catalog](factory/catalog.md). The [reference index](reference.md) lists where each term is defined.
+Each chapter ends with a link to the rules that state its decisions exactly: the order of checks, the edge cases, what each refusal means. You never need the rules to follow the book. Two rules pages belong to no single chapter: [values](rules/values.md), for when two pieces of content count as the same, and the [function catalog](rules/catalog.md), for everything a program can call. The [glossary](glossary.md) gives each name in one line.
