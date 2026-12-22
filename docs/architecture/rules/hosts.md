@@ -25,6 +25,15 @@ This page states the rules behind [chapter 17, Where it runs](../17-where-it-run
 - A Runtime can outlive its Kernel Worker, and a Kernel Worker can outlive its Runtime. A deployment that separates them tests both, and tests a network partition between them.
 - Dispatching several Activations does not divide processor time fairly. A tight loop in one Runtime can starve every Execution that shares its process, and a timeout setting does not interrupt it.
 
+## Rules for running as a service or a library
+
+- **As a service,** ArrokothI is a program of its own, and applications reach it over its API. **As a library,** it is part of the application's code, and the application calls it directly.
+- The service uses only the library's public functions. So the Kernel makes the same checks and the same decisions in both.
+- An application that uses the library decides which of its processes are Kernel Workers and which are Execution Hosts. One process may be both, and there may be several of each. A process that only creates Executions still makes a Kernel decision, so it uses the same store as the Kernel Workers.
+- An application that uses the library is itself the [trusted ingress](authority.md#establishing-who-is-asking): it states which principal is asking. It belongs to the trusted computing base.
+- The Kernel's guarantees cover only what goes through the Kernel. They do not cover application code that changes the Kernel's tables, calls an outside service without admission, or gives Runtime code a credential. The library cannot prevent any of these.
+- Runtime code in a process that also holds the application's credentials runs under [trusted execution](#rules-for-trusted-and-isolated-execution).
+
 ## Rules for storage
 
 - Every accepted decision is committed to durable storage: SQLite on one machine, or Postgres on a server. In-memory storage is only for tests, and promises nothing ([W12](../../plan/withdrawn.md#w12)).
@@ -143,6 +152,7 @@ These apply when the deployment builds on an engine that provides storage, timer
 | Situation | Answer |
 | --- | --- |
 | A Kernel Worker stops | No accepted record is lost; another continues |
+| An application uses ArrokothI as a library | The same Kernel and the same checks. The application is the trusted ingress, and what goes around the Kernel is not covered |
 | A claim that something is durable | Names the facts, the failures and the period |
 | A container without tests of the real setup | Unverified: neither isolated nor trusted |
 | One tool in a sandbox | Isolates that tool, not the Runtime |

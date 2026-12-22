@@ -40,7 +40,7 @@ These are rules for the deployment and the factory, not a decision the Kernel ma
   - the model calls the execution layer makes turn on none of the model provider's own tools, such as web search or code execution.
 - So a factory-built agent acts outside only through the operations its blueprint declares.
 - A trusted adapter sends the exact request that admission recorded.
-- A factory-built agent's model calls go through a gateway in the execution layer, which holds the model provider's key and meters the calls. They are the Runtime's own work, never Effects, and the Kernel never sees them. [Accepting a request through a website widget](requests.md#accepting-a-request-through-a-website-widget) names the spending caps they are metered against.
+- A factory-built agent's model calls go through a gateway in the execution layer, which holds the model provider's key and meters the calls. They are the Runtime's own work, never Effects, and the Kernel never sees them. [Rules for spending caps](requests.md#rules-for-spending-caps) state what they are metered against, and what happens when a cap is reached.
 - None of this covers a Runtime written by hand outside the factory. One that holds network access can still act without asking. [Rules on exposure, mediation and native action](authority.md#rules-on-exposure-mediation-and-native-action) state what can and cannot stop that.
 
 ## Declaring an operation
@@ -245,6 +245,7 @@ The rules that follow from it:
 | Situation | Answer |
 | --- | --- |
 | Chapter 12's variation: the adapter's call to the publication service times out | The action attempt is settled as unknown. If reconciliation later finds the page, it adds an evidence revision saying it was published. The unknown the Runtime already saw stays as it was |
+| No reliable query exists, and a person allowed to reconcile this action looks in the service's own records | What they report is recorded as new evidence, with who reported it and what they looked at. The earlier unknown stays. Not finding the action establishes nothing |
 | Two trusted reports disagree | Both stay. A record that quietly resolved the disagreement would look certain and not be |
 
 **Open choices.** None.

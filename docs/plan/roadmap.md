@@ -23,7 +23,7 @@ From the mental model, version 1 builds:
 - Output that is retained and can be read again without waking the Execution.
 - Factory-built agents that stop after each Outcome, so a crash during a wait loses no work. A hand-written Runtime may keep working while its Execution is `WAITING` (owner decision 2026-12-21).
 - Agents that are safe to put on a public website (owner decision 2026-12-19):
-  - **Public entry.** A widget uses a publishable key, tied to one published blueprint and the sites allowed to use it. Each visitor gets a token that reaches only their own Execution. Each key has a rate limit, and each Execution and each key per day has a spending cap.
+  - **Public entry.** A widget uses a publishable key, tied to one published blueprint and the sites allowed to use it. Each visitor gets a token that reaches only their own Execution. Each key has a rate limit, and each Execution and each key per day has a spending cap. When a key's daily cap is reached, new conversations are refused until the next day and open ones go on. A hard stop, by default twice the daily cap, ends those too at their next model call. An Execution that reaches its own cap ends as failed, with the reason ([rules](../architecture/rules/requests.md#rules-for-spending-caps), owner decision 2026-12-22).
   - **Keys stay with the execution layer.** A factory-built agent holds no key for an outside service, the model provider's included. Trusted adapters hold them. The agent loop offers the model only the blueprint's tools, each a declared operation, and turns on none of the model provider's own tools. Model calls go through the execution layer, which meters them against the spending caps.
   - **Fixed arguments.** A blueprint can fix some of a tool's arguments, such as the recipient of an email. The agent fills in only the rest, and the Kernel refuses a proposal that changes a fixed one.
   - **Safe rendering.** The widget shows no remote images from the agent's replies, and links only to allowed domains.
@@ -40,7 +40,20 @@ Later, in this order:
 
 1. A hosted factory website with a shared gallery of blueprints, whose agents still run on the builders' own installs (S8).
 2. One install hosting the agents of many businesses, each with its own settings, allowed domains and limits (S6). This needs [isolated execution](../architecture/rules/hosts.md#rules-for-trusted-and-isolated-execution), because the provider runs code from people it does not control.
-3. One-click deployment to a business's own cloud account, and running a blueprint inside an app's own process, each when a story needs it.
+3. One-click deployment to a business's own cloud account, and using ArrokothI as a library in an application's own processes, each when a story needs it. The service is built on the library from the start, so this adds support and documentation, not a second Kernel.
+
+### Blueprints: decided for now, and still open
+
+The owner accepted the first, second and fourth rows below for now (2026-12-22), and expects to change the design after using the factory. Chapter 18 states it, based on a [comparison of seven systems](../research/2026-12-blueprint-comparison.md). Nothing in the execution layer depends on the answers. The Kernel needs only a published version that never changes, the operations it declares, and their fixed arguments.
+
+| Question | Answer | Version |
+| --- | --- | --- |
+| What is a blueprint? | One program with the limits on what it may do. The limits are enforced; the program can be an agent, a workflow or code | v1 for agents and linear workflows; code later |
+| How do people see the limits? | A card made from the blueprint, shown before it is published, copied or run | v1 |
+| Can one blueprint contain another? | Proposed: it uses another by naming an exact version. Each use is a child Execution | later, with children; the file format leaves room for it in v1 |
+| Can a blueprint be kept as a file? | Yes: a readable file that a developer can keep in git, with `blueprint.export` and `blueprint.import` | v1 |
+| Does the spending of a child count toward its owner's cap? | Open | with children |
+| What does a copy bring of the blueprints it uses? | Open | with the gallery (S8) |
 
 ### What version 1 imports
 
@@ -89,7 +102,7 @@ These stay on their pages as goals. Each comes in when a story needs it.
 
 | Goal | Brought in by | Mental model |
 | --- | --- | --- |
-| Child Executions in the smaller form: spawn, wait, cancel, account for required results, a spawn budget. Nested blueprints arrive with them | S4, S5 | [children](../architecture/core/children-and-messages.md#children) |
+| Child Executions in the smaller form: spawn, wait, cancel, account for required results, a spawn budget. Blueprints that use one another arrive with them | S4, S5 | [children](../architecture/core/children-and-messages.md#children) |
 | Messages between Executions, likely through A2A | S4, S5 | [addressed messages](../architecture/core/children-and-messages.md#addressed-messages-and-replies) |
 | Waits on several alternatives, and wait timeouts | a story with a deadline on one wait | [waits](../architecture/core/input-and-waits.md#declare-what-can-wake-the-execution) |
 | Resumable output subscriptions | live dashboards or replay | [output](../architecture/core/observing.md#authorized-subscriptions-and-replay) |
@@ -108,3 +121,4 @@ Ideas kept to be tested, each with the test that keeps or drops it.
 | --- | --- | --- |
 | Child supervision: detaching or handing off a child, replacement by policy, control when the parent closes | Once children exist, run S4 or S5 with and without it | It prevents a failure the smaller children goal cannot handle |
 | ArrokothI's own Agent and Workflow implementations, with stage barriers, joins, memory and context handling | Build one story both ways: on the imported framework and on the own implementation | The own implementation is clearly better on that story |
+| A wizard that works as a loop, not as one question at the start: the builder tries the agent, says what it should have done instead, and the assistant turns that into a change and a saved scenario, until the agent does what the builder meant (owner's idea, 2026-12-22) | People who have never built an agent build S2 twice, with `wizard.from_description` alone and with the loop. Both are tried on conversations the builder did not use while building | Agents built with the loop do what their builders wanted clearly more often |

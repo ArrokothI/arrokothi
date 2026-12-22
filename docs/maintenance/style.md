@@ -66,6 +66,7 @@ A chapter may leave a rule out. It may not state a rule more broadly than its ru
 - A chapter's answer to its own question never depends on a later chapter. A later chapter may own a condition the story assumes ("suppose it has"), but the step states the plain rule the reader needs now.
 - A chapter mentions a mechanism only if the reader needs it, and then shows how it fits what the chapter describes. A mechanism that seems to contradict a step (a token the Kernel never stores, yet sends again) is explained in the same place, never hedged with "for example".
 - A security claim names every condition it rests on. "The publication service needs a key, and the agent holds none, so it cannot publish directly", not "the agent holds no keys, so it cannot act outside". "Hard to guess" is not "cannot be obtained".
+- **A chapter explains the idea, not the screens.** What a thing is, why it exists and what follows from it belong in the chapter. Which button does what, what a screen shows, which default is filled in and the names of functions belong in the [catalog](../architecture/factory/catalog.md) or in the UI itself. If a sentence would change when a screen is redesigned, it does not belong in a chapter.
 
 ### Names arrive before they are used
 
@@ -132,7 +133,7 @@ A rule appears on exactly one rules page. Another page that needs it links to it
 - **Plain words first.** "Saved state", not "persisted continuation"; "checks", not "validates admissibility". Use a precise term only when the plain word would be wrong.
 - **No abstract placeholders.** Words such as *scope*, *boundary*, *envelope*, *coordinate*, *disposition* and *residue* do not appear in chapters. Say the thing they stand for: "from the same caller", "when the Kernel accepts it".
 - **Name only what returns.** A thing the reader will not meet again stays in plain English and gets no name.
-- **One name per thing.** A defined term is never swapped for a synonym. If a chapter says *Execution*, it does not also say *run*, *job* or *task* for the same thing.
+- **One name per thing.** A defined term is never swapped for a synonym. If a chapter says *Execution*, it does not also say *run*, *job* or *task* for the same thing. Before naming a thing, search the earlier chapters: it may already have a name.
 - **One thing per name.** A word given to one thing is not used for another. *Revision* is the Kernel's numbering of accepted progress; anything a publisher releases, such as a Definition or a Runtime contract, has a *version*.
 - **An event of the story keeps its verb.** In the running example, *publish* is what happens to the report. A sentence about anything else names its object, as in "publishes v4 of the blueprint", or takes another verb: the team *brings a new version of a tool into use*. "The team publishes `publish_report` version 3" reads as if the report went out.
 - **Keep numbered things apart.** Drafts, revisions, Activations, blueprint versions and operation versions can all be number 3 at once. Where a passage compares two versions of one thing, call them *the old tool* and *the new one*, and keep numbers for the rest.

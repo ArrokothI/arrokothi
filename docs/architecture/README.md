@@ -19,7 +19,7 @@ Weekly report blueprint
     version 4 ─────────────────────► week 38 report
 ```
 
-Each report is an **Execution**: one piece of work that the application can address by its own ID. The program an Execution runs is its **Definition**. When the work is started from the factory, a published blueprint version is its Definition. An Execution fixes its Definition when it is created, so Tuesday's change cannot reach week 37.
+Each report is an **Execution**: one piece of work that the application can address by its own ID. The program an Execution runs is its **Definition**. When an application starts a program built in the factory, a published blueprint version is its Definition. An Execution fixes its Definition when it is created, so Tuesday's change cannot reach week 37.
 
 That is the shape of the whole system. People build and publish programs in the factory. The execution layer runs each piece of work and keeps its record. The rest of the book opens one part of this picture at a time.
 
@@ -87,10 +87,10 @@ Parts I to III treat the Runtime as a box that answers questions. Part IV opens 
 
 ### Part V: The factory
 
-Part V returns to the reporting team from the opening. They build, test and publish version 4 of the blueprint. Then the book follows what happens when people use it, and ends with the two Mondays.
+Part V returns to the reporting team from the opening. They build, test and publish version 4 of the blueprint. Then the book follows what happens when people use it, and ends with the two Mondays on which one version gives way to the next.
 
-18. [Building a blueprint](18-building-a-blueprint.md): drafts, published versions, and the functions behind every screen.
-19. [Using and improving it](19-using-and-improving-it.md): deploying, inspecting, approving and improving.
+18. [Building a blueprint](18-building-a-blueprint.md): a program and its limits, one blueprint using another, and how a change is tested.
+19. [Using and improving it](19-using-and-improving-it.md): running it as a service or a library, how people reach a blueprint, and how it gets better.
 
 ## Shorter routes
 

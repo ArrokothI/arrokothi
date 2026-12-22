@@ -22,17 +22,17 @@ The factory's central rule is that everything a person can do is a public functi
 
 The screens stay simple because each function comes with **stored defaults**. When the lawyer adds an email tool, the screen fills in every argument they did not choose — among them, that sending needs their approval first. The defaults are part of the function, not hidden in the screen, so an advanced view can show and change every one of them, and a program calling the same function gets the same defaults unless it says otherwise.
 
-Larger actions are **aggregates**: recipes made only of public functions. "Create an agent from a description" is the assistant proposing a sequence of ordinary calls — create a blueprint, set instructions, declare the fields to collect, add tools, turn on safety presets — which the person accepts or edits. Because an aggregate has no private path, three things follow:
+Larger actions are **recipes**, made only of public functions. "Create an agent from a description" is the assistant proposing a sequence of ordinary calls — create a blueprint, set instructions, declare the fields to collect, add tools, turn on safety presets — which the person accepts or edits. Because a recipe has no private path, three things follow:
 
 - A program can do anything the screens can, step by step.
 - What the assistant proposes is a list of visible calls, not a change the person has to take on trust.
-- An aggregate can be added, replaced or removed without changing the functions under it.
+- A recipe can be added, replaced or removed without changing the functions under it.
 
 This is also how the catalog stays honest. A function enters only when a user story needs it or two or more surveyed systems have it, and every function of the execution layer must be called by some factory function. A capability with no caller is not built.
 
 ## Blueprints
 
-A **blueprint** is the versioned description of one agent or workflow: its instructions, model, fields, tools, knowledge, skills and safety presets, or, for a workflow, its steps. Version 1 blueprints do not nest. Nesting — a workflow step that runs an agent, an agent that calls a workflow — comes later, together with child Executions, which give each nested part a lifetime of its own that can be inspected and cancelled.
+A **blueprint** packages one program with the limits on what it may do ([chapter 18](../18-building-a-blueprint.md)). The program is an agent, with its instructions, model, fields, knowledge and skills, or a workflow, with its steps. The limits are its tools, their fixed arguments and approvals, its safety presets and its spending cap. Version 1 blueprints do not use one another. That comes later, together with child Executions, which give each part a lifetime of its own that can be inspected and cancelled.
 
 A blueprint has a draft and published versions. The draft is what the person edits and tests. Publishing freezes the draft as a new version that never changes. When someone starts work with a published version, that work keeps the version it started with for its whole life, however many times the blueprint is edited and republished meanwhile. A published blueprint version is what an Execution pins as its [Definition](../core/execution.md#definition).
 
@@ -62,4 +62,4 @@ Defaults choose the safe side, and the advanced view can change each one:
 
 Version 1 serves three stories from the [catalog](catalog.md#user-stories): the lead-collection agent, a lawyer's intake agent built from a description, and an FAQ agent over uploaded documents. The [roadmap](../../plan/roadmap.md#where-agents-run) lists the parts of the website-assistant stories (S6, S7) and the private install (S9) that version 1 also covers. Its acceptance test is Agenerateor's lead-collection agent rebuilt as a blueprint, surviving a restart, with its email sent exactly once after approval.
 
-Nested blueprints, agents that query each other, shared world events, graph workflows and exposing blueprints to other systems over A2A or MCP are later. They wait until a story that needs them moves into a version.
+Blueprints that use one another, agents that query each other, shared world events, graph workflows and exposing blueprints to other systems over A2A or MCP are later. They wait until a story that needs them moves into a version.

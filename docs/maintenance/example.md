@@ -17,7 +17,8 @@ The [architecture book](../architecture/README.md) follows one piece of work fro
 | *Weekly report* version | Published | Runs |
 | --- | --- | --- |
 | v3 | Before week 36 | Weeks 36 and 37 |
-| v4 | Tuesday of week 37, 11:00 | Week 38 onward |
+| v4 | Tuesday of week 37, 11:00 | Weeks 38 to 41 |
+| v5 | Tuesday of week 41 | Week 42 onward |
 
 ## What happens in week 37
 
@@ -27,17 +28,20 @@ The [architecture book](../architecture/README.md) follows one piece of work fro
 | Mon 09:00 | Activation A1 starts from no progress and carries the initial input. The agent writes draft 1. Its Outcome saves draft 1 as progress, which the Kernel numbers revision 1. The same Outcome shows draft 1 as an Emission and asks the editor to review it. It waits until Wednesday 12:00 for the editor's answer to the review, or for a correction the editor sends through the application, whichever comes first. | `WAITING` | 2, 3, 6, 7 |
 | Tue 10:00 | The editor answers with a correction: the north region's sales total is wrong. The Kernel accepts the answer as an Event. It matches the wait. | `READY` | 3 |
 | Tue 10:00 | Activation A2 carries the correction. The agent writes draft 2 (revision 2). Its Outcome starts a *Sales figures* child Execution for week 37's final figures and waits for the child's result. | `WAITING` | 3, 7 |
-| Tue 11:00 | The team publishes *Weekly report* v4. Week 37 keeps v3. | `WAITING` | Opening, 18 |
+| Tue 11:00 | The team publishes and deploys *Weekly report* v4, whose chart shows returns beside sales. Week 37 keeps v3. | `WAITING` | Opening, 18 |
 | Tue 15:00 | The child completes. The Kernel routes its result to week 37 as an Event. It matches the wait. | `READY` | 7 |
 | Tue 15:00 | Activation A3 carries the final figures. The agent writes draft 3 (revision 3) and calls its publish tool. The Outcome proposes an Effect, `publish_report` with draft 3, and waits for the publication result. Policy requires the editor's exact consent before any attempt. | `WAITING` | 4, 5 |
 | Wed 09:00 | The editor approves exactly draft 3, to the internal site, under `publish_report` version 2. Admission passes. The Kernel records the attempt, and a trusted adapter calls the publication service. The service returns the page's address. The Kernel settles the attempt as published and records the result as an Event. | `READY` | 4, 5 |
 | Wed 09:00 | Activation A4 returns the result to the agent, which proposes completion with the page's address as the result. Every action is settled, the child has ended and the editor's request is closed. | `COMPLETED` | 8 |
 | Mon of week 38 | The application creates week 38's Execution with v4. | | Opening, 19 |
+| Weeks 38 to 41 | The editor keeps sending the same correction: put the largest region first. | | 19 |
+| Tue of week 41 | The team publishes and deploys v5. Week 41 keeps v4. | | 19 |
+| Mon of week 42 | The application creates week 42's Execution with v5. | | 19 |
 | A month later | An auditor asks whether the editor approved exactly the text that was published. | | 13 |
 
 ## What each chapter changes
 
-Chapters in Parts I and II tell the history above, revealing more of it as they go. A later chapter may say "A1's Outcome also carried…", but it never contradicts an earlier one. Parts III and IV change one fact each:
+Chapters in Parts I and II tell the history above, revealing more of it as they go. A later chapter may say "A1's Outcome also carried…", but it never contradicts an earlier one. Parts III to V change one fact each:
 
 | Chapter | The one fact it changes |
 | --- | --- |
@@ -55,11 +59,13 @@ Chapters in Parts I and II tell the history above, revealing more of it as they 
 | 15 | While A3's model is choosing to publish, the team brings a new version of the publish tool into use. The old one adds the draft as a new page; the new one replaces the newest page on the site. Or two inferred claims about the editor disagree. |
 | 16 | The Driver leaves the framework's automatic retry on, and the publication result is unknown. No idempotency key matches the two proposals. |
 | 17 | The application runs on a developer's laptop as well as in production. Or many businesses share one deployment. Or the team builds on an engine that repeats steps by itself. |
+| 18 | The assistant also proposes a tool that emails customers, and the card shows it before v4 is frozen. Or a team at another company copies *Weekly report* v4 from a gallery. |
+| 19 | In week 38, the publication service never answers, and a team member finds the page at 09:02. Or v5 turns out worse, and the team deploys v4 again. A small business's intake agent shows how a website widget works. |
 
 ## Facts that stay fixed
 
 - Revisions: A1 accepts revision 1, A2 revision 2, A3 revision 3. The Kernel assigns these numbers.
-- Week 37 runs *Weekly report* v3 throughout. Week 38 runs v4.
+- Week 37 runs *Weekly report* v3 throughout. Week 38 runs v4. The team runs ArrokothI as a service, and the report application calls its API. Each report's model calls stop at $5. The Skill that guides its summaries holds only text. v4's card is the same as v3's. *Weekly report* names an exact version of *Sales figures*.
 - Week 37's agent stops after each Outcome. That is how this agent is built, not something the Kernel requires.
 - The authority `weekly-reports` covers reading the sales data, starting a *Sales figures* child, asking the editor and publishing to the internal site.
 - The wait in A1 has a deadline. The waits in A2 and A3 do not.
