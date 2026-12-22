@@ -1,0 +1,86 @@
+# Spike: what keeps an agent's work across a crash
+
+Run on 2026-12-22, with Pydantic AI 2.83.0, DBOS 3.9.0 and Postgres 17. The code is in [`spikes/2026-12-durability`](../../spikes/2026-12-durability/README.md). It answers the three questions in the [roadmap](../plan/roadmap.md#the-spike).
+
+**Recommendation:** use Pydantic AI for the agent loop. Build the execution layer on plain database transactions, without DBOS.
+
+## The test
+
+A visitor leaves contact details. The agent proposes one email to the business. A person approves it, the email is sent, and the agent finishes. The path was built three times:
+
+- **Plain:** our own tables and a small loop on Postgres.
+- **DBOS, ordinary step:** the Execution is a DBOS workflow, and sending is one of its steps.
+- **DBOS with our own record:** the same, but our own table records each send before it happens.
+
+Each version was killed with `kill -9` at every step, restarted, and checked against a fake email service that keeps its own list of what was sent. Each case ran with three kinds of email service: one that ignores a repeat with the same key, one that can only be asked what it sent, and one that can do neither. Further cases drop the reply, delay it, send late, return an error, or start three workers at once, as a deploy might.
+
+| Version | Cases | Emails sent more than once | Other problems |
+| --- | --- | --- | --- |
+| Plain | 66 | 0 | 0 |
+| DBOS, ordinary step | 54 | **6 cases**, up to three emails | 0 |
+| DBOS with our own record | 54 | 0 | 0 |
+
+The plain version has 12 more cases because it has three kill points inside our own transactions, which the DBOS versions do not have, and one of them is reached twice. When nobody could know whether the email went out, the plain version and the guarded one said "unknown". Neither guessed.
+
+## 1. Does a paused Pydantic AI run survive a kill?
+
+**Yes.** The agent stops at a tool whose result comes from outside. Its conversation is saved, the process is killed, and a new process continues from the database.
+
+- The model is shown the same messages as in a run that was never killed. The paused call is not made again.
+- A local tool that ran beside the paused call does not run again.
+- A conversation saved by version 2.0.0 continues under 2.83.0, and the other way round.
+- A result under a wrong ID, or for only one of two open calls, is refused with a clear error.
+
+What the build has to respect:
+
+- **Save the conversation as text, not as `jsonb`.** Postgres reorders the keys inside `jsonb`, so the bytes change.
+- **New input cannot reach the model while a call is open.** Pydantic AI refuses it. If a visitor writes "wait, my number is wrong" while the email waits for approval, the message stays in the mailbox. To act on it, the pending action has to be withdrawn first. The withdrawal is then the call's result, and the new message can go with it.
+- **Turn off its update check.** By default it checks for a newer version over the network, daily. `PYDANTIC_AI_NO_VERSION_CHECK=1` stops that.
+
+## 2. Which promises can DBOS carry?
+
+| Promise | DBOS | Evidence |
+| --- | --- | --- |
+| A repeated create request makes one Execution | Yes | The same workflow ID gives the same workflow |
+| A repeat with changed content is refused | **No** | It is accepted without an error, and the change is dropped |
+| Work continues after a crash | Yes | Every kill |
+| An action is never sent twice | **No** | A step that was running when the process died runs again. The email went out twice |
+| One worker at a time during a deploy | **No**, with one executor ID for all processes | Three workers sent three emails |
+| Waiting for days | Yes, at a price | Each waiting workflow holds a thread: 300 waiting, 299 more threads. Releasing the thread (`suspend=True`) needs its proprietary Enterprise edition |
+| Timers | Yes | A 3-second wait survived a kill and ended on time |
+| Cancelling | Yes, while waiting | The approval that arrived later did nothing |
+| Work goes on after an upgrade | Not by default | A new application version does not pick up workflows of the old one. DBOS has settings for this, which were not tested |
+
+So the promise that matters most to ArrokothI, never sending twice, needs our own record either way. So do the approval, the evidence and the check for a changed request. DBOS would keep a second record of the same work, in 15 tables of its own.
+
+## 3. Can the conversation and the Outcome commit together?
+
+**Yes, in one ordinary transaction.** The conversation, the handled input, the proposed action and the next state are saved together. A kill in the middle leaves none of them, and the work runs again. No separate checkpoint store is needed.
+
+DBOS can take part in such a transaction too: a row of ours and a DBOS dispatch committed together, and rolled back together. So choosing plain transactions now does not rule DBOS out later, for example as a queue for many workers.
+
+## What the plain version still has to gain
+
+The spike's `plain.py` is about 180 lines. It has retry-safe creation, all-or-nothing Outcomes, approval of the exact request, a record before each send, finding out about unknown sends, a limit on re-runs, and one worker at a time. These parts were not built or tested:
+
+- deadlines and cancelling;
+- SQLite, which version 1 also promises. It needs its own form of the queries that lock rows;
+- several workers sharing the work, which version 1 does not need.
+
+## Licenses
+
+| Package | License | Needed by |
+| --- | --- | --- |
+| pydantic-ai-slim 2.83.0 | MIT | Both |
+| asyncpg 0.32.0 | Apache-2.0 | Plain |
+| dbos 3.9.0 | MIT. Some features need `dbos-enterprise`, which is proprietary | DBOS only |
+| psycopg 3.3.10 | LGPL-3.0-only | DBOS only |
+
+The other packages that pydantic-ai-slim installs declare MIT, BSD, ISC, Apache-2.0 or PSF licenses. Without DBOS, no LGPL package is needed. This is a reading of what each package declares, not legal advice.
+
+## Limits of this spike
+
+- The model was scripted. No real provider was called.
+- Only our processes were killed, never Postgres or the machine.
+- DBOS was used in its default, threaded form, with one executor ID. Its async form was not tested.
+- The fake email service was written by a different model family. The checks in `run_crashes.py` were written by the same one as the code they test. They did catch the duplicates in the ordinary DBOS version.
