@@ -38,12 +38,13 @@ Here is what someone could try, and what stops them:
 
 ### When a spending limit is reached
 
-A busy day can reach these limits even when nobody means harm. The two work differently:
+A busy day can reach these limits even when nobody means harm. This is what happens at each:
 
-- **The key's limit for the day.** New conversations are refused until the next day. Open ones go on, each within its own limit. Otherwise a stranger who floods the widget could cut off visitors in the middle of a conversation. The price is that a day can cost more than its limit, by what the open conversations still spend.
-- **A conversation's own limit.** The gateway refuses the agent's next model call. The agent cannot go on, so it proposes `fail`, and the conversation ends as [`FAILED`](03-waiting-for-the-editor.md). The record says why.
+- **The key's limit for the day.** New conversations are refused until the next day. Open ones go on, each within its own limit. Otherwise a stranger who floods the widget could cut off visitors in the middle of a conversation.
+- **The hard stop.** Letting open conversations go on leaves a gap. A program could open a thousand of them while they still cost almost nothing, and then use them all. So the key has a second, higher limit for the day, twice the first unless the business changes it. When it is reached, the gateway refuses every model call made for that key until the next day.
+- **A conversation's own limit.** The gateway refuses the agent's next model call. The agent cannot go on, so it proposes `fail`, and the conversation ends as [`FAILED`](03-waiting-for-the-editor.md). The record says why. After a hard stop, an open conversation ends the same way at its next model call.
 
-In both cases the visitor sees a message the business wrote, such as a number to call.
+Each time, the visitor sees a message the business wrote, such as a number to call.
 
 ## The team looks after week 38
 

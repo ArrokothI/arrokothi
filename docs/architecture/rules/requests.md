@@ -20,6 +20,7 @@ The names on this page fix what must be told apart, and on what basis. They neve
 | Readiness | The Kernel's record that an Execution is due for another Activation ([readiness](waits.md#readiness)). |
 | Visitor token | The token returned when a create request arrives through a [publishable key](../19-using-and-improving-it.md). It reaches only the Execution that request created. |
 | Spending cap | A limit on what model calls may spend. Each Execution has one, and each publishable key has one for each day. |
+| Hard stop | A second, higher limit on what one publishable key's Executions may spend in a day. |
 
 ### Kinds of revision
 
@@ -244,7 +245,7 @@ Because these facts commit together, a restart finds the Event and its readiness
 | A visitor sends requests faster than the key's rate limit allows | The requests beyond it are refused |
 | A visitor uses its token for another visitor's Execution | The same answer as for an Execution that does not exist |
 | Someone presents another visitor's exact create request, with its request key, while its stored answer is kept | Gets that visitor's token, as anyone holding the token could. Keeping the key secret is what keeps visitors apart. Random keys cannot be guessed |
-| The key's spending cap for the day is reached | New conversations are refused until the next day. Open ones go on ([rules for spending caps](#rules-for-spending-caps)) |
+| The key's spending cap for the day is reached | New conversations are refused until the next day. Open ones go on, up to the hard stop ([rules for spending caps](#rules-for-spending-caps)) |
 
 **Open choices.** None.
 
@@ -254,14 +255,16 @@ These are rules for the deployment's gateway, the factory's agent loop and the w
 
 - The gateway meters every model call of a factory-built agent against its Execution's spending cap. For an Execution created through a publishable key, it also meters the call against that key's cap for the day.
 - **The key's cap for the day is reached.** New conversations through that key are refused until the next day. Open conversations go on, each within its own cap. So a flood of requests does not cut off visitors who are already talking.
-- So a day can cost more than the key's cap, by at most what the conversations then open may still spend.
+- **The key's hard stop is reached.** The gateway refuses every further model call of that key's Executions until the next day. An open conversation that needs one ends as it does at its own cap. One that needs none that day is not touched.
+- The hard stop is twice the key's cap for the day by default. The builder can change it, but never to less than the cap.
+- Without a hard stop, a program could open many conversations while the day's spending is still low, and then spend up to the cap of each. The cap alone does not bound a day. The hard stop does.
 - **An Execution's own cap is reached.** The gateway refuses its further model calls. The factory's agent loop then proposes `fail`, with the cap as the reason, and the reason is visible to those allowed to inspect the Execution. Actions still outstanding follow [ending with work outstanding](lifecycle.md#ending-with-work-outstanding).
 - A Runtime written by hand decides for itself what to do when the gateway refuses a call.
-- A cap stops the next call, never one already sent. A call in progress is still billed, so any cap can be passed by the calls in progress when it is reached.
-- In both cases, the widget shows the visitor a message the builder wrote. It never shows the internal reason.
+- A cap or the hard stop stops the next call, never one already sent. A call in progress is still billed, so a cap or the hard stop can be passed by the calls in progress when it is reached.
+- In all three cases, the widget shows the visitor a message the builder wrote. It never shows the internal reason.
 - The deployment publishes when its day starts.
 
-**Open choices.** Whether a second, higher limit for the day stops open conversations too is not fixed. <!-- OPEN(owner): without one, a program can open many conversations before the daily cap is reached and then spend up to each one's own cap, so the only bound on a day is the number of open conversations times the cap of each. -->
+**Open choices.** None.
 
 ## At a glance
 
@@ -282,7 +285,8 @@ These are rules for the deployment's gateway, the factory's agent loop and the w
 | New ordinary input to a terminal Execution | Refuse; it is not queued |
 | Mailbox at declared capacity | Refuse at ingress |
 | Widget request from a site the key does not allow, or beyond the key's rate limit | Refuse; nothing is created or accepted |
-| New create request after the key's spending cap for the day is reached | Refuse until the next day; open conversations go on |
+| New create request after the key's spending cap for the day is reached | Refuse until the next day; open conversations go on, up to the hard stop |
+| The key's hard stop is reached | The gateway refuses every further model call of that key's Executions until the next day |
 | An Execution reaches its own spending cap | The gateway refuses further model calls; a factory-built agent ends as `FAILED`, with the reason |
 | Create request through a publishable key | An Execution of the key's one published blueprint, and a visitor token that reaches only that Execution |
 | Visitor token used for another Execution | The same answer as for an Execution that does not exist |
