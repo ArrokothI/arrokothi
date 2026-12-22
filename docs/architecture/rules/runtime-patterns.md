@@ -22,6 +22,7 @@ This page states the rules behind [chapter 14, Inside a Runtime](../14-inside-a-
 - A function that returns does not prove that the work it started has finished. Before it proposes an Outcome that relies on local work, the Runtime collects that work's result, failures included.
 - Two branches' proposals in one Outcome carry distinct keys, so that a loop or a retry cannot make them collide.
 - Cancelling a branch does not prove that it stopped.
+- A handle for outside work lets the Runtime find that work again. It permits nothing.
 
 ## Rules for Skills and templates
 
@@ -41,12 +42,15 @@ This page states the rules behind [chapter 14, Inside a Runtime](../14-inside-a-
 - Permission is checked when a thing is read, whatever index or cache led to it. A cached copy carries no permission. Content whose permission was revoked never enters a new request because it was cached.
 - A provider's own limited search does not prove access control. What it actually returns is tested.
 - A search is authorized before its query goes to a remote embedding or ranking provider, because the query itself is a disclosure.
+- Resending a model request sends the same request again, unchanged. It needs both the provider's safety for a repeat and permission to disclose that content now. A request built again from newer data is a new request, and is never reported as a repeat of the old one.
 - A disclosure cannot be taken back. Narrowing a view affects later reads only. What a provider already received follows that provider's and the application's retention terms.
 - Disclosure includes titles, field names, counts, excerpts, the effect of hidden items on ranking, and version values that show that something hidden changed. Each needs the same check as content.
 
 ### Keeping a thing what it is
 
 - Selecting may shorten, reorder and redact. It never makes an inference look like an assertion, or an excerpt look like the whole.
+- A selected item keeps what it applies to, such as its account and period, and its version. A summary keeps the references and warnings a reader needs to judge it.
+- A high place in a search says nothing about whether the source can be trusted.
 - Missing evidence is shown as unavailable. It is never shown as proof that nothing exists.
 - Putting a claim into a context does not assert that the claim is true.
 
@@ -56,14 +60,19 @@ This page states the rules behind [chapter 14, Inside a Runtime](../14-inside-a-
 - Two tools in one call never share a name. The Runtime refuses the pair or renames one before it sends the call.
 - A local control and an operation can look the same to a model. The Runtime keeps track of which is which. A local control never passes as a mediated operation, and an operation never skips [admission](effects.md#admitting-an-action-attempt) by passing as a local control. Discovering a tool never creates a local control.
 - If a Runtime cannot tell what a name in a reply meant, it refuses the call. It never guesses.
-- Shortening a saved conversation keeps every call that still has no result, with what is needed to read its answer.
+- Shortening a saved conversation keeps every call that still has no result, with what is needed to read its answer, and any state that recovery depends on. A request still waiting for its answer is not a cache, and is never dropped to save space.
+- Leaving something out of one call does not change the saved conversation. Shortening the saved conversation does, so it follows the [rules for publishing a checkpoint](recovery.md#rules-for-publishing-a-checkpoint).
 
 ## Rules for what the work keeps
 
 - The Kernel offers no store for facts, claims or notes. A note inside progress is kept with that progress, and the Kernel never reads it.
-- An [inferred claim](../15-what-the-model-sees.md) is kept with its source. It becomes an [asserted fact](../15-what-the-model-sees.md) only when the application validates it and decides to assert it.
+- An [asserted fact](../15-what-the-model-sees.md) has a declared shape. The application or service that holds it owns its validation, its revisions and how long it is kept. A verified value can be asserted directly, without being a claim first.
+- An [inferred claim](../15-what-the-model-sees.md) is kept with its source. Whoever keeps the claim owns that link and its correction. Reading the source needs its own permission.
+- A claim becomes an asserted fact only by an explicit decision of the application. The decision needs three things: validation, the authority to assert the value, and a record of where the value came from.
 - A valid shape proves nothing. A model can produce a well-formed claim that is false.
 - A correction is added and can be traced. The earlier claim stays explainable. Correcting a claim never undoes an accepted action or consent by itself.
+- Asserted facts that rested on the corrected claim are flagged for the application to review.
+- Two claims that contradict each other are both kept. Retrieval never drops the disagreement by accident.
 - Deleting content for privacy may remove the claim's payload. What provenance may still be kept is kept, and the source is marked unavailable.
 - Neither a claim nor an asserted fact is a person's [consent](authority.md#binding-exact-consent). [Rules on content that looks like authority](authority.md#rules-on-content-that-looks-like-authority) state what each can support.
 - A child or a branch inherits only what was explicitly selected for it. Notes are never copied back to an owner by themselves.
@@ -71,12 +80,14 @@ This page states the rules behind [chapter 14, Inside a Runtime](../14-inside-a-
 
 ## Rules for shared state
 
+- The service that holds shared state declares its owner, the fields that can be read and written, its revisions, the conditions a write can carry, and exactly what an update does.
 - Reading and writing are separate permissions.
 - Where the Kernel's mediation is claimed, a read or a write is an Effect. A trusted read may stay native, with its access owner declared.
-- A write that depends on "still revision 17" either writes the value and a new revision together, or conflicts and changes nothing. The writer then reads again and decides again, or fails. There is no silent last write wins and no silent merge.
+- A write that depends on "still revision 17" either writes the value, where it came from and a new revision together, or conflicts and changes nothing. The writer then reads again and decides again, or fails. There is no silent last write wins and no silent merge.
 - If the content changes after a conflict, it is a new action, and an earlier approval does not cover it.
+- A rule that spans several fields is protected by the service's own transaction. Several independent Effects are not one transaction.
 - Owning an Execution's progress does not serialize another Execution's writes to the same state.
-- One revision number for a whole store can show a reader that a hidden field changed. A reader limited to some fields is not given that number.
+- One revision number for a whole store can show that a hidden field changed. A model limited to some fields is not shown that number. It gets a version for its own fields, or trusted code keeps the number and uses it for the write.
 
 ## At a glance
 
@@ -89,8 +100,10 @@ This page states the rules behind [chapter 14, Inside a Runtime](../14-inside-a-
 | A template fills in another account than the one approved | A new request, needing its own decision |
 | A cached item whose permission was revoked | Never enters a new request |
 | Something already sent to a provider | Cannot be taken back |
+| A model request is sent again | The same request, if a repeat is safe and the content may still be disclosed. Otherwise it is a new request |
 | A shortened, missing or inferred item in a context | Shown as shortened, unavailable or inferred |
 | A tool name whose operation has a newer version | Means the version the blueprint version pins |
-| A claim that is well formed, or read often | Still a claim until the application asserts it |
+| A claim that is well formed, or read often | Still a claim until an application with the authority validates and asserts it |
+| A claim is corrected | The old one stays explainable; facts that rested on it are flagged for review |
 | A saved conversation is shortened | Calls without a result stay |
 | A conditional write that finds a newer revision | A conflict; nothing changes |

@@ -340,7 +340,7 @@ These are rules for the Runtime, its Driver and the native store that holds chec
 - State that can be forked does not by itself make repeated tool calls safe.
 - A locator for a mutable session stays a locator. It is never advertised as a snapshot.
 - A native snapshot retains all the state its engine requires, where it applies: graph position, output filter, pending forms, resources and executable associations.
-- Restoring serialized configuration does not recreate a live resource client ([resource binding and attachment](hosts.md#rules-for-resources)).
+- Restoring serialized configuration does not recreate a live resource client ([rules for resources](hosts.md#rules-for-resources)).
 - A Runtime may rebuild its continuation by deterministically re-running its own durable history, instead of loading a memory snapshot. Its Driver pins the relevant history boundary and compatible code.
 - That Driver proves that re-running repeats no unrecorded external action.
 - A transcript, a filesystem snapshot or a bare native workflow ID is not enough on its own.

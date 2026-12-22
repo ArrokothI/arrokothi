@@ -38,20 +38,21 @@ A support record names the versions it covers, and answers every row with a decl
 | Pauses and input | The native pause's identity; the one party that resumes it; expiry; a duplicate reply |
 | Output | What completion means; typed and invalid results; provisional output; who delivers it |
 | Cancellation | Whether it can signal, interrupt or kill; loss of the host; late results; native work that remains |
-| Native supervision | What happens to native descendants when a parent closes; retries and limits; who stays responsible |
+| Native supervision | Which descendants stay native, and what happens to them when a parent closes; retries and limits; who stays responsible |
 | Resources | Acquire, release, destroy and restore; a lost resource; cleanup across owners |
 | Fidelity and upgrades | Native features kept; quality, cost and latency compared with native use; at least one upgrade of the native system |
 
-- "Unsupported" is a valid answer to any row, and so is "same process only".
+- "Unsupported" is a valid answer to any row.
 - A tool that stays native is recorded as native, so nobody takes it for one the Kernel governs.
-- Before an Execution is started, a requested guarantee that the record does not prove is refused.
+- Before an Execution is started, a request for durability or for mediation is refused if the record does not prove it.
 - A part built for one Driver becomes a portable extension only after a second, independently designed Runtime needs it.
 
 ## Rules for evidence before support
 
 - A claim rests on tests against the pinned version. Reading the native system's code proves nothing about production.
 - Tests with stand-ins for models and services come first: identity, pauses, typed values, cancellation and unknown results. Verified live results come after.
-- The comparison runs the same useful task with and without the Driver. It pins versions, input and configuration, and it discloses any adjustment that removes an advantage of the native system.
+- The comparison runs the same useful task with and without the Driver. It pins versions, input, configuration and the margins that count as a difference, and it discloses any adjustment that removes an advantage of the native system.
+- An adapter for an outside protocol is tested, before support is claimed, on: actual values sent and returned unchanged; unsupported schemas; results that are not objects; callbacks that are repeated, out of order or from the wrong owner; late replies; gaps in a replay; a task's state against its final result; and upgrades.
 - A new native version needs the evidence again.
 
 ## Rules for a tool call that goes through the Kernel
@@ -69,14 +70,15 @@ A support record names the versions it covers, and answers every row with a decl
 - A Driver never serializes a live callback. It never blindly repeats a part of the work that is billed or that called tools.
 - No Effect is sent outside an Outcome while an Activation is unanswered.
 - If pausing at the call would damage the native behavior, the tool stays native and the Kernel governs an outer action, or the stronger claim is refused.
-- A native retry of a tool call that goes through the Kernel becomes a new Effect, which is a new logical action unless an application's idempotency key matches the two ([accepting an Effect](effects.md#accepting-an-effect)). The Driver turns such retries off, or its support record says that it cannot.
+- A native retry of a tool call that goes through the Kernel becomes a new Effect, which is a new logical action unless an application's idempotency key matches the two ([accepting an Effect](effects.md#accepting-an-effect)). The support record says what happens to such retries: turned off, matched by such a key, or outside the Driver's control.
 
 ## Rules for native pauses, results and cancellation
 
 - A native status is translated by what it means, not by its label. A native "succeeded" with a form still open for a person is a pause, not a completion.
 - One party resumes a pause. A [wait](waits.md#registering-a-wait) in the Kernel needs something durable to match: a correlation, a subscription or a job that can be queried. Native polling may stay inside `RUNNING`.
+- A reply is authenticated, and handed only to the pause it belongs to. Before native work resumes, its account and its resources are authorized again, even when neither has changed.
 - A person's feedback is consent only if it satisfies the exact action's [consent](authority.md#binding-exact-consent).
-- When a correction arrives while native work is under way, the native continuation is tied to the input version it used. The Driver re-evaluates, discards, explicitly merges or restricts interleaving. The order in which callbacks arrive never decides which answer is current.
+- When a correction arrives while native work is under way, the native continuation is tied to the version of the input and of the state it used. The Driver re-evaluates, discards, explicitly merges or restricts interleaving. The order in which callbacks arrive never decides which answer is current.
 - Cancellation is translated by its effect. A native request may only schedule a cooperative stop, and a native termination may leave outside activity running. An acknowledgment proves neither that a process stopped nor that outside work did.
 - A correct native result that arrives after cancellation may be kept for diagnosis. It never becomes accepted progress.
 - A native session may span several runs. An ended Execution never reopens. The Driver declares how the two line up.
@@ -85,7 +87,7 @@ A support record names the versions it covers, and answers every row with a decl
 
 ### A Runtime that keeps its own mailbox
 
-When a native Runtime keeps its own store of messages, the Driver accounts for each Event of the batch in one of three ways: forwarded into the native store; discarded by a final decision and reported as discarded; or reported as unknown, when forwarding failed before the native side answered.
+These rules cover a Driver that runs in the same process as a native Runtime with its own store of sessions. When its Outcome handles the batch, the Driver accounts for each Event of the batch in one of three ways: forwarded into the native store; discarded by a final decision and reported as discarded; or reported as unknown, when forwarding failed before the native side answered.
 
 - [Handling](../03-waiting-for-the-editor.md) an Event in an accepted Outcome does not mean that the native side processed it.
 - An Event reported as unknown is never forwarded a second time.
@@ -96,7 +98,7 @@ When a native Runtime keeps its own store of messages, the Driver accounts for e
 - An adapter for an outside protocol sits in the application, in a Driver or behind an operation. It never writes an Execution's state itself.
 - **Import** authenticates the endpoint and the account, reads metadata only where that is allowed, validates it and maps stable identities.
 - Remote descriptions and schemas are untrusted claims by the other side. Discovery grants no authority, copies no credential into Runtime state, and authorizes no destination that the server chooses.
-- A changed description, schema or meaning is a new version of the operation. It never reinterprets an earlier approval.
+- A change to the operation's [contract](effects.md#declaring-an-operation), such as its schema or what an argument means, is a new version of the operation. It never reinterprets an earlier approval. New wording in a remote description is not by itself such a change.
 - **Export** offers only what was explicitly selected. It never exposes Effects, the Execution History, tools, related Executions or memory by default.
 - Creating, sending input, inspecting, cancelling and subscribing are each authenticated, and the caller's policy maps to a bounded authority for the Execution. An ID, a handle or a trace ID is never a permission.
 - An export that loses meaning, such as offering a composed Skill as instructions only, says what is lost.
@@ -104,13 +106,13 @@ When a native Runtime keeps its own store of messages, the Driver accounts for e
 ## Rules for keeping values and schemas intact
 
 - An adapter declares its schema dialect, the keywords it supports, its size limits and any normalization.
-- Validation never changes a value, fills in a default or converts a type, unless that is part of what a person sees before consent.
+- An adapter's validation never changes a value, fills in a default or converts a type, unless the declared contract includes that step and it happens before consent. The Kernel's own validation never does ([declaring an operation](effects.md#declaring-an-operation)).
 - An unknown keyword is supported, ignored or refused by an explicit rule. A keyword that restricts security is never ignored.
 - Two schemas with the same fields can still disagree, for example on whether an unnamed property is allowed. A mapping is lossless only if both sides accept the same values with the same meaning.
 - A narrower schema shown to a model is a documented restriction. The action is still validated in full.
 - Results that are single values, lists or null are supported as they are. Rich content is kept by reference or explicitly refused.
 - A transport's success, such as HTTP 200, says that a request arrived and was answered. It does not say that the work was done.
-- An answer that makes no sense, after the work may have run, leaves the result unknown. Where the adapter can tell "it ran" from "its result is invalid", it records both.
+- An answer may make no sense after the work may have run. If the adapter can tell "it ran" from "its result is invalid", it records both. Otherwise the result is unknown.
 
 ## Rules for mapping a protocol
 
@@ -143,15 +145,15 @@ Each outside thing has more than one honest meaning here. The adapter chooses on
 | Situation | Answer |
 | --- | --- |
 | How much to connect | The smallest connection that does the job |
-| A guarantee without evidence for this version | Not claimed; refused when requested |
+| A guarantee without evidence for this version | Not claimed. A request for durability or mediation is refused |
 | A gap in support | Written as "unsupported" |
 | A native tool that stays native | Recorded as native |
 | A tool call through the Kernel | Paused before it runs; Effect in an Outcome; result handed back by a later Activation |
-| A native retry of such a call | Turned off, or declared as something the Driver cannot turn off |
+| A native retry of such a call | A new Effect. The support record says whether such retries are turned off, matched by a key or outside the Driver's control |
 | A native "succeeded" with a person still to answer | A pause, not a completion |
 | A native cancel is acknowledged | Proves no process and no outside work stopped |
 | A remote tool's description | An untrusted claim; grants nothing |
 | Export | Only what was selected; an ID is no permission |
 | HTTP 200 | The request was answered, not that the work was done |
 | A callback | Settles only the action its original endpoint, account and task belong to |
-| A lost connection to outside work | Unknown, not failed |
+| A lost connection to outside work | Proves no failure. A result already established stands; otherwise it is unknown |

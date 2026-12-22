@@ -2,7 +2,7 @@
 
 *Context and memory*
 
-Tuesday, 15:00. A3 has brought the final figures, and the agent has written draft 3. It is about to make one more model call, the one in which the model will choose to publish. A model remembers nothing between calls. It knows only what this call shows it. This chapter answers two questions. What does the agent put into the call? And what does the agent keep for later?
+Tuesday, 15:00. A3 has brought the final figures, and the agent has written draft 3. It is about to make one more model call, the one in which the model will choose to publish. The agent does not count on the model provider to remember earlier calls. So what the model knows about week 37 is what this call shows it. This chapter answers two questions. What does the agent put into the call? And what does the agent keep for later?
 
 As in [chapter 14](14-inside-a-runtime.md), these are patterns a [Runtime](02-who-writes-the-report.md) may use. The [Kernel](01-starting-a-report.md) requires none of them. It never sees the call, and never reads what the agent remembers.
 
@@ -37,7 +37,7 @@ The agent reads the memory store directly. The store belongs to the deployment, 
 
 ### A claim becomes a fact only when someone decides so
 
-An inferred claim can look just like an asserted fact. Both can be tidy JSON with a source attached. Being read often, or sounding sure, does not turn a claim into a fact. An application has to check it, decide that it is true, and answer for it from then on.
+An inferred claim can look just like an asserted fact. Both can be tidy JSON with a source attached. Being read often, or sounding sure, does not turn a claim into a fact. An application that is allowed to set the fact has to check the claim, record where it came from, and answer for it from then on.
 
 Even an asserted fact is not permission. Suppose the memory store holds "the editor always approves the weekly report". That can lead the agent to propose the publication. It cannot stand in for the editor's yes ([chapter 5](05-the-editor-approves.md)).
 
@@ -53,7 +53,7 @@ The same care applies to a note. A note the agent only holds in memory is lost i
 
 Week 37 uses the old tool. That is the tool the model was shown, so a new page is what it asked for. *Weekly report* v3 names the exact version of `publish_report` it uses, and bringing out a new tool does not change that. So the model's choice, the editor's yes and the action itself are all about the same tool. Only a later version of the blueprint can use the new one. If the old tool is no longer allowed by Wednesday, [admission](04-publishing-the-report.md) refuses the action. It never uses the new tool instead.
 
-**Two claims disagree.** Change a different fact: the memory store holds two claims about the editor. One says that they prefer figures in thousands, from comments in week 30. The other says that they prefer exact figures, from comments in week 35. Each still has its source, so the agent can show the model both, with their dates. If the team then corrects the older claim, this deployment's store adds the correction and keeps the old claim, marked as replaced. So the team can still find out why week 31's report used thousands.
+**Two claims disagree.** Change a different fact: the memory store holds two claims about the editor. One says that they prefer figures in thousands, from comments in week 30. The other says that they prefer exact figures, from comments in week 35. Week 37 may read both, and each still has its source. So the agent can show the model both, with their dates. If the team then corrects the older claim, this deployment's store adds the correction and keeps the old claim, marked as replaced. So the team can still see what the store said before, and why. Whether an earlier report used that claim is a different question. Only a record of what that report's calls contained could answer it.
 
 ## Easy to confuse
 

@@ -39,13 +39,13 @@ This page states the rules behind [chapter 17, Where it runs](../17-where-it-run
 - **Isolated execution** is a claim that Runtime code is physically restricted, under a declared threat model, with tests to show it. A claim without those tests is unverified. It is neither isolated nor trusted.
 - A threat model may permit things, such as one approved outside service. A call to it is contained, not mediated.
 - Isolation and [mediation](authority.md#rules-on-exposure-mediation-and-native-action) are independent. A deployment that needs both builds and tests both.
-- The deployment lists its trusted computing base, and who can reach the Kernel's store, policy, secrets, native sessions and workspaces, with what enforces each limit.
+- The deployment lists its trusted computing base, and who can reach the Kernel's store, policy, secrets, native sessions, workspaces and the outside services that actions reach, with what enforces each limit.
 - An interface contains no hostile code. Code in the same process, with the same credentials, need not use it.
 - Isolated Runtime code never holds a credential that can act for the whole service. The deployment lists who actually holds each one.
 - Isolated Runtime code cannot reach a [trusted adapter](effects.md#what-a-factory-built-agent-and-a-trusted-adapter-hold). A direct call to one would act without admission.
 - A sandbox around one tool isolates that tool, not the Runtime around it.
 - Tenants that do not trust one another share a deployment only under isolated execution.
-- Scanning prompts, checking signatures, static checks, logs and alerts prevent nothing.
+- Scanning prompts, signatures, static checks and telemetry do not by themselves show that code is physically contained, or that an exact action was authorized.
 - Permission to read and permission to send do not add up to control over where information flows.
 
 ### What an isolation claim tests
@@ -54,9 +54,9 @@ Each against the real setup:
 
 - inherited credentials and environment, control sockets, and direct access to the store;
 - file paths as finally resolved, traversal and symbolic links, mounts, and other owners' workspaces;
-- outgoing connections, redirects and name changes, private and metadata addresses, and bypass through a subprocess;
+- outgoing connections, redirects and name changes, private, link-local and metadata addresses, and bypass through a subprocess;
 - stopping a whole process tree, limits on processor, memory, time and output, and cleanup after a crash;
-- permitted work succeeding, and denied work with no attempt reaching its target;
+- permitted work succeeding through the path meant for it, and denied work with no attempt reaching its target;
 - restoring, and changing credentials, without falling back to unrestricted local execution.
 
 Use an established sandbox, container or virtual machine. The claim says which code it covers.
@@ -75,7 +75,7 @@ Use an established sandbox, container or virtual machine. The claim says which c
 - A resource record names the owner, the resource's identity and version, the sharing it permits, and who cleans it up or keeps it. It lasts across Activations and hosts. An attachment lasts only as long as one host's use.
 - A saved client is configuration, not a connection. A fresh client is made from the resource record.
 - Credentials never go into progress or an artifact.
-- A resource can be created and its handle lost before anyone records it. So the creation's identity is recorded before the request is sent, and the provider is queried by it, or a cleanup inventory finds the resource.
+- A resource can be created and its handle lost before anyone records it. So the creation's identity is recorded before the request is sent. The provider can then be asked for the resource by that identity, or return the same resource when the request is repeated. A limited cleanup inventory is another way to find it.
 - Cleanup removes only what is provably owned, never everything that matches a broad prefix.
 
 ## Rules for shared mutation
@@ -102,19 +102,20 @@ The rules that follow from it:
 - Holding a reference grants no access, and does not guarantee that the content still exists. Neither a URL nor a hash alone is enough.
 - Where an action or a result relies on exact content, the content is published, verified and [pinned](evidence.md#retaining-records) before use.
 - Copying a reference transfers no ownership and extends no lifetime. A child's access and the retention period are checked before a hand-over.
+- An authorized service resolves a signed link, and checks access when it does.
 - A link that expires or carries a credential is never the only way back to the content. Secret links never appear in the record, in logs or in a context.
 - A missing object is unavailable evidence, never an empty valid artifact.
 - Undoing files in a workspace is neither a checkpoint of the Execution nor a reversal of an outside action.
 
 ## Rules for capacity, cancellation and cleanup
 
-- Costs are measured where they arise: the Kernel's transitions, native compute, provider slots, output queues and long waits. An estimate or an unknown amount stays labeled as one.
+- Costs are measured where they arise: the Kernel's transitions, work that is `READY` and not yet started, active native compute, provider slots, output queues and long waits. An estimate or an unknown amount stays labeled as one.
 - Each layer enforces its own limit. The Kernel limits mediated actions and children, the Runtime, provider or gateway limits model calls, and the host limits physical resources. None replaces another.
-- A `WAITING` Execution can still hold a connection, a process and a provider slot.
+- A `WAITING` Execution can still hold a connection, a process and a provider slot. Polling holds them until the provider offers a subscription that needs none, or a way to reattach.
 - Cancelling an Execution, interrupting native work and cleaning up are three separate things. Each succeeds or fails by itself.
-- Cleanup debt records the resource, its owner, the last evidence, the next check or deadline, and any failed attempt to clean up. A failed cleanup keeps its owner.
+- Cleanup debt records the resource, its owner, the last evidence, the next check or deadline, and any failed attempt to clean up. A failed cleanup keeps its owner, and what it goes on costing.
 - Three remainders of a cancellation stay apart: cleanup still owed, cost already incurred, and an action whose result is unsettled. Removing a container settles no action.
-- Resources that admitted work or a reconciliation still needs are not deleted. Neither are they silently kept forever.
+- Resources that admitted work or a reconciliation still needs are not deleted. Neither are they silently kept forever: how long each is kept is recorded as a deadline of its own.
 - A child that has ended frees its logical place. Its native job may still hold a physical one.
 - An owner's completion never deletes an artifact pinned for its child.
 - Deleting content for privacy may end the ability to recover. What was erased, and which guarantee ended, is recorded.

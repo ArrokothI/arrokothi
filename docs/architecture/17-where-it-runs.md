@@ -20,7 +20,7 @@ An **Execution Host** is a process that runs Runtime code. Chapters 10 and 11 ca
 | What the agent's code can reach | Everything the developer's account can reach | Only the Kernel, the model gateway and the data the team granted |
 | The services' keys | In the same process as the agent's code | In the [trusted adapters](04-publishing-the-report.md) and the gateway, outside the container |
 
-In both, the Kernel commits every decision to the database before anyone acts on it. So what it accepted survives when a process dies. Neither column promises more than that. A destroyed disk is a different failure, and only a backup helps with it.
+In both, the Kernel commits every decision to the database before anyone acts on it. So what it accepted survives when a process dies. Neither column promises more than that. A destroyed disk is a different failure. It needs protection of its own, such as a backup.
 
 Separate processes cost more to run and to test. In return, a crash of one does not have to take down the other. That works only if something enforces it. Two processes on one machine still share its memory, unless each has a limit.
 
@@ -36,7 +36,7 @@ A container alone does not make an Execution isolated. The team has to try to br
 
 1. **A Kernel Worker sends A3.** It records A3, and the [Driver](02-who-writes-the-report.md) passes it to the container.
 2. **The agent works.** Its model calls go to the gateway. The gateway holds the model provider's key and counts what each call costs. So a limit on spending is enforced there, not in the agent.
-3. **The agent needs a workspace.** It draws the report's charts in a folder. The deployment records that this folder belongs to week 37, and who must remove it later. The container's connection to the folder can close and open again. Closing it never deletes the folder.
+3. **The agent needs a workspace.** It draws the report's charts as new files in a folder, and draft 3 names the ones it uses. The deployment records that this folder belongs to week 37, and who must remove it later. The container's connection to the folder can close and open again. Closing it never deletes the folder.
 4. **The Outcome goes back.** A Kernel Worker accepts A3's Outcome. It need not be the one that sent A3.
 5. **Week 37 is `WAITING`.** That does not tell the deployment that the agent has stopped ([chapter 3](03-waiting-for-the-editor.md)). This deployment shuts containers down during a wait, and its published settings say so.
 6. **Week 37 is `COMPLETED`.** The folder is still there. `COMPLETED` is a decision in the Kernel's record, and it removes nothing. **Cleanup debt** is what still has to be cleaned up after an Execution has ended. The deployment records the folder, who must remove it and by when.
@@ -57,12 +57,12 @@ Earlier chapters left some choices to the deployment. Whoever builds on it needs
 
 **Many businesses share one deployment.** Change one fact: a provider runs the assistants of a hundred small businesses in one deployment. Each business is a [principal](05-the-editor-approves.md) of its own, with its own [authority](01-starting-a-report.md), settings and limits. The Kernel keeps their requests apart. But some of these assistants run code the provider did not write, such as scripts in an imported [Skill](14-inside-a-runtime.md). Under trusted execution, one business's script could read another's data directly, without asking the Kernel for anything. So this provider needs isolated execution.
 
-**The team builds on an engine that repeats steps.** Change a different fact: the team builds its deployment on an existing engine that already provides storage and timers. Such an engine may run a step again by itself when the step's answer never arrives. For a step that only computes, that costs a little time. For the step that calls the publication service, it could publish the report twice, and the Kernel would have admitted only one [action attempt](04-publishing-the-report.md). So before the team adopts the engine, it finds out which steps the engine repeats. It turns that off for every step that acts outside, and leaves those to the rules of [chapter 12](12-the-service-may-have-published.md).
+**The team builds on an engine that repeats steps.** Change a different fact: the team builds its deployment on an existing engine that already provides storage and timers. Such an engine may run a step again by itself when the step's answer never arrives. That is harmless for a step that only computes, if computing it again costs nothing that matters. A repeated model call is billed again and may answer differently, so the team has to accept that. For the step that calls the publication service, it could publish the report twice, and the Kernel would have admitted only one [action attempt](04-publishing-the-report.md). So before the team adopts the engine, it finds out which steps the engine repeats. It turns that off for every step that acts outside, and leaves those to the rules of [chapter 12](12-the-service-may-have-published.md).
 
 ## Easy to confuse
 
 - **Kernel Worker and Execution Host.** They are two jobs, not two machines. On the laptop, one process does both.
-- **Isolated and mediated.** Isolation limits what the agent's code can reach. [Mediation](04-publishing-the-report.md) checks and records an action that goes through the Kernel. Either can exist without the other. On the laptop, the publication is mediated and nothing is isolated. Suppose the production container could also reach a weather service. A call to it would be isolated, and no Kernel would check it.
+- **Isolated and mediated.** Isolation limits what the agent's code can reach. [Mediation](04-publishing-the-report.md) checks and records an action that goes through the Kernel. Either can exist without the other. On the laptop, the publication is mediated and nothing is isolated. Now suppose a hand-written agent runs in a container that may also reach a weather service. Its call there stays within the isolation, and no Kernel checks it.
 - **Ended and cleaned up.** `COMPLETED` and `CANCELLED` say what the Kernel decided. They say nothing about whether a folder is gone or a container has stopped.
 
 You can now say what the laptop and production each provide, and which of week 37's promises rest on each.

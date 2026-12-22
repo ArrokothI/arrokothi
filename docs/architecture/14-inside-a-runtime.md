@@ -38,7 +38,7 @@ A Skill also goes wherever it is copied. So nobody should pack a key, a login or
 
 ## What you can now predict
 
-**The team writes a workflow instead.** Change one fact: *Weekly report* v3 is a workflow. Its code fixes four steps: read the input, write the regional summaries, write the draft, ask for the review. A model still writes every text. The Kernel sends this Runtime Activations, checks its Outcomes and [admits](04-publishing-the-report.md) its actions by the same rules. Its record names the program, *Weekly report* v3, and says nowhere whether that program is an agent or a workflow.
+**The team writes a workflow instead.** Change one fact: *Weekly report* v3 is a workflow. Its code fixes every step in advance: write a draft, ask for the review, apply the correction, get the final figures, propose the publication, complete. A model still writes every text. The Kernel sends this Runtime Activations, checks its Outcomes and [admits](04-publishing-the-report.md) its actions by the same rules. Its record names the program, *Weekly report* v3, and says nowhere whether that program is an agent or a workflow.
 
 **The helper wants to publish.** Change a different fact: the helper agent decides that the report is finished and should go out. A local worker has no authority of its own. Like the rest of the report agent, the helper holds no key, and its model is offered only the tools *Weekly report* v3 declares. So its wish can leave the box only as an [Effect](04-publishing-the-report.md) in week 37's Outcome. Admission then checks it like any other: the same authority, and the same need for the editor's yes.
 

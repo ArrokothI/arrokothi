@@ -53,7 +53,7 @@ Chapters in Parts I and II tell the history above, revealing more of it as they 
 | 12 | The adapter's call to the publication service times out. |
 | 14 | The same Runtime is written as a workflow instead of an agent. Or a helper agent wants to publish. |
 | 15 | While A3's model is choosing to publish, the team brings a new version of the publish tool into use. The old one adds the draft as a new page; the new one replaces the newest page on the site. Or two inferred claims about the editor disagree. |
-| 16 | The Driver leaves the framework's automatic retry on, and the publication result is unknown. |
+| 16 | The Driver leaves the framework's automatic retry on, and the publication result is unknown. No idempotency key matches the two proposals. |
 | 17 | The application runs on a developer's laptop as well as in production. Or many businesses share one deployment. Or the team builds on an engine that repeats steps by itself. |
 
 ## Facts that stay fixed
@@ -65,5 +65,7 @@ Chapters in Parts I and II tell the history above, revealing more of it as they 
 - The wait in A1 has a deadline. The waits in A2 and A3 do not.
 - In A2, the agent rewrites the summaries of three regions side by side. A helper agent reads the west region's data (chapter 14).
 - The report agent is built in the factory. It uses an existing agent framework, holds no keys, and acts outside only through its blueprint's tools.
+- The agent does not count on the model provider to remember earlier calls (chapter 15).
+- What repeats when an Activation is re-executed: model calls, reads, and new files in the agent's own folder, such as charts. Nothing uses those files until an accepted Outcome names them (chapters 11, 16, 17).
 - *Sales figures* uses two tools from an MCP server. Week 37 itself uses none (chapter 16).
 - In production, the agent runs in a container that can reach the Kernel, the model gateway and the data the team granted. It cannot reach a trusted adapter (chapter 17).

@@ -97,7 +97,7 @@ The rules that follow from it:
 
 The rules that follow from it:
 
-- A slow consumer gets a bounded buffer, or is disconnected with a resumable cursor or an explicit gap ([backpressure](hosts.md#rules-for-capacity-cancellation-and-cleanup)).
+- A slow consumer gets a bounded buffer, or is disconnected with a resumable cursor or an explicit gap.
 - A slow consumer cannot pin records indefinitely or block the Runtime's progress.
 - Routing obligations and external-delivery obligations pin the data they need, separately.
 - Capacity that cannot retain newly promised output refuses or holds the acceptance before commit ([accepting output](#accepting-output), step 2).
