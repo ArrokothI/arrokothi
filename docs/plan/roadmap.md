@@ -58,13 +58,12 @@ The owner accepted the first, second and fourth rows below for now (2026-12-22),
 
 ### What version 1 imports
 
-Each import needs the license review in [AGENTS.md](../../AGENTS.md) before it is added. The two marked *spike* are decided by the spike below.
+Each import needs the license review in [AGENTS.md](../../AGENTS.md) before it is added. The first two rows were decided by [the spike](#the-spike).
 
 | Need | Candidate | Mental model |
 | --- | --- | --- |
-| Atomic commits and conditional writes | PostgreSQL transactions | [atomic decisions](../architecture/core/exchange.md#atomic-decisions-across-the-system) |
-| Durable steps, dispatch and timers | DBOS (*spike*) | [before sending](../architecture/core/exchange.md#before-sending) |
-| Agent loop, pausing on a tool call and resuming with its result, conversation state | Pydantic AI (*spike*) | [mediated tool sequence](../architecture/rules/drivers.md#rules-for-a-tool-call-that-goes-through-the-kernel) |
+| Atomic commits and conditional writes | PostgreSQL transactions, with no durable-workflow engine on top | [atomic decisions](../architecture/core/exchange.md#atomic-decisions-across-the-system) |
+| Agent loop, pausing on a tool call and resuming with its result, conversation state | Pydantic AI | [mediated tool sequence](../architecture/rules/drivers.md#rules-for-a-tool-call-that-goes-through-the-kernel) |
 | Tool argument and result validation | jsonschema | [value and schema fidelity](../architecture/rules/drivers.md#rules-for-keeping-values-and-schemas-intact) |
 | Canonical JSON for hashing approved payloads | an RFC 8785 (JCS) library | [values](../architecture/core/values.md#the-rules) |
 | Retrieval for S3 | pgvector | [views and retrieval](../architecture/rules/runtime-patterns.md#reading-and-sending) |
@@ -73,13 +72,25 @@ Each import needs the license review in [AGENTS.md](../../AGENTS.md) before it i
 
 ### The spike
 
-Two days, before the build. It answers three questions on S1's path, with a process killed at each step:
+It ran on 2026-12-22, before the build. It asked three questions on S1's path, with a process killed at each step:
 
 1. Does a Pydantic AI run paused on a deferred tool call resume correctly from history saved in Postgres after the process is killed? This is the seam both approval and, later, children rely on.
 2. Which of ArrokothI's own promises can DBOS carry: retry-safe creation through workflow IDs, dispatch, cancellation, a durable mailbox, timers? And which steps does it re-run on its own, so that no step that may have sent the email is ever re-run [automatically](../articles/deployment.md#check-what-a-durable-substrate-retries-on-its-own)?
 3. Can the saved conversation and the accepted Outcome commit in one transaction? If they can, a separate native checkpoint store, with its retention problem, is not needed.
 
-The result decides between DBOS and a plain Postgres transaction for the execution layer, and confirms or replaces Pydantic AI.
+**Result** ([full account](../research/2026-12-durability-spike.md)):
+
+1. Yes. Pydantic AI resumes correctly, so version 1 uses it.
+2. Only some of them. An ordinary DBOS step that was running when the process died sent the email again, and a repeated request with changed content was accepted without an error.
+3. Yes. One Postgres transaction holds both.
+
+**Decision** (owner, 2026-12-22): the execution layer uses plain Postgres transactions, without DBOS. ArrokothI builds its own dispatch, mailbox, cancellation and deadline. DBOS can still join such a transaction later, for example as a queue for many workers.
+
+What follows for the build:
+
+- Postgres comes first. SQLite has to pass the same kill tests before version 1 promises it.
+- The rules must say which Event ends a wait on an Effect. They leave it open today, and S1 cannot finish without it.
+- *Proposed, not decided:* version 1 lets an application [withdraw an action](../architecture/rules/effects.md#withdrawing-an-action) that is still waiting for approval. Without it, an agent cannot read a visitor's correction ("wait, my number is wrong") until someone has decided on the email.
 
 ### How it is tested
 

@@ -61,11 +61,38 @@ DBOS can take part in such a transaction too: a row of ours and a DBOS dispatch 
 
 ## What the plain version still has to gain
 
-The spike's `plain.py` is about 180 lines. It has retry-safe creation, all-or-nothing Outcomes, approval of the exact request, a record before each send, finding out about unknown sends, a limit on re-runs, and one worker at a time. These parts were not built or tested:
+The spike's `plain.py` is about 180 lines. These parts were not built or tested:
 
 - deadlines and cancelling;
 - SQLite, which version 1 also promises. It needs its own form of the queries that lock rows;
 - several workers sharing the work, which version 1 does not need.
+
+## Which rules this tested
+
+The plain version is a small build of the core rules. The kills and seven direct checks (`q3_plain.py`) tested these:
+
+| Rule | What was tried | Result |
+| --- | --- | --- |
+| [Creating an Execution](../architecture/rules/requests.md#creating-an-execution) and [repeated requests](../architecture/rules/requests.md#answering-a-repeated-request) | The same request twice, then with changed content | One Execution. The changed request is refused |
+| [All of an Outcome or none of it](../architecture/rules/exchange.md#all-of-it-or-none-of-it) | A kill in the middle of the transaction | Nothing was saved, and the work ran again |
+| [The attempt token](../architecture/rules/exchange.md#the-attempt-token) | A replaced attempt answers late. The current one answers twice | The late answer is refused. The repeat adds nothing |
+| [Exact consent](../architecture/rules/authority.md#binding-exact-consent) | A yes to something else, and a request changed after it was shown | Neither is sent |
+| [Admission](../architecture/rules/effects.md#admitting-an-action-attempt) and [reconciliation](../architecture/rules/effects.md#reconciling-an-unknown-result) | Kills before, during and after the send, and four kinds of bad reply | Never two emails. "Unknown" where nobody could know |
+| [The limit on re-runs](../architecture/rules/recovery.md#deciding-permission-before-replacing-work) | A process that dies every time | Held, with the reason, after the first run and three re-runs |
+| [A tool call through the Kernel](../architecture/rules/drivers.md#rules-for-a-tool-call-that-goes-through-the-kernel) | A Pydantic AI run paused at the call, killed and resumed | It continues with the result |
+
+These rules come from seven of the thirteen rules pages, and only from parts of them. Nothing here tests children, output, inspection, retention, cancelling, isolation, the website widget or spending caps.
+
+**Where the spike did less than the rules ask.** The build must not copy these:
+
+- When a send stayed unknown, the agent was not told. The rules give it [a result Event](../architecture/rules/effects.md#settling-an-action-attempt) in that case too.
+- When a provider honors keys, the spike sent again under the old attempt. The rules want [a fresh admission and a new attempt](../architecture/rules/effects.md#retrying-an-action).
+- It stored "held" as a state. In the rules, a held Execution stays `RUNNING`, with a reason.
+
+**What the rules still have to settle.** The build needs both:
+
+- **Which Event ends a wait on an Effect.** The rules [leave this open](../architecture/rules/waits.md#what-a-wait-may-name), but the lead-email path cannot finish without it. The spike let the action's result end the wait.
+- **What happens to a message that arrives while an action waits for approval.** The rules say how to withdraw an action, but not that this agent loop cannot read the message until the action is settled or withdrawn.
 
 ## Licenses
 
