@@ -1,6 +1,6 @@
 # Rules: requests and identity
 
-This page states the exact decisions behind [chapter 1, Starting a report](../01-starting-a-report.md), [chapter 9, The reply is lost](../09-the-reply-is-lost.md) and the website widget of [chapter 19, Using and improving it](../19-using-and-improving-it.md): creating an Execution, answering a repeated request, sending input, and accepting a request through a widget.
+This page states the exact decisions behind [chapter 1, Starting a report](../01-starting-a-report.md), [chapter 9, The reply is lost](../09-the-reply-is-lost.md) and the website widget of [chapter 19, Using and improving it](../19-using-and-improving-it.md): creating an Execution, answering a repeated request, sending input, and accepting a request through a widget. It closes with the rules for spending caps.
 
 ## Terms
 
@@ -227,6 +227,7 @@ Because these facts commit together, a restart finds the Event and its readiness
 1. **Settle the key and the site.** The Kernel establishes the publishable key at trusted ingress. A request from a site the key does not allow is refused, and nothing is created or accepted.
 2. **Apply the key's rate limit.** A request beyond it is refused, and nothing is created or accepted.
 3. **A create request** creates an Execution of the one published blueprint the key is tied to, at the version deployed for that key at that moment. Creation fixes that version, as for any Execution. It then follows [creating an Execution](#creating-an-execution). Accepting it also returns a visitor token.
+   - A new create request is refused, and nothing is created, once the key's spending cap for the day is reached. This check comes after the lookup for a repeat, so a repeat of an accepted request still gets its stored answer.
    - Every visitor of one site arrives under the same publishable key, so the key cannot tell visitors apart when the Kernel [answers a repeated request](#answering-a-repeated-request). The request key does.
    - So a create request's key is a secret, like the visitor token its stored answer contains. Anyone who presents the exact request with that key gets that token back. The widget generates each key at random, keeps it in the visitor's browser, and sends it only to the execution layer.
 4. **Input or inspection** goes through a visitor token. The token reaches only the Execution whose creation returned it, to send it input and to inspect it. Input then follows [sending input to an Execution](#sending-input-to-an-execution). To every other Execution the token gives no view.
@@ -243,9 +244,24 @@ Because these facts commit together, a restart finds the Event and its readiness
 | A visitor sends requests faster than the key's rate limit allows | The requests beyond it are refused |
 | A visitor uses its token for another visitor's Execution | The same answer as for an Execution that does not exist |
 | Someone presents another visitor's exact create request, with its request key, while its stored answer is kept | Gets that visitor's token, as anyone holding the token could. Keeping the key secret is what keeps visitors apart. Random keys cannot be guessed |
-| An Execution makes model calls | They go through the execution layer, which meters them against the Execution's spending cap and the key's spending cap for that day |
+| The key's spending cap for the day is reached | New conversations are refused until the next day. Open ones go on ([rules for spending caps](#rules-for-spending-caps)) |
 
-**Open choices.** What happens when a spending cap is reached is not fixed here. <!-- OPEN(unassigned): what the Kernel does once a spending cap is reached — whether the model call is refused, what becomes of the Execution, and whether later requests through the key are refused for the rest of the day. The owner's decision of 2026-12-19 (roadmap, "Public entry" and "Keys stay with the execution layer") fixes only that each Execution and each key per day has a spending cap, and that model calls are metered against them; chapter 19 says only that these limits exist. Whoever settles it: state the rule here and delete this marker. -->
+**Open choices.** None.
+
+## Rules for spending caps
+
+These are rules for the deployment's gateway, the factory's agent loop and the widget. The Kernel decides only step 3 of [accepting a request through a website widget](#accepting-a-request-through-a-website-widget): whether a new conversation may start ([decision of 2026-12-22](../../plan/roadmap.md#what-version-1-promises)).
+
+- The gateway meters every model call of a factory-built agent against its Execution's spending cap. For an Execution created through a publishable key, it also meters the call against that key's cap for the day.
+- **The key's cap for the day is reached.** New conversations through that key are refused until the next day. Open conversations go on, each within its own cap. So a flood of requests does not cut off visitors who are already talking.
+- So a day can cost more than the key's cap, by at most what the conversations then open may still spend.
+- **An Execution's own cap is reached.** The gateway refuses its further model calls. The factory's agent loop then proposes `fail`, with the cap as the reason, and the reason is visible to those allowed to inspect the Execution. Actions still outstanding follow [ending with work outstanding](lifecycle.md#ending-with-work-outstanding).
+- A Runtime written by hand decides for itself what to do when the gateway refuses a call.
+- A cap stops the next call, never one already sent. A call in progress is still billed, so any cap can be passed by the calls in progress when it is reached.
+- In both cases, the widget shows the visitor a message the builder wrote. It never shows the internal reason.
+- The deployment publishes when its day starts.
+
+**Open choices.** Whether a second, higher limit for the day stops open conversations too is not fixed. <!-- OPEN(owner): without one, a program can open many conversations before the daily cap is reached and then spend up to each one's own cap, so the only bound on a day is the number of open conversations times the cap of each. -->
 
 ## At a glance
 
@@ -266,5 +282,7 @@ Because these facts commit together, a restart finds the Event and its readiness
 | New ordinary input to a terminal Execution | Refuse; it is not queued |
 | Mailbox at declared capacity | Refuse at ingress |
 | Widget request from a site the key does not allow, or beyond the key's rate limit | Refuse; nothing is created or accepted |
+| New create request after the key's spending cap for the day is reached | Refuse until the next day; open conversations go on |
+| An Execution reaches its own spending cap | The gateway refuses further model calls; a factory-built agent ends as `FAILED`, with the reason |
 | Create request through a publishable key | An Execution of the key's one published blueprint, and a visitor token that reaches only that Execution |
 | Visitor token used for another Execution | The same answer as for an Execution that does not exist |

@@ -36,6 +36,15 @@ Here is what someone could try, and what stops them:
 | Talk the agent into emailing someone else | The blueprint fixed the recipient, so [admission](04-publishing-the-report.md) refuses any other |
 | Have the agent's reply load a picture whose address carries the conversation to another website | The widget shows no pictures from elsewhere, and links only to websites the business allowed |
 
+### When a spending limit is reached
+
+A busy day can reach these limits even when nobody means harm. The two work differently:
+
+- **The key's limit for the day.** New conversations are refused until the next day. Open ones go on, each within its own limit. Otherwise a stranger who floods the widget could cut off visitors in the middle of a conversation. The price is that a day can cost more than its limit, by what the open conversations still spend.
+- **A conversation's own limit.** The gateway refuses the agent's next model call. The agent cannot go on, so it proposes `fail`, and the conversation ends as [`FAILED`](03-waiting-for-the-editor.md). The record says why.
+
+In both cases the visitor sees a message the business wrote, such as a number to call.
+
 ## The team looks after week 38
 
 The **operator inbox** is the team's daily view of its Executions. It is a [recipe](18-building-a-blueprint.md) like any other. Whatever a person does in it is a function call, and the Kernel checks that person's permission for each one.
