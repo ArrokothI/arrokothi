@@ -34,7 +34,7 @@ This is also how the catalog stays honest. A function enters only when a user st
 
 A **blueprint** packages one program with the limits on what it may do ([chapter 18](../18-building-a-blueprint.md)). The program is an agent, with its instructions, model, fields, knowledge and skills, or a workflow, with its steps. The limits are its tools, their fixed arguments and approvals, its safety presets and its spending cap. Version 1 blueprints do not use one another. That comes later, together with child Executions, which give each part a lifetime of its own that can be inspected and cancelled.
 
-A blueprint has a draft and published versions. The draft is what the person edits and tests. Publishing freezes the draft as a new version that never changes. When someone starts work with a published version, that work keeps the version it started with for its whole life, however many times the blueprint is edited and republished meanwhile. A published blueprint version is what an Execution pins as its [Definition](../core/execution.md#definition).
+A blueprint has a draft and published versions. The draft is what the person edits and tests. Publishing freezes the draft as a new version that never changes. When someone starts work with a published version, that work keeps the version it started with for its whole life, however many times the blueprint is edited and republished meanwhile. A blueprint version is what an Execution pins as its [Definition](../core/execution.md#definition): a published one, or, in a preview, a frozen copy of the draft.
 
 In version 1 a workflow is a list of steps in order. Branching graphs come later, when a story needs them.
 

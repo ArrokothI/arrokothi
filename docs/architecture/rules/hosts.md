@@ -32,7 +32,7 @@ This page states the rules behind [chapter 17, Where it runs](../17-where-it-run
 - An application that uses the library decides which of its processes are Kernel Workers and which are Execution Hosts. One process may be both, and there may be several of each. A process that only creates Executions still makes a Kernel decision, so it uses the same store as the Kernel Workers.
 - An application that uses the library is itself the [trusted ingress](authority.md#establishing-who-is-asking): it states which principal is asking. It belongs to the trusted computing base.
 - The Kernel's guarantees cover only what goes through the Kernel. They do not cover application code that changes the Kernel's tables, calls an outside service without admission, or gives Runtime code a credential. The library cannot prevent any of these.
-- Runtime code in a process that also holds the application's credentials runs under [trusted execution](#rules-for-trusted-and-isolated-execution).
+- Runtime code in a process that also holds the application's credentials is not isolated from them. A deployment can choose [trusted execution](#rules-for-trusted-and-isolated-execution) for it. It cannot claim isolated execution.
 
 ## Rules for storage
 
@@ -51,7 +51,7 @@ This page states the rules behind [chapter 17, Where it runs](../17-where-it-run
 - The deployment lists its trusted computing base, and who can reach the Kernel's store, policy, secrets, native sessions, workspaces and the outside services that actions reach, with what enforces each limit.
 - An interface contains no hostile code. Code in the same process, with the same credentials, need not use it.
 - Isolated Runtime code never holds a credential that can act for the whole service. The deployment lists who actually holds each one.
-- Isolated Runtime code cannot reach a [trusted adapter](effects.md#what-a-factory-built-agent-and-a-trusted-adapter-hold). A direct call to one would act without admission.
+- Isolated Runtime code cannot reach a [trusted adapter](effects.md#what-a-factory-run-program-and-a-trusted-adapter-hold). A direct call to one would act without admission.
 - A sandbox around one tool isolates that tool, not the Runtime around it.
 - Tenants that do not trust one another share a deployment only under isolated execution.
 - Scanning prompts, signatures, static checks and telemetry do not by themselves show that code is physically contained, or that an exact action was authorized.

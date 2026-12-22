@@ -60,12 +60,12 @@ Chapters in Parts I and II tell the history above, revealing more of it as they 
 | 16 | The Driver leaves the framework's automatic retry on, and the publication result is unknown. No idempotency key matches the two proposals. |
 | 17 | The application runs on a developer's laptop as well as in production. Or many businesses share one deployment. Or the team builds on an engine that repeats steps by itself. |
 | 18 | The assistant also proposes a tool that emails customers, and the card shows it before v4 is frozen. Or a team at another company copies *Weekly report* v4 from a gallery. |
-| 19 | In week 38, the publication service never answers, and a team member finds the page at 09:02. Or v5 turns out worse, and the team deploys v4 again. A small business's intake agent shows how a website widget works. |
+| 19 | In week 38, the publication service never answers, and a team member who may settle the action finds the page at 09:02. Or v5 turns out worse, and the team deploys v4 again. A small business's intake agent shows how a website widget works. |
 
 ## Facts that stay fixed
 
 - Revisions: A1 accepts revision 1, A2 revision 2, A3 revision 3. The Kernel assigns these numbers.
-- Week 37 runs *Weekly report* v3 throughout. Week 38 runs v4. The team runs ArrokothI as a service, and the report application calls its API. Each report's model calls stop at $5. The Skill that guides its summaries holds only text. v4's card is the same as v3's. *Weekly report* names an exact version of *Sales figures*.
+- Week 37 runs *Weekly report* v3 throughout. Week 38 runs v4. The team runs ArrokothI as a service, and the report application calls its API. Each report's own model calls may cost $5 at most. The Skill that guides its summaries holds only text. v4's card is the same as v3's. *Weekly report* names an exact version of *Sales figures*.
 - Week 37's agent stops after each Outcome. That is how this agent is built, not something the Kernel requires.
 - The authority `weekly-reports` covers reading the sales data, starting a *Sales figures* child, asking the editor and publishing to the internal site.
 - The wait in A1 has a deadline. The waits in A2 and A3 do not.

@@ -18,9 +18,10 @@ The names on this page fix what must be told apart, and on what basis. They neve
 | Acceptance position | The order of accepted facts within the record that owns them. It is enough to resume a read, and to say which of two decisions from the same authority came first. It is not a clock. |
 | Disposition | An [Event](../03-waiting-for-the-editor.md)'s own record of what has happened to it so far ([the mailbox](waits.md#the-mailbox)). |
 | Readiness | The Kernel's record that an Execution is due for another Activation ([readiness](waits.md#readiness)). |
-| Visitor token | The token returned when a create request arrives through a [publishable key](../19-using-and-improving-it.md). It reaches only the Execution that request created. |
+| Visitor token | The token returned when a create request arrives through a [publishable key](../19-using-and-improving-it.md). It reaches only the Execution that request created, and works only with that key. |
 | Spending cap | A limit on what model calls may spend. Each Execution has one, and each publishable key has one for each day. |
-| Hard stop | A second, higher limit on what one publishable key's Executions may spend in a day. |
+| Hard stop | A second limit on what one publishable key's Executions may spend in a day, never lower than the key's spending cap. |
+| Charge | The most a model call can cost, counted against a limit before the call is sent. |
 
 ### Kinds of revision
 
@@ -88,6 +89,7 @@ The rules that follow from it:
 - An Execution never exists without an accepted answer to who may act for it and which code reads its progress. That is why these facts commit together.
 - Creation fixes the Runtime contract version although no progress exists yet. Every Activation pins the version its progress is read with, and nothing else accepted before the first dispatch could supply it without guessing. A change of progress format is a new Runtime contract version.
 - The Kernel holds the pinned Definition version and does not interpret it. The pin names one exact version, not a name that resolves to whatever it points at later.
+- For a [blueprint](../18-building-a-blueprint.md), the Definition version is a **blueprint version**: a published version, or the frozen copy of a blueprint draft that a preview runs. Both never change, and both fix the operations, their versions and the fixed arguments. So every rule about a blueprint version covers both. Only a published version can be deployed, or used by another blueprint.
 - Because creation fixes the Definition version, a retried create request cannot quietly change it.
 - The Execution deadline, when the request sets one, is creation content like the others. Nothing accepted later can add, remove or change it.
 - A retry that adds, removes or changes the Execution deadline is a different request. Under the same request identity it is refused as a conflict.
@@ -157,6 +159,7 @@ This page's examples fill the caller's context with the caller's authenticated i
 - The Kernel keeps the stored answer for a period the deployment publishes, so a caller can know how long asking again stays safe.
 - The same period bounds lookup. A stored answer can be returned only while it is kept.
 - Every procedure that takes a request key looks the request up right after it has checked the caller, and before it checks any current state, such as whether a mailbox has room or a question is still open. The first arrival may itself have changed that state, so checking it first would refuse an exact repeat that should get its stored answer.
+- A deployment that receives too many requests may turn one away at the entry, before any of these steps. That is not an answer to the request, and nothing is recorded. The caller can repeat it later under the same key, exactly as after a timeout.
 - A tombstone is a small record that a deployment may keep after the content is deleted ([keeping a tombstone](evidence.md#keeping-a-tombstone)). It keeps the fingerprint, so it can still recognize a very late exact repeat.
 - [Retention and deletion](evidence.md#retaining-records) owns that contract, including what a deployment retains and for how long.
 
@@ -221,19 +224,26 @@ Because these facts commit together, a restart finds the Event and its readiness
 
 ## Accepting a request through a website widget
 
-**When it applies.** A request arrives from a website widget carrying a [publishable key](../19-using-and-improving-it.md): a create request, or input to or inspection of an Execution carrying a visitor token.
+**When it applies.** A request arrives from a website widget carrying a [publishable key](../19-using-and-improving-it.md). It is a create request, or it also carries a visitor token and concerns that visitor's Execution.
 
 **What the Kernel checks, in order.**
 
-1. **Settle the key and the site.** The Kernel establishes the publishable key at trusted ingress. A request from a site the key does not allow is refused, and nothing is created or accepted.
-2. **Apply the key's rate limit.** A request beyond it is refused, and nothing is created or accepted.
+1. **Settle the key and the site.** The Kernel establishes the publishable key at trusted ingress. A request with a key that is no longer valid, or from a site the key does not allow, is refused, and nothing is created or accepted.
+2. **Apply the rate limit.** Create requests count against the key's limit. Requests with a visitor token count against a limit of that one Execution. So however many conversations someone starts, an open conversation keeps its own allowance. A request beyond its limit is [turned away](#answering-a-repeated-request).
 3. **A create request** creates an Execution of the one published blueprint the key is tied to, at the version deployed for that key at that moment. Creation fixes that version, as for any Execution. It then follows [creating an Execution](#creating-an-execution). Accepting it also returns a visitor token.
    - A new create request is refused, and nothing is created, once the key's spending cap for the day is reached. This check comes after the lookup for a repeat, so a repeat of an accepted request still gets its stored answer.
    - Every visitor of one site arrives under the same publishable key, so the key cannot tell visitors apart when the Kernel [answers a repeated request](#answering-a-repeated-request). The request key does.
    - So a create request's key is a secret, like the visitor token its stored answer contains. Anyone who presents the exact request with that key gets that token back. The widget generates each key at random, keeps it in the visitor's browser, and sends it only to the execution layer.
-4. **Input or inspection** goes through a visitor token. The token reaches only the Execution whose creation returned it, to send it input and to inspect it. Input then follows [sending input to an Execution](#sending-input-to-an-execution). To every other Execution the token gives no view.
+4. **A request with a visitor token** reaches only the Execution whose creation returned the token, and only together with the publishable key that Execution was created through. With any other Execution or key, the answer is the same as for an Execution that does not exist. The token gives four powers over its Execution, and no others:
 
-**What it commits.** What [creating an Execution](#creating-an-execution) or [sending input](#sending-input-to-an-execution) commits. Nothing a visitor sends can widen what the key allows.
+   | Power | Limits |
+   | --- | --- |
+   | Send it input | Follows [sending input to an Execution](#sending-input-to-an-execution) |
+   | Inspect it | Shows its state, what it waits for from the visitor, and that it failed. Never shows an internal reason |
+   | Read its output | Follows [answering a read of output](output.md#answering-a-read-of-output) |
+   | Decide an action whose approver is the visitor | Only where the blueprint names the visitor as the approver and policy allows it. The widget shows the exact request, and the decision follows [recording an approver's decision](authority.md#recording-an-approvers-decision) |
+
+**What it commits.** What [creating an Execution](#creating-an-execution), [sending input](#sending-input-to-an-execution) or [recording a decision](authority.md#recording-an-approvers-decision) commits. Nothing a visitor sends can widen what the key allows.
 
 **Cases.**
 
@@ -241,28 +251,57 @@ Because these facts commit together, a restart finds the Event and its readiness
 | --- | --- |
 | A request names another blueprint, another site, or a higher limit or cap | Nothing a visitor sends can widen what the key allows. The Execution runs the key's blueprint, under the key's limits |
 | A newer version is deployed while a conversation is open, or between a create request and its repeat | The conversation keeps its version. The repeat gets the stored answer, for the conversation already created |
-| A program that is not a browser names an allowed site | The site check cannot tell, because the program writes that name itself. The check stops other websites from using the key in their visitors' browsers. The rate limit and the spending caps bound what such a program can use up |
-| A visitor sends requests faster than the key's rate limit allows | The requests beyond it are refused |
+| A program that is not a browser names an allowed site | The site check cannot tell, because the program writes that name itself. The check stops other websites from using the key in their visitors' browsers. The rate limits and the spending caps bound what such a program can use up |
 | A visitor uses its token for another visitor's Execution | The same answer as for an Execution that does not exist |
 | Someone presents another visitor's exact create request, with its request key, while its stored answer is kept | Gets that visitor's token, as anyone holding the token could. Keeping the key secret is what keeps visitors apart. Random keys cannot be guessed |
+| A visitor types "yes, send it" in the chat | Input, which the agent interprets. It approves nothing ([binding exact consent](authority.md#binding-exact-consent)) |
+| The business replaces its publishable key | Requests with the old key are refused, those of open conversations included. Their Executions stay as they are |
 | The key's spending cap for the day is reached | New conversations are refused until the next day. Open ones go on, up to the hard stop ([rules for spending caps](#rules-for-spending-caps)) |
 
 **Open choices.** None.
 
 ## Rules for spending caps
 
-These are rules for the deployment's gateway, the factory's agent loop and the widget. The Kernel decides only step 3 of [accepting a request through a website widget](#accepting-a-request-through-a-website-widget): whether a new conversation may start ([decision of 2026-12-22](../../plan/roadmap.md#what-version-1-promises)).
+These rules belong to the deployment's model gateway and to the factory's own code. The Kernel decides only whether a new conversation may start ([step 3 above](#accepting-a-request-through-a-website-widget)). The limits themselves are a [decision of 2026-12-22](../../plan/roadmap.md#what-version-1-promises).
 
-- The gateway meters every model call of a factory-built agent against its Execution's spending cap. For an Execution created through a publishable key, it also meters the call against that key's cap for the day.
-- **The key's cap for the day is reached.** New conversations through that key are refused until the next day. Open conversations go on, each within its own cap. So a flood of requests does not cut off visitors who are already talking.
-- **The key's hard stop is reached.** The gateway refuses every further model call of that key's Executions until the next day. An open conversation that needs one ends as it does at its own cap. One that needs none that day is not touched.
-- The hard stop is twice the key's cap for the day by default. The builder can change it, but never to less than the cap.
-- Without a hard stop, a program could open many conversations while the day's spending is still low, and then spend up to the cap of each. The cap alone does not bound a day. The hard stop does.
-- **An Execution's own cap is reached.** The gateway refuses its further model calls. The factory's agent loop then proposes `fail`, with the cap as the reason, and the reason is visible to those allowed to inspect the Execution. Actions still outstanding follow [ending with work outstanding](lifecycle.md#ending-with-work-outstanding).
-- A Runtime written by hand decides for itself what to do when the gateway refuses a call.
-- A cap or the hard stop stops the next call, never one already sent. A call in progress is still billed, so a cap or the hard stop can be passed by the calls in progress when it is reached.
-- In all three cases, the widget shows the visitor a message the builder wrote. It never shows the internal reason.
-- The deployment publishes when its day starts.
+| Limit | What counts against it | What it stops |
+| --- | --- | --- |
+| An Execution's spending cap | The Execution's own model calls, for its whole life | A call that does not fit in what is left |
+| A publishable key's spending cap for the day | That day's model calls of every Execution created through the key | New conversations through the key, until the next day. Open ones go on, so a flood of new conversations does not cut off visitors who are already talking |
+| A publishable key's hard stop | The same calls as the key's cap for the day | A call that does not fit in what is left, until the next day |
+
+An Execution created without a publishable key has only the first.
+
+**What the gateway does with each model call, in order.**
+
+1. **Work out the most the call can cost,** from its input, its output limit and the deployment's price list. A call without an output limit is refused.
+2. **Check that this amount fits** in what is left of the Execution's cap and, if it was created through a publishable key, of the key's hard stop. If it does not fit, the gateway refuses the call and charges nothing.
+3. **Charge the amount, then send.** The check and the charge are one step, so two calls at the same moment cannot both use the same money.
+4. **Correct the charge** to the real cost once the provider reports it. If no report ever arrives, for example after a crash, the full charge stays.
+
+The rules that follow from it:
+
+- An Execution's calls never cost more than its cap, and a key's calls never cost more in a day than its hard stop, as the price list counts them. The provider's own bill can differ if the list is wrong.
+- A key's cap for the day is no such ceiling, because open conversations go on past it. Without a hard stop, a program could open many conversations while the day's spending is still low, and then spend up to the cap of each.
+- The hard stop is twice the key's cap for the day by default. The builder can change it, but never to less than the cap. If the two are equal, open conversations get no more calls once new ones are refused.
+- A call that is still running counts at its full charge. So close to a limit, a call can be refused although its real cost would have fitted.
+- A call counts for the day on which it was charged, even if its answer arrives on the next. An Execution's own cap never starts again. The deployment publishes when its day starts.
+- A call sent again is a new call, with a charge of its own.
+
+**What a refusal does.** It answers one call, and changes nothing in the Execution. Only an accepted `fail` ends the Execution.
+
+- A [factory-run program](effects.md#terms) whose call is refused proposes `fail`, with the limit as the reason. Actions still outstanding follow [ending with work outstanding](lifecycle.md#ending-with-work-outstanding).
+- A Runtime written by hand decides for itself what to do. Its further calls are refused all the same.
+- The widget shows the visitor a message the builder wrote, and never the internal reason.
+
+**Cases.**
+
+| Situation | Answer |
+| --- | --- |
+| The last call that fits returns an answer that finishes the work | The Execution completes. A limit ends only an Execution that needs a call it does not cover |
+| The key's hard stop refuses every call while a conversation waits for its visitor | The conversation goes on waiting. If its visitor writes the next day, it continues |
+| The hard stop refuses every call while an action waits for a yes | The action is not touched. When the yes arrives, it can still be admitted and sent. If the program then needs a model call that does not fit, the Execution ends as `FAILED`, and the record still shows what the action did |
+| A program is refused a call and crashes before its `fail` is accepted | Its Activation runs again ([deciding permission before replacing work](recovery.md#deciding-permission-before-replacing-work)) and asks again. If the call fits by then, for example because a new day has started, the work goes on |
 
 **Open choices.** None.
 
@@ -284,9 +323,10 @@ These are rules for the deployment's gateway, the factory's agent loop and the w
 | Repeat of accepted input, even after the Execution ended or filled its mailbox | The stored answer and the Event's current disposition |
 | New ordinary input to a terminal Execution | Refuse; it is not queued |
 | Mailbox at declared capacity | Refuse at ingress |
-| Widget request from a site the key does not allow, or beyond the key's rate limit | Refuse; nothing is created or accepted |
+| Widget request from a site the key does not allow | Refuse; nothing is created or accepted |
+| Request beyond a rate limit | Turned away before any lookup; nothing is recorded, and a repeat under the same key stays safe |
 | New create request after the key's spending cap for the day is reached | Refuse until the next day; open conversations go on, up to the hard stop |
-| The key's hard stop is reached | The gateway refuses every further model call of that key's Executions until the next day |
-| An Execution reaches its own spending cap | The gateway refuses further model calls; a factory-built agent ends as `FAILED`, with the reason |
+| A model call does not fit in what is left of the Execution's cap, or of the key's hard stop for the day | The gateway refuses it; a factory-run program then ends as `FAILED`, with the reason |
 | Create request through a publishable key | An Execution of the key's one published blueprint, and a visitor token that reaches only that Execution |
-| Visitor token used for another Execution | The same answer as for an Execution that does not exist |
+| Visitor token used for another Execution, or with another publishable key | The same answer as for an Execution that does not exist |
+| Decision on an action through a visitor token | Accepted only where the blueprint names the visitor as the approver and policy allows it |
