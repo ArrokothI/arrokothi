@@ -89,8 +89,8 @@ Parts I to III treat the Runtime as a box that answers questions. Part IV opens 
 
 Part V returns to the reporting team from the opening. They build, test and publish version 4 of the blueprint. Then the book follows what happens when people use it, and ends with the two Mondays on which one version gives way to the next.
 
-18. [Building a blueprint](18-building-a-blueprint.md): what a blueprint holds, how a change is tested, and the functions behind every screen.
-19. [Using and improving it](19-using-and-improving-it.md): how people reach a published blueprint, and how it gets better.
+18. [Building a blueprint](18-building-a-blueprint.md): a program and its limits, one blueprint using another, and how a change is tested.
+19. [Using and improving it](19-using-and-improving-it.md): running it as a service or a library, how people reach a blueprint, and how it gets better.
 
 ## Shorter routes
 

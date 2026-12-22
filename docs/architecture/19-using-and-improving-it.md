@@ -1,30 +1,43 @@
 # 19. Using and improving it
 
-*Deploying, watching and improving*
+*Running, watching and improving*
 
-Monday of week 38, 09:00. Week 37 completed last Wednesday, on v3. The report application now asks for week 38's report, and this one will run v4. This last chapter answers how people reach a published blueprint, how the team looks after the work it does, and how the blueprint gets better.
+Monday of week 38, 09:00. Week 37 completed last Wednesday, on v3. The report application now asks for week 38's report, and this one will run v4. This last chapter answers who runs ArrokothI, how people reach a published blueprint, how the team looks after the work it does, and how the blueprint gets better.
 
-## Three ways in
+## Two ways to run it
 
-Publishing froze v4. It did not make anyone use it. To **deploy** a version is to give its file to a deployment and open a way in for requests. The team deployed v4 last Tuesday, right after publishing it. There are three ways in:
+Something has to run the [Kernel](01-starting-a-report.md) and the agents. There are two ways, and they differ in who is in charge of the processes.
 
-| Way in | Who sends the requests | How the Kernel learns who is asking | Where the agent runs |
-| --- | --- | --- | --- |
-| An API | An application's own code, such as the report application | A secret key that the application keeps on its server | In the deployment |
-| A **widget**, a chat window on a web page | A visitor's browser | A key that anyone may see, described below | In the deployment |
-| A library | An application, from inside its own process | The application's own code says so | In the application's process, with the application's database |
+**As a service**, ArrokothI runs as a program of its own, next to the applications that use it. It can run on a laptop, on a company's own server or in a cloud. Applications reach it by sending requests to its API, so they can be written in any language. The reporting team runs it this way.
 
-With a library, the application's process does both jobs from [chapter 17](17-where-it-runs.md): it is the [Kernel Worker](17-where-it-runs.md) and the [Execution Host](17-where-it-runs.md). The [Kernel](01-starting-a-report.md)'s rules are the same for all three.
+**As a library**, ArrokothI is a part of the application's own code. The application decides which of its processes make the Kernel's decisions and which run the agents, the two jobs from [chapter 17](17-where-it-runs.md). One process can do everything. Or the web server only creates [Executions](01-starting-a-report.md), a few other processes make the rest of the Kernel's decisions, and the agents run in containers. Every process that makes a Kernel decision uses the same database. This way suits an application that already has its own servers, sign-in and database, and wants ArrokothI to fit into them.
 
-The report application uses the API. Its request for week 38 looks like [chapter 1](01-starting-a-report.md)'s. It names *Weekly report* v4 and carries the request key `week-38`. The Kernel creates a new [Execution](01-starting-a-report.md), and v4 is its [Definition](01-starting-a-report.md) for good.
+| | As a service | As a library |
+| --- | --- | --- |
+| Who starts and stops the processes | Whoever runs the service | The application |
+| How a request arrives | Over the API | As a call in the application's code |
+| How the Kernel learns who is asking | The service checks a key | The application says so, from its own sign-in |
+| Whose database | The service's | The application's |
+
+The Kernel and its rules are the same in both. The service is itself built on the library, so moving from one to the other changes no blueprint.
+
+Either way, the same parts can be replaced. A different framework needs a [Driver](16-adapting-a-framework.md). A new kind of action needs an [operation](04-publishing-the-report.md) and a [trusted adapter](04-publishing-the-report.md). [Policy](05-the-editor-approves.md) is the deployment's own, and so is the place where the agents run.
+
+With a library, the application is in charge of everything around the Kernel. It could also go around the Kernel, for example by changing the Kernel's tables itself or by handing an agent a key. Nothing in a library can prevent that. The promises in this book then no longer cover that work.
+
+## From published to used
+
+Publishing froze v4. It did not make anyone use it. To **deploy** a version is to give it to a deployment, so that new work can start with it. The team deployed v4 last Tuesday, right after publishing it.
+
+The report application's request for week 38 looks like [chapter 1](01-starting-a-report.md)'s. It names *Weekly report* v4 and carries the request key `week-38`. The Kernel creates a new Execution, and v4 is its [Definition](01-starting-a-report.md) for good. The request also carries a secret key, which tells the service that the report application is asking. The application keeps that key on its server.
 
 ### A key that anyone may see
 
-A small business has a blueprint of its own. Its agent takes a visitor's inquiry, shows a summary, and emails the summary to the business once the visitor confirms it. The business adds the agent to its website by pasting a short snippet into the page.
+Some requests come straight from strangers. A small business has a blueprint whose agent takes a visitor's inquiry, shows a summary, and emails the summary to the business once the visitor confirms it. The business puts the agent on its website as a **widget**, a ready-made chat window. The widget runs in the visitor's browser and calls the service's API from there.
 
-Whoever opens the page can read that snippet. So the widget cannot carry a secret. It carries a **publishable key**, which is safe to show because it can do so little. It starts conversations with one published blueprint, from the websites the business listed. It has a rate limit, and a limit on what it may spend each day. Each conversation has a spending limit of its own too.
+Whoever opens the page can read what is in it. So the widget cannot carry a secret. It carries a **publishable key**, which is safe to show because it can do so little. It starts conversations with one published blueprint, from the websites the business listed. It has a rate limit, and a limit on what it may spend each day. Each conversation has a spending limit of its own too.
 
-Each conversation is an Execution. When the Kernel creates it, the visitor's browser gets a **visitor token**, which reaches that one conversation and no other. When the business deploys a newer version, the snippet stays as it is. New conversations start with the newer version, and open ones keep theirs.
+Each conversation is an Execution. When the Kernel creates it, the visitor's browser gets a **visitor token**, which reaches that one conversation and no other. When the business deploys a newer version, the website stays as it is. New conversations start with the newer version, and open ones keep theirs.
 
 Here is what someone could try, and what stops them:
 
@@ -48,7 +61,7 @@ Each time, the visitor sees a message the business wrote, such as a number to ca
 
 ## The team looks after week 38
 
-The **operator inbox** is the team's daily view of its Executions. It is a [recipe](18-building-a-blueprint.md) like any other. Whatever a person does in it is a function call, and the Kernel checks that person's permission for each one.
+The **operator inbox** is the team's daily view of its Executions. Like every screen, it only calls [functions](18-building-a-blueprint.md), and the Kernel checks the person's permission for each call.
 
 | What the inbox shows | What a person with permission can do |
 | --- | --- |
@@ -65,7 +78,7 @@ Now suppose the publication service never answers, and the Kernel has no reliabl
 Over the next weeks, the editor sends the same correction again and again: put the largest region first.
 
 1. **The assistant proposes.** A team member asks the assistant how to improve the blueprint. With that person's permissions, it reads the recent Executions and finds the repeated correction. It proposes two calls. One changes the instructions, and the other saves one of those weeks as a new [scenario](18-building-a-blueprint.md).
-2. **The scenarios check.** Before the change is kept, every saved scenario runs with it. A change that puts the regions in order and gets a total wrong would show up here. All of them pass, and the team accepts.
+2. **The scenarios check.** Before the change is kept, every saved scenario runs with it. A change that puts the regions in order and gets a total wrong would show up here. All of them pass, the [card](18-building-a-blueprint.md) stays the same, and the team accepts.
 3. **Two Mondays.** On Tuesday of week 41, the team publishes and deploys v5. Week 41's report is still in progress. It keeps v4 to its end, as week 37 kept v3. On Monday of week 42, the application asks for the next report, and that one starts with v5.
 
 ```text
@@ -86,8 +99,9 @@ This is the picture from the [opening](README.md), a few weeks later.
 ## Easy to confuse
 
 - **Publishing and deploying a version.** Publishing v5 freezes it. Deploying v5 lets new work start with it. Neither one touches work already in progress.
-- **The factory and the deployment.** The factory keeps the blueprints. The deployment keeps the keys, the conversations and the Kernel's records. They can be installed together or apart. When they are apart, week 38 goes on even while the factory is switched off, because a published version is a complete file.
+- **The factory and the deployment.** The factory keeps the blueprints. The deployment keeps the keys, the conversations and the Kernel's records. They can be installed together or apart. When they are apart, week 38 goes on even while the factory is switched off, because a published version is complete in itself.
+- **A widget and a way to run ArrokothI.** The widget is only a chat window that calls the API. An application can build its own window instead, on the same API or on the library.
 
 You can now follow a report all the way round. It starts from a blueprint, it leaves a record of what it did, and that record helps the team make the next version. That is ArrokothI from end to end. The rules pages hold the exact decisions behind each chapter.
 
-**Exact rules:** [the factory function catalog](factory/catalog.md), and [accepting a request through a website widget](rules/requests.md#accepting-a-request-through-a-website-widget).
+**Exact rules:** [the factory function catalog](factory/catalog.md), [accepting a request through a website widget](rules/requests.md#accepting-a-request-through-a-website-widget), and [running as a service or a library](rules/hosts.md#rules-for-running-as-a-service-or-a-library).

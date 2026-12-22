@@ -11,6 +11,7 @@ This catalog lists every public function of ArrokothI's version 1: the execution
 5. **Names** are `noun.verb`, in the same form as the Python API, with the HTTP route derived from them.
 6. **The factory and the execution layer meet only here.** The factory reaches the execution layer only through this catalog's functions, and the execution layer runs a published blueprint version from its own self-contained file. Model keys and run data stay with the execution layer. So the factory and the place agents run can be installed together or apart without a redesign.
 7. **A factory-built agent holds no keys.** The keys its tools use stay with the execution layer's trusted adapters. The agent loop offers its model only the tools its blueprint declares, and its model calls turn on none of the model provider's own tools, such as web search. So it acts outside only through those tools. Model calls go through the execution layer, which meters them against the deployment's spending caps.
+8. **A blueprint's card is made from its limits.** The card lists the outside actions, each with its fixed arguments and whether it needs approval, the other blueprints it uses, and its spending cap. The factory makes it from the published content. Neither the author nor a model writes it. It says that a blueprint cannot do anything else only when the factory's agent loop or the factory's workflow steps run the whole program. For a blueprint that brings code, in a Skill or as its program, it says that only isolated execution can hold the code to the list.
 
 ## User stories
 
@@ -44,7 +45,7 @@ These functions are the thin layer's whole public surface. The factory calls the
 
 ## Factory: building blueprints (level 3)
 
-A blueprint is the versioned description of an agent or workflow; a published blueprint version is what `execution.create` pins. Version 1 blueprints do not nest; nesting arrives with child Executions (see [Later](#later)).
+A blueprint is the versioned description of an agent or workflow; a published blueprint version is what `execution.create` pins. Version 1 blueprints do not use one another; that arrives with child Executions (see [Later](#later)).
 
 | Function | What it does | Defaults | Why | Version |
 | --- | --- | --- | --- | --- |
@@ -62,6 +63,7 @@ A blueprint is the versioned description of an agent or workflow; a published bl
 | `blueprint.connect` | Connects workflow steps, with an optional condition. | linear order | CrewAI, Google ADK | later; v1 workflows are linear |
 | `blueprint.validate` | Reports what stops a draft from running. | — | S2 | v1 |
 | `blueprint.publish` | Freezes the draft as a new immutable version. Running Executions keep the version they started with. | — | S1; Agenerateor | v1 |
+| `blueprint.card` | Shows what a version or a draft may do, in plain words, and what changed since another version. | compared with the last published version | S2, S8; *ours* | v1, proposed |
 | `blueprint.versions` | Lists versions and shows the difference between two. | — | S2 | v1 |
 | `blueprint.export` / `blueprint.import` | Writes or reads a blueprint as a file. | — | Dify, n8n | later |
 
@@ -87,9 +89,9 @@ Each recipe calls only the functions above. The UI shows the calls it is about t
 | `template.use` | `blueprint.create` followed by the calls stored in a template, such as Agenerateor's lead-collection presets. | S1 |
 | `assistant.improve` | The assistant proposes edits to a draft; `test.run` must not regress before they are applied. It reads Executions only with the permissions of the person who asked. | S2; Agenerateor |
 | `operator.inbox` | The builder's daily view: `execution.list` and `execution.inspect` for recent work, `approval.list` and `approval.decide` for waiting actions, `effect.resolve_unknown` for uncertain ones, `execution.cancel` to stop one. | S1 |
-| `publish_and_share` | `blueprint.validate`, `test.run`, `blueprint.publish`, `deploy.endpoint`, `deploy.embed`. | S2; Dify and Langflow publish and share, but validation and tests in the same action are *ours* |
+| `publish_and_share` | `blueprint.validate`, `test.run`, `blueprint.card`, `blueprint.publish`, `deploy.endpoint`, `deploy.embed`. | S2; Dify and Langflow publish and share, but validation and tests in the same action are *ours* |
 
 ## Later
 
-Kept out of version 1 until a story moves to v1: nested blueprints (a workflow step that runs an agent, an agent that calls a workflow), which arrive with child Executions; messages between agents and shared state (S4, S5), world events (S5), exposing a blueprint over A2A or as an MCP server, retry and durability settings shown to builders, checkpoint replay, and graph workflows. Also later: sharing, browsing and copying blueprints on a hosted factory (S8), one install hosting many businesses with their own settings and limits (S6), voice conversations (S7), and running a blueprint inside an app's own process.
+Kept out of version 1 until a story moves to v1: one blueprint using another (a workflow step that runs an agent, an agent that calls a workflow), each use a child Execution of an exact version; a blueprint whose program is a developer's own code; messages between agents and shared state (S4, S5), world events (S5), exposing a blueprint over A2A or as an MCP server, retry and durability settings shown to builders, checkpoint replay, and graph workflows. Also later: sharing, browsing and copying blueprints on a hosted factory (S8), one install hosting many businesses with their own settings and limits (S6), voice conversations (S7), and using ArrokothI as a library in an application's own processes.
 
