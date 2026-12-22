@@ -66,6 +66,7 @@ A chapter may leave a rule out. It may not state a rule more broadly than its ru
 - A chapter's answer to its own question never depends on a later chapter. A later chapter may own a condition the story assumes ("suppose it has"), but the step states the plain rule the reader needs now.
 - A chapter mentions a mechanism only if the reader needs it, and then shows how it fits what the chapter describes. A mechanism that seems to contradict a step (a token the Kernel never stores, yet sends again) is explained in the same place, never hedged with "for example".
 - A security claim names every condition it rests on. "The publication service needs a key, and the agent holds none, so it cannot publish directly", not "the agent holds no keys, so it cannot act outside". "Hard to guess" is not "cannot be obtained".
+- **A chapter explains the idea, not the screens.** What a thing is, why it exists and what follows from it belong in the chapter. Which button does what, what a screen shows, which default is filled in and the names of functions belong in the [catalog](../architecture/factory/catalog.md) or in the UI itself. If a sentence would change when a screen is redesigned, it does not belong in a chapter.
 
 ### Names arrive before they are used
 

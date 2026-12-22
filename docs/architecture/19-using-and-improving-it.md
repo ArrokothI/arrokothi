@@ -51,33 +51,21 @@ Here is what someone could try, and what stops them:
 
 ### When a spending limit is reached
 
-A busy day can reach these limits even when nobody means harm. This is what happens at each:
+When the key reaches its limit for the day, new conversations are refused until the next day. Open ones go on, so that a stranger who floods the widget cannot cut off visitors in the middle of a conversation. That leaves a gap: a program could open a thousand cheap conversations first, and then use them all. So the key also has a **hard stop**, a higher limit after which the open ones get no more model calls either.
 
-- **The key's limit for the day.** New conversations are refused until the next day. Open ones go on, each within its own limit. Otherwise a stranger who floods the widget could cut off visitors in the middle of a conversation.
-- **The hard stop.** Letting open conversations go on leaves a gap. A program could open a thousand of them while they still cost almost nothing, and then use them all. So the key has a second, higher limit for the day, twice the first unless the business changes it. When it is reached, the gateway refuses every model call made for that key until the next day.
-- **A conversation's own limit.** The gateway refuses the agent's next model call. The agent cannot go on, so it proposes `fail`, and the conversation ends as [`FAILED`](03-waiting-for-the-editor.md). The record says why. After a hard stop, an open conversation ends the same way at its next model call.
-
-Each time, the visitor sees a message the business wrote, such as a number to call.
+A conversation that reaches its own limit ends as [`FAILED`](03-waiting-for-the-editor.md), and the record says why. Each time, the visitor sees a message the business wrote, such as a number to call.
 
 ## The team looks after week 38
 
-The **operator inbox** is the team's daily view of its Executions. Like every screen, it only calls [functions](18-building-a-blueprint.md), and the Kernel checks the person's permission for each call.
+Agents work without anyone watching, but three things still need a person: an action that waits for a yes, an action whose result is unknown, and an Execution that is [held](11-a-machine-restarts.md). The factory brings them together in one place, for every report the team is responsible for. Seeing something there does not mean being allowed to decide it. On Tuesday, week 38's agent proposes its publication, and the team sees it waiting. But [policy](05-the-editor-approves.md) asks for the editor's yes, so nobody else can give it.
 
-| What the inbox shows | What a person with permission can do |
-| --- | --- |
-| Recent Executions and their states, with the reason for any that is [held](11-a-machine-restarts.md) | Open one and follow what it did, or cancel it |
-| Actions waiting for a yes, each with its exact request | Approve or refuse |
-| Actions whose result is unknown | Record what they found out |
-
-On Tuesday, week 38's agent proposes its publication, and the action appears in the inbox. The team member who sees it there cannot approve it. Policy asks for the editor's yes, and the editor gives it in the report application, as in [chapter 5](05-the-editor-approves.md).
-
-Now suppose the publication service never answers, and the Kernel has no reliable way to ask it ([chapter 12](12-the-service-may-have-published.md)). The inbox shows the publication as unknown. A team member who is allowed to read the service's own records looks there, and finds that the page went live at 09:02. They record that, with the page's address. The Kernel adds it to the record as new evidence, with their name, and keeps the earlier "unknown". Had they only failed to find the page, the result would have stayed unknown.
+Now suppose the publication service never answers, and the Kernel has no reliable way to ask it ([chapter 12](12-the-service-may-have-published.md)). The team sees the publication as unknown. A team member who is allowed to read the service's own records looks there, and finds that the page went live at 09:02. They record that, with the page's address. The Kernel adds it to the record as new evidence, with their name, and keeps the earlier "unknown". Had they only failed to find the page, the result would have stayed unknown.
 
 ## From version 4 to version 5
 
 Over the next weeks, the editor sends the same correction again and again: put the largest region first.
 
-1. **The assistant proposes.** A team member asks the assistant how to improve the blueprint. With that person's permissions, it reads the recent Executions and finds the repeated correction. It proposes two calls. One changes the instructions, and the other saves one of those weeks as a new [scenario](18-building-a-blueprint.md).
+1. **The assistant proposes.** A team member asks the assistant how to improve the blueprint. With that person's permissions, it reads the recent Executions and finds the repeated correction. It proposes new instructions, and proposes to save one of those weeks as a new [scenario](18-building-a-blueprint.md).
 2. **The scenarios check.** Before the change is kept, every saved scenario runs with it. A change that puts the regions in order and gets a total wrong would show up here. All of them pass, the [card](18-building-a-blueprint.md) stays the same, and the team accepts.
 3. **Two Mondays.** On Tuesday of week 41, the team publishes and deploys v5. Week 41's report is still in progress. It keeps v4 to its end, as week 37 kept v3. On Monday of week 42, the application asks for the next report, and that one starts with v5.
 
