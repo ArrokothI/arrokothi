@@ -16,7 +16,7 @@ On this page, an *action* is Kernel-mediated work, unless a sentence calls it na
 | Intent | A logical action's accepted obligation to perform or route the work later. It is not evidence that the work ran. |
 | Admission | The ordered decision that authorizes one concrete action attempt ([chapter 4](../04-publishing-the-report.md)). |
 | Action attempt | One invocation of a logical action through a trusted adapter ([chapter 4](../04-publishing-the-report.md)). A [Runtime attempt](../10-two-workers-one-question.md), an effort to answer an Activation, is a different thing. |
-| Trusted adapter | The deployment's code that holds the keys for an outside service and makes the calls the Kernel admitted ([chapter 17](../17-where-it-runs.md)). |
+| Trusted adapter | The deployment's code that holds the keys for an outside service and makes the calls the Kernel admitted ([chapter 4](../04-publishing-the-report.md)). |
 | Action-dispatch ownership | The right to admit and send actions in one dispatch domain. A domain has one owner at a time, and its *dispatch epoch* says which. |
 | Settlement | Accepting authenticated evidence about one action attempt, and recording its observation for the Runtime ([chapter 4](../04-publishing-the-report.md)). A refusal at [admission](#admitting-an-action-attempt) settles the intent itself, with no action attempt. |
 | Reconciliation | Querying or inspecting existing external work, through a trusted path, to resolve uncertainty ([chapter 12](../12-the-service-may-have-published.md)). |
@@ -67,14 +67,14 @@ The rules that follow from it:
 - Whether a property the schema does not name is refused is the schema's own declaration. A closed object refuses it.
 - The certainty declaration fixes what evidence can establish about certainty. An operation with no safe query or retry can still establish success or failure through authenticated evidence from the original action attempt, even when it arrives late.
 - Without trustworthy evidence, the result stays unknown, however the Kernel records it.
-- An operation keeps its identity when it is shown under a friendlier label. A [projection](../15-what-the-model-sees.md) may show `publish_report` as "Publish this week's report", and the caller still invoked `publish_report`.
+- An operation keeps its identity when it is shown under a friendlier label. The [tools a model is shown](../15-what-the-model-sees.md) may include `publish_report` as "Publish this week's report", and the caller still invoked `publish_report`.
 - A published blueprint version pins the versions of the operations it uses, so a label cannot change meaning during an Execution ([W14](../../plan/withdrawn.md#w14)).
 
 **Cases.**
 
 | Situation | Answer |
 | --- | --- |
-| A resource, a service or a Skill | None is an operation. A resource is acted on rather than called. A [service](../core/runtime-patterns.md#service-and-interaction-template) is a private implementation behind selected operations. A [Skill](../14-inside-a-runtime.md) packages instructions. Treating any of them as an operation would put permission and evidence on the wrong object |
+| A resource, a service or a Skill | None is an operation. A resource is acted on rather than called. A service is a private implementation behind selected operations. A [Skill](../14-inside-a-runtime.md) packages instructions. Treating any of them as an operation would put permission and evidence on the wrong object |
 | One Activation proposes several operations, or many Activations name one operation over time | Both are allowed. The Activation is the exchange; the operation is the kind of work |
 | An implementation later enforces more schema features | Allowed. A feature it does not enforce is refused, never approximated |
 
@@ -113,7 +113,7 @@ The rules that follow from it:
 | --- | --- |
 | A Runtime calls the service natively and reports the call afterward | Not a Kernel-mediated action. No later report turns a native call the Kernel never saw into one |
 | The Runtime produces draft 3 | Draft 3 is an [Emission](../06-the-team-follows-along.md), output the Runtime produced, and the Kernel admits nothing for it. Asking the publication service to publish draft 3 is the Effect |
-| A read of governed data | It can be an Effect, admitted and settled like any other ([state service contract](../core/context-and-memory.md#state-service-contract)). Not every read must be one. A read the deployment leaves native stays native, with its access owner declared, and no rule on this page applies to it |
+| A read of governed data | It can be an Effect, admitted and settled like any other ([state service contract](runtime-patterns.md#rules-for-shared-state)). Not every read must be one. A read the deployment leaves native stays native, with its access owner declared, and no rule on this page applies to it |
 | A question to a person, a child or a message forced into an operation | Never. Each binds facts an operation schema has no place for: who may answer, who stays answerable for the new work, what counts as send success |
 | A replaced Runtime attempt submits an Outcome that carries an Effect | Refused with the rest of that Outcome. The [attempt token](exchange.md#the-attempt-token) fences the whole acceptance, Effect intents included |
 

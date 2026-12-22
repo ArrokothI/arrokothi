@@ -37,8 +37,8 @@ This page serves [chapter 2, Who writes the report](../02-who-writes-the-report.
 - So the Kernel cannot tell whether a saved value can still be resumed. The Driver answers that question.
 - [Agent and Workflow](../14-inside-a-runtime.md) are patterns for building a Runtime, not kinds the Kernel can see. No such label appears anywhere in the Kernel's model.
 - A Runtime is not a language runtime, such as a Python interpreter or a JavaScript engine.
-- A Runtime is not the process it runs in. The process that runs Runtime code plays the role of an [Execution Host](../core/hosts-and-resources.md#execution-host), a different concept with a different owner. One machine can run several such processes.
-- A Runtime is not the helpers it runs inside itself. Those are [local workers](../core/runtime-patterns.md#local-worker). A local worker is neither a child Execution (an Execution owned by another Execution) nor a Kernel Worker.
+- A Runtime is not the process it runs in. The process that runs Runtime code plays the role of an [Execution Host](hosts.md#rules-for-process-roles), a different concept with a different owner. One machine can run several such processes.
+- A Runtime is not the helpers it runs inside itself. Those are [local workers](runtime-patterns.md#rules-for-local-work). A local worker is neither a child Execution (an Execution owned by another Execution) nor a Kernel Worker.
 
 ### The Driver
 
@@ -224,7 +224,7 @@ What the token is not:
 - Only an accepted takeover replaces the token. So between a lease lapsing and that decision, nothing about the token stops the original attempt's Outcome from being accepted.
 - **It is not a lock on anything physical.** It locks no native session, no filesystem and no other Execution's shared state.
 - A fenced-out attempt may keep running native code, and keep touching a native session, for hours. It cannot make the Kernel believe any of it.
-- Single-writer acceptance decides only whose write becomes accepted state. [Shared mutation](../core/hosts-and-resources.md#shared-mutation) remains its own problem with its own owner.
+- Single-writer acceptance decides only whose write becomes accepted state. [Shared mutation](hosts.md#rules-for-shared-mutation) remains its own problem with its own owner.
 
 A superseded attempt may still hold live native work. So authorizing a takeover needs a separate guarantee from the Driver: that native continuation is exclusive, or otherwise safe to replace.
 

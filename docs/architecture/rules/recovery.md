@@ -43,7 +43,7 @@ The rules that follow from it:
 - A Driver's [support record](../16-adapting-a-framework.md) declares which of the forms the Driver uses. Code whose whole continuation fits in the first form needs neither of the others.
 - Every stored form of progress is pinned to what can interpret it: the Definition and Runtime contract versions that creation fixed, before the first progress existed ([creating an Execution](requests.md#creating-an-execution)). The Runtime contract version also fixes the format progress is stored in ([W14](../../plan/withdrawn.md#w14)).
 - A change to either version can make stored progress unusable. It can also leave progress that still decodes cleanly while meaning something new ([the Runtime contract](exchange.md#the-runtime-contract)). So compatibility is checked before restored progress runs ([checking compatibility](#checking-compatibility)).
-- Progress does not have to contain the work. It must carry enough to continue. Everything else can be named, through a reference such as an [artifact reference](../core/hosts-and-resources.md#artifact-reference), instead of held.
+- Progress does not have to contain the work. It must carry enough to continue. Everything else can be named, through a reference such as an [artifact reference](hosts.md#rules-for-artifact-references), instead of held.
 
 <a id="progress-cases"></a>**Cases.**
 
@@ -256,7 +256,7 @@ The rules that follow from it:
 - Matching versions is necessary for continuing, not sufficient ([the Runtime contract](exchange.md#the-runtime-contract)).
 - An approval is meaningful only under the operation version it was given for ([migrating progress](#migrating-progress)).
 - The evidence that pending actions, callbacks, checkpoints and routes need is retained for their supported recovery period ([retaining records](evidence.md#retaining-records)). Deleting it follows [deleting retained data](evidence.md#deleting-retained-data).
-- Cancellation, physical stop and cleanup remain separate ([cancelling an Execution](lifecycle.md#cancelling-an-execution)). [Capacity, cancellation and retention](../core/hosts-and-resources.md#capacity-cancellation-and-retention) owns resource cleanup.
+- Cancellation, physical stop and cleanup remain separate ([cancelling an Execution](lifecycle.md#cancelling-an-execution)). [Capacity, cancellation and retention](hosts.md#rules-for-capacity-cancellation-and-cleanup) owns resource cleanup.
 
 **Cases.**
 
@@ -340,7 +340,7 @@ These are rules for the Runtime, its Driver and the native store that holds chec
 - State that can be forked does not by itself make repeated tool calls safe.
 - A locator for a mutable session stays a locator. It is never advertised as a snapshot.
 - A native snapshot retains all the state its engine requires, where it applies: graph position, output filter, pending forms, resources and executable associations.
-- Restoring serialized configuration does not recreate a live resource client ([resource binding and attachment](../core/hosts-and-resources.md#resource-binding-and-attachment)).
+- Restoring serialized configuration does not recreate a live resource client ([rules for resources](hosts.md#rules-for-resources)).
 - A Runtime may rebuild its continuation by deterministically re-running its own durable history, instead of loading a memory snapshot. Its Driver pins the relevant history boundary and compatible code.
 - That Driver proves that re-running repeats no unrecorded external action.
 - A transcript, a filesystem snapshot or a bare native workflow ID is not enough on its own.

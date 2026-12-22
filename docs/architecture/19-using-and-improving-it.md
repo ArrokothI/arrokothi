@@ -27,6 +27,8 @@
 
 **Easy to confuse.** The factory and the run location can be the same installation or different ones. The book describes them apart; the [roadmap](../plan/roadmap.md#where-agents-run) says which arrangement each version installs.
 
+**Writer's notes.** Chapter 17 no longer says how the ways in map onto its processes, so say it here. With a widget or an API key, the site calls a separate deployment. With a library inside the app, the app's own process is both Kernel Worker and Execution Host, and the app supplies the database.
+
 **Exact rules.** The [factory function catalog](factory/catalog.md).
 
 **Sources.** [The factory page](factory/README.md), [the function catalog](factory/catalog.md), its stories S6, S7 and S9, [where agents run](../plan/roadmap.md#where-agents-run).

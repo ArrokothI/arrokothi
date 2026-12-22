@@ -56,9 +56,9 @@ The rules that follow from it:
 - Recursive Definitions are legal.
 - A credit is consumed once per accepted creation, and is never refunded when the child finishes. Otherwise a Definition that spawns one child, waits for it, then spawns another would return to full credit every time.
 - Descendants subdivide the root's allowance.
-- A logical active-child slot is released exactly once, at the child's terminal disposition. A physical compute slot needs its own [release evidence](../core/hosts-and-resources.md#capacity-cancellation-and-retention).
+- A logical active-child slot is released exactly once, at the child's terminal disposition. A physical compute slot needs its own [release evidence](hosts.md#rules-for-capacity-cancellation-and-cleanup).
 - A child receives explicit values or authorized references. It never receives its owner's private mailbox, credentials, Runtime store or transcripts.
-- [State handoff](../core/context-and-memory.md#notes-and-handoff) selects the inherited information and a separate writable frame. A child's results do not implicitly copy its notes back.
+- [State handoff](runtime-patterns.md#rules-for-what-the-work-keeps) selects the inherited information and a separate writable frame. A child's results do not implicitly copy its notes back.
 
 **Cases.**
 

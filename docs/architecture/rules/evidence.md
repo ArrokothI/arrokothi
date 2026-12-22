@@ -28,7 +28,7 @@ This page states the exact decisions behind [chapter 13, What the record proves]
 
 - input [batch](../03-waiting-for-the-editor.md) → accepted [progress](../02-who-writes-the-report.md) → proposed action → policy and [consent](../05-the-editor-approves.md) → [action attempt](../04-publishing-the-report.md) → evidence;
 - the [child](../07-asking-others.md) or request the Execution awaits;
-- the current uncertainty, and the [cleanup owner](../core/hosts-and-resources.md#backpressure-and-cleanup-debt).
+- the current uncertainty, and the [cleanup owner](hosts.md#rules-for-capacity-cancellation-and-cleanup).
 
 The rules that follow from it:
 
@@ -109,7 +109,7 @@ The rules that follow from it:
 - Pending actions, callbacks, checkpoints and routes retain the evidence their supported recovery period needs.
 - Neither a pin nor a tombstone implies unlimited retention, replay, or anonymity of hashes.
 - [Retaining output](output.md#retaining-output) applies these rules to output. [Answering a repeated request](requests.md#answering-a-repeated-request) applies them to stored answers.
-- Cleanup of resources follows [capacity, cancellation and retention](../core/hosts-and-resources.md#capacity-cancellation-and-retention).
+- Cleanup of resources follows [capacity, cancellation and retention](hosts.md#rules-for-capacity-cancellation-and-cleanup).
 
 **Cases.**
 
@@ -136,7 +136,7 @@ The rules that follow from it:
 
 - Deletion is never silent. Something that can no longer be proven says so. It never returns an empty answer that reads like proof that nothing happened.
 - A repeat whose stored answer is no longer kept cannot silently create another consequential action. [Answering a repeated request](requests.md#answering-a-repeated-request) states the published behavior: fresh intentional input, or an explicit refusal.
-- Authorized retrieval of history can feed a Runtime's context, without turning raw journals into an agent's memory ([views and retrieval](../core/context-and-memory.md#views-and-retrieval)).
+- Authorized retrieval of history can feed a Runtime's context, without turning raw journals into an agent's memory ([views and retrieval](runtime-patterns.md#reading-and-sending)).
 - A summary keeps its source and the limits of what it omits. It cannot replace [exact consent](authority.md#binding-exact-consent).
 
 **Cases.**
