@@ -76,7 +76,7 @@ The plain version is a small build of the core rules. The kills and seven direct
 | --- | --- | --- |
 | [Creating an Execution](../architecture/rules/requests.md#creating-an-execution) and [repeated requests](../architecture/rules/requests.md#answering-a-repeated-request) | The same request twice, then with changed content | One Execution. The changed request is refused |
 | [All of an Outcome or none of it](../architecture/rules/exchange.md#all-of-it-or-none-of-it) | A kill in the middle of the transaction | Nothing was saved, and the work ran again |
-| [The attempt token](../architecture/rules/exchange.md#the-attempt-token) | A replaced attempt answers late. The current one answers twice | The late answer is refused. The repeat adds nothing |
+| [The attempt token](../architecture/rules/exchange.md#rules-for-the-attempt-token) | A replaced attempt answers late. The current one answers twice | The late answer is refused. The repeat adds nothing |
 | [Exact consent](../architecture/rules/authority.md#binding-exact-consent) | A yes to something else, and a request changed after it was shown | Neither is sent |
 | [Admission](../architecture/rules/effects.md#admitting-an-action-attempt) and [reconciliation](../architecture/rules/effects.md#reconciling-an-unknown-result) | Kills before, during and after the send, and four kinds of bad reply | Never two emails. "Unknown" where nobody could know |
 | [The limit on re-runs](../architecture/rules/recovery.md#deciding-permission-before-replacing-work) | A process that dies every time | Held, with the reason, after the first run and three re-runs |

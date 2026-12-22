@@ -1,6 +1,6 @@
 # Rules: children and messages
 
-This page states the exact decisions behind [chapter 7, Asking others](../07-asking-others.md): creating a child, routing its result, detaching it, ending an owner while a child is live, replacing a child, sending a message and accepting a reply. Questions to people follow [human input requests](waits.md#human-input-requests).
+This page states the exact decisions behind [chapter 7, Asking others](../07-asking-others.md): creating a child, routing its result, detaching it, ending an owner while a child is live, replacing a child, sending a message and accepting a reply. Questions to people follow [human input requests](waits.md#opening-a-human-input-request).
 
 ## Terms
 
@@ -217,7 +217,7 @@ The rules that follow from it:
 
 The rules that follow from it:
 
-- A request's expiry is a fourth duration, separate from [the three clocks](waits.md#the-three-clocks). A wait timing out does not close the request. The request expiring does not by itself end a wait.
+- A request's expiry is a fourth duration, separate from [the three clocks](waits.md#rules-for-the-three-clocks). A wait timing out does not close the request. The request expiring does not by itself end a wait.
 - Expiry bounds how long the requester treats the answer as still owed. It does not prove that the peer did no work.
 - Reply content can still be wrong.
 - `reply_and_ask` is optional. Two ordered operations are the baseline. A compound atomic API would need tested close-old, open-new and deliver semantics, and cannot invent a reply expectation without a new request record.

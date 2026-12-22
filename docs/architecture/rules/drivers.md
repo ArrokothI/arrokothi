@@ -63,6 +63,7 @@ A support record names the versions it covers, and answers every row with a decl
 4. The trusted adapter makes the call and establishes the result.
 5. A later Activation carries the matching Event, and the Driver hands it to the native continuation that is waiting for it.
 
+- If another Event wakes the Runtime while the call still waits, such as a person's message, the Driver first closes the open call with a provisional result, for example "Not sent. It waits for a person's yes". Many frameworks take no new input while a call has no result. The provisional result is text for the model. It settles nothing, and the action's real result is handed over later as new input.
 - A hook that runs after a tool has executed prevents nothing.
 - Nested tools, fallbacks, caches, delegation, terminals and code execution are inspected before the claim is made. Each is a path around the sequence.
 - A hook may reword a result for the model. It cannot change the recorded result: a failure in gentler words is still a failure.
@@ -124,7 +125,7 @@ Each outside thing has more than one honest meaning here. The adapter chooses on
 | MCP resource | A native or application resource, or a read through the Kernel | Access owner, version, retention |
 | MCP prompt | A template with parameters | That it is untrusted; its parameters; that it grants nothing |
 | MCP task, or an outside job | A handle inside one action, or a managed native job | Submission identity, endpoint, account, recovery, cancellation, state mapping |
-| MCP elicitation | Native or application input, or a [human input request](waits.md#human-input-requests) | One party that resumes, schema, expiry, an authenticated respondent |
+| MCP elicitation | Native or application input, or a [human input request](waits.md#opening-a-human-input-request) | One party that resumes, schema, expiry, an authenticated respondent |
 | A2A service or agent card | A chosen service whose inside stays hidden | Endpoint, authentication, supported interactions |
 | A2A task, message or artifact | An Execution, a turn or a deliverable | Lifetime apart from session, typed result, pause and unknown, access |
 | HTTP, a queue or a webhook | Transport | Authentication, where an identity is valid, retries, acceptance, ordering |
@@ -149,6 +150,7 @@ Each outside thing has more than one honest meaning here. The adapter chooses on
 | A gap in support | Written as "unsupported" |
 | A native tool that stays native | Recorded as native |
 | A tool call through the Kernel | Paused before it runs; Effect in an Outcome; result handed back by a later Activation |
+| A message arrives while such a call waits | The Driver closes the call with a provisional result, and hands over the real one when it comes |
 | A native retry of such a call | A new Effect. The support record says whether such retries are turned off, matched by a key or outside the Driver's control |
 | A native "succeeded" with a person still to answer | A pause, not a completion |
 | A native cancel is acknowledged | Proves no process and no outside work stopped |

@@ -19,7 +19,7 @@ This page states the rules behind [chapter 17, Where it runs](../17-where-it-run
 
 - Kernel Worker and Execution Host are roles, not services or machines. One process may hold both.
 - Stopping a Kernel Worker destroys no accepted record. Any other Kernel Worker that reaches the same store continues.
-- When several Kernel Workers share a store, a [scheduler lease](waits.md#scheduler-lease) limits who advances an Execution now. It never decides whose answer counts. The [attempt token](exchange.md#the-attempt-token) does.
+- When several Kernel Workers share a store, a [scheduler lease](waits.md#scheduler-lease) limits who advances an Execution now. It never decides whose answer counts. The [attempt token](exchange.md#rules-for-the-attempt-token) does.
 - Connections between separate processes are authenticated, so that neither side can be impersonated.
 - Two processes on one machine share its memory, disk and network. A claim that one role survives the other names what enforces it, such as different hosts or limits per process.
 - A Runtime can outlive its Kernel Worker, and a Kernel Worker can outlive its Runtime. A deployment that separates them tests both, and tests a network partition between them.
@@ -143,7 +143,7 @@ These apply when the deployment builds on an engine that provides storage, timer
 - the versions it was tested with, the storage it runs on and the failures it covers;
 - how long each kind of record is kept ([retaining records](evidence.md#retaining-records));
 - its recovery limits: how often one Activation may be re-executed, and what happens when no Driver for a version is left ([recovery](recovery.md#deciding-permission-before-replacing-work));
-- that it shuts workers down during a wait, if it does ([what a wait means and holds](waits.md#what-a-wait-means-and-holds));
+- that it shuts workers down during a wait, if it does ([what a wait means and holds](waits.md#rules-for-what-waiting-means));
 - capacity limits, and who is responsible for cleanup;
 - for each Runtime, whether execution is trusted or isolated, and what the tests covered.
 

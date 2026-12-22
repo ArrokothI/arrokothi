@@ -14,7 +14,7 @@ From the architecture, version 1 builds:
 
 - An [Execution](../architecture/01-starting-a-report.md) that can be created, given input, inspected and cancelled, with a stable identity and a retry-safe creation request.
 - [Outcome acceptance](../architecture/rules/exchange.md#accepting-an-outcome) as one decision: progress, acknowledged input, output, Effect intents and the next step commit together or not at all.
-- Waiting for a message, for one approval, or for whichever of the two comes first, including a [human input request](../architecture/rules/waits.md#human-input-requests) that is answered once.
+- Waiting for a message, for one approval, or for whichever of the two comes first, including a [human input request](../architecture/rules/waits.md#opening-a-human-input-request) that is answered once.
 - The effect chain: an accepted intent, [exact approval](../architecture/rules/authority.md#binding-exact-consent), dispatch, then a result or an honest "unknown", and reconciliation when the result is unknown.
 - An agent that can still talk while its action waits for approval (owner decision 2026-12-22). A new message wakes it, and it answers. If the message is a correction ("wait, my number is wrong"), one Outcome [withdraws](../architecture/rules/effects.md#withdrawing-an-action) the waiting action and proposes a corrected one, which needs its own yes. An agent can withdraw only an action of its own Execution, and only before it is admitted.
 - A pinned [Definition](../architecture/01-starting-a-report.md): a [blueprint version](../architecture/rules/requests.md#creating-an-execution), which is a published version or the frozen copy that a preview runs.
@@ -25,7 +25,7 @@ From the architecture, version 1 builds:
 - Factory-run programs that stop after each Outcome, so a crash during a wait loses no work. A hand-written Runtime may keep working while its Execution is `WAITING` (owner decision 2026-12-21).
 - Agents that are safe to put on a public website (owner decision 2026-12-19):
   - **Public entry.** A widget uses a publishable key, tied to one published blueprint and the sites allowed to use it. Each visitor gets a token that reaches only their own Execution, and can approve in it only what the blueprint leaves to the visitor. New conversations and open ones have separate rate limits. Each Execution and each key per day has a spending cap. When a key's daily cap is reached, new conversations are refused until the next day and open ones go on. A hard stop, by default twice the daily cap, bounds what the open ones can still spend that day. The gateway charges each model call before sending it, so neither an Execution's cap nor the hard stop is passed. An Execution that needs a call these limits do not cover ends as failed, with the reason ([rules](../architecture/rules/requests.md#rules-for-spending-caps), owner decision 2026-12-22).
-  - **Keys stay with the execution layer.** A factory-run program holds no key for an outside service, the model provider's included. Trusted adapters hold them. The agent loop offers the model only the blueprint's tools, each a declared operation, and turns on none of the model provider's own tools. Model calls go through the execution layer, which charges them against the spending caps.
+  - **Keys stay with the execution layer.** A factory-run program holds no key for an outside service, the model provider's included. Trusted adapters hold them. The agent loop offers the model only the blueprint's tools, each a declared operation, and one control that takes back an action not yet admitted. It turns on none of the model provider's own tools. Model calls go through the execution layer, which charges them against the spending caps.
   - **No code from a Skill.** The model reads a Skill's instructions and files. Version 1 runs none of its scripts, because it has no sandbox to run them in.
   - **Fixed arguments.** A blueprint can fix some of a tool's arguments, such as the recipient of an email. The agent fills in only the rest, and the Kernel refuses a proposal that changes a fixed one.
   - **Safe rendering.** The widget shows no remote images from the agent's replies, and links only to allowed domains.
@@ -63,7 +63,7 @@ Each import needs the license review in [AGENTS.md](../../AGENTS.md) before it i
 
 | Need | Candidate | Where it is used |
 | --- | --- | --- |
-| Atomic commits and conditional writes | PostgreSQL transactions, with no durable-workflow engine on top | [atomic decisions](../architecture/rules/exchange.md#decisions-the-kernel-commits-atomically) |
+| Atomic commits and conditional writes | PostgreSQL transactions, with no durable-workflow engine on top | [atomic decisions](../architecture/rules/exchange.md#rules-for-decisions-the-kernel-commits-atomically) |
 | Agent loop, pausing on a tool call and resuming with its result, conversation state | Pydantic AI | [mediated tool sequence](../architecture/rules/drivers.md#rules-for-a-tool-call-that-goes-through-the-kernel) |
 | Tool argument and result validation | jsonschema | [value and schema fidelity](../architecture/rules/drivers.md#rules-for-keeping-values-and-schemas-intact) |
 | Canonical JSON for hashing approved payloads | an RFC 8785 (JCS) library | [values](../architecture/rules/values.md#comparing-two-values) |
@@ -90,10 +90,10 @@ It ran on 2026-12-22, before the build. It asked three questions on S1's path, w
 What follows for the build:
 
 - Postgres comes first. SQLite has to pass the same kill tests before version 1 promises it.
-- The rules pass has to write three things:
-  - Which Event ends a wait on an Effect. The rules leave it open today, and S1 cannot finish without it.
-  - How an Outcome withdraws a waiting action, and what the agent is told when the action was admitted first.
-  - That the agent loop may offer the model this one control besides the blueprint's tools. It sends nothing.
+- The spike found three gaps in the rules, which now state:
+  - [which Events end a wait for an Effect](../architecture/rules/waits.md#waiting-for-an-effect);
+  - [how an Outcome withdraws a waiting action](../architecture/rules/effects.md#withdrawing-an-action), and what the agent is told when the action was admitted first;
+  - that the agent loop may offer the model [this one control](../architecture/rules/catalog.md#rules) besides the blueprint's tools.
 - The model decides whether a message is a correction. The build has to test that with a real model, because the spike used a scripted one. If the model misses a correction, the old action keeps waiting.
 
 ### How it is tested
@@ -111,10 +111,10 @@ These stay on their pages as goals. Each comes in when a story needs it.
 | --- | --- | --- |
 | Child Executions in the smaller form: spawn, wait, cancel, account for required results, a spawn budget. Blueprints that use one another arrive with them | S4, S5 | [children](../architecture/rules/children.md#creating-a-child) |
 | Messages between Executions, likely through A2A | S4, S5 | [addressed messages](../architecture/rules/children.md#sending-a-message) |
-| Waits on other alternatives than a message and one approval, and wait timeouts | a story with a deadline on one wait | [waits](../architecture/rules/waits.md#declaring-a-wait) |
-| Steering an agent while it works (owner's idea, 2026-12-22). Whoever sends a message chooses when the agent reads it: after its current work, which is how version 1 works; after the current step; or at once, dropping the model call under way. For the last two, the agent ends its Activation early with `continue`, and the next one carries the message. The [spike](../research/2026-12-durability-spike.md#1-does-a-paused-pydantic-ai-run-survive-a-kill) tried both. Neither takes back an action already sent. The builder sets the default, and website visitors get no choice | a story with an agent that works for minutes, such as S4 | [the next exchange](../architecture/rules/exchange.md#retry-takeover-and-the-next-exchange) |
+| Waits on other alternatives than a message and one approval, and wait timeouts | a story with a deadline on one wait | [waits](../architecture/rules/waits.md#what-a-wait-may-name) |
+| Steering an agent while it works (owner's idea, 2026-12-22). Whoever sends a message chooses when the agent reads it: after its current work, which is how version 1 works; after the current step; or at once, dropping the model call under way. For the last two, the agent ends its Activation early with `continue`, and the next one carries the message. The [spike](../research/2026-12-durability-spike.md#1-does-a-paused-pydantic-ai-run-survive-a-kill) tried both. Neither takes back an action already sent. The builder sets the default, and website visitors get no choice | a story with an agent that works for minutes, such as S4 | [the next exchange](../architecture/rules/exchange.md#rules-for-a-retry-a-takeover-and-a-new-exchange) |
 | Resumable output subscriptions | live dashboards or replay | [output](../architecture/rules/output.md#answering-a-read-of-output) |
-| Several Kernel Workers, and taking over work from one that has gone silent | load beyond one process | [attempt token](../architecture/rules/exchange.md#the-attempt-token) |
+| Several Kernel Workers, and taking over work from one that has gone silent | load beyond one process | [attempt token](../architecture/rules/exchange.md#rules-for-the-attempt-token) |
 | Runtimes outside the process: remote jobs, exposing blueprints over A2A | a remote Runtime | [Driver](../architecture/rules/recovery.md#rules-for-a-drivers-recovery-contract) |
 | Isolated Execution through an imported sandbox | running untrusted code | [containment](../architecture/rules/hosts.md#what-an-isolation-claim-tests) |
 | Managed resources: reattachment, cleanup, capacity | sandboxes or workspaces | [resources](../architecture/rules/hosts.md#rules-for-resources) |

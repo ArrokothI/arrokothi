@@ -15,7 +15,7 @@ What a Runtime keeps to itself, such as a model's context or a workflow's variab
 
 **When it applies.** A request, an Outcome or evidence carries a value to the Kernel.
 
-**What the Kernel checks, in order.** The first two checks happen while the value is read, before it is expanded in memory.
+**What the Kernel checks, in order.** The Kernel checks a value once, when it arrives. The first two checks happen while the value is read, before it is expanded in memory.
 
 1. **Its size.** Each value stays within the size limit the deployment publishes, and within any other limit it publishes, such as how deeply a value may be nested. A value over a limit is refused. It is never cut to fit.
 2. **Its form.** A value is `null`, a boolean, a finite number, a string, or an array or object of values. These are refused, not repaired:

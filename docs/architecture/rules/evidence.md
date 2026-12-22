@@ -75,7 +75,7 @@ The rules that follow from it:
 
 - A recovery-held `RUNNING` Execution visibly shows its reason and its permitted next actions ([deciding permission before replacing work](recovery.md#deciding-permission-before-replacing-work)).
 - A terminal Execution with a live remote action shows that obligation.
-- Inspection never exposes the [attempt token](exchange.md#the-attempt-token) ([W10](../../plan/withdrawn.md#w10)).
+- Inspection never exposes the [attempt token](exchange.md#rules-for-the-attempt-token) ([W10](../../plan/withdrawn.md#w10)).
 - Owning a child does not expose the child's private native prompts, notes or resource metadata.
 
 **Cases.**

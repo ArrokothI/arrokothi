@@ -15,7 +15,7 @@ This page states the exact decisions behind [chapter 11, A machine restarts](../
 | Recovery | Reconstructing accepted state, and then, if the phase contract allows it, continuing the same logical work ([chapter 11](../11-a-machine-restarts.md)). |
 | Reattachment | Reconnecting to a native job that already exists. |
 | Re-execution | Performing the same exchange again: the same Activation, with the same pinned progress and batch, starting from the state that progress holds or names in a checkpoint ([chapter 11](../11-a-machine-restarts.md)). |
-| Takeover | Replacing a [Runtime attempt](../10-two-workers-one-question.md) with a new one at the same Activation, with a new [attempt token](exchange.md#the-attempt-token) ([chapter 10](../10-two-workers-one-question.md)). |
+| Takeover | Replacing a [Runtime attempt](../10-two-workers-one-question.md) with a new one at the same Activation, with a new [attempt token](exchange.md#rules-for-the-attempt-token) ([chapter 10](../10-two-workers-one-question.md)). |
 | Recovery-held | The condition of an Execution whose unresolved Activation goes no further for now, because no way of continuing can be shown safe or the re-execution limit is reached. |
 | Restart-from-input | Starting a new, explicitly authorized Execution, linked by causation to the original. It does not continue the original. |
 | Execution History | The Kernel's record of its own decisions and observations for one Execution ([chapter 11](../11-a-machine-restarts.md)). |
@@ -25,7 +25,7 @@ This page states the exact decisions behind [chapter 11, A machine restarts](../
 
 **When it applies.** The Kernel accepts progress in an Outcome, and hands it back in a later Activation.
 
-**What the Kernel checks, in order.** The steps of [accepting an Outcome](exchange.md#accepting-an-outcome) and of [sending an Activation](exchange.md#before-sending). The Kernel never reads the progress itself.
+**What the Kernel checks, in order.** The steps of [accepting an Outcome](exchange.md#accepting-an-outcome) and of [sending an Activation](exchange.md#sending-an-activation). The Kernel never reads the progress itself.
 
 **What it commits.** With the accepted Outcome:
 
@@ -42,7 +42,7 @@ The rules that follow from it:
 - A progress record keeps the three forms visibly distinct. Packed into one opaque value, nobody could tell which promise a given continuation makes.
 - A Driver's [support record](../16-adapting-a-framework.md) declares which of the forms the Driver uses. Code whose whole continuation fits in the first form needs neither of the others.
 - Every stored form of progress is pinned to what can interpret it: the Definition and Runtime contract versions that creation fixed, before the first progress existed ([creating an Execution](requests.md#creating-an-execution)). The Runtime contract version also fixes the format progress is stored in ([W14](../../plan/withdrawn.md#w14)).
-- A change to either version can make stored progress unusable. It can also leave progress that still decodes cleanly while meaning something new ([the Runtime contract](exchange.md#the-runtime-contract)). So compatibility is checked before restored progress runs ([checking compatibility](#checking-compatibility)).
+- A change to either version can make stored progress unusable. It can also leave progress that still decodes cleanly while meaning something new ([the Runtime contract](exchange.md#rules-for-the-runtime-contract)). So compatibility is checked before restored progress runs ([checking compatibility](#checking-compatibility)).
 - Progress does not have to contain the work. It must carry enough to continue. Everything else can be named, through a reference such as an [artifact reference](hosts.md#rules-for-artifact-references), instead of held.
 
 <a id="progress-cases"></a>**Cases.**
@@ -101,7 +101,7 @@ The rules that follow from it:
 
 - The Runtime creates the native state, in a native store the Kernel does not own.
 - The native store and the Kernel's store share no transaction. So a checkpoint must exist before the Outcome that names it is proposed.
-- It must not be collected while acceptance is still pending, or while an accepted reference still names it. An accepted reference lasts only as long as the progress that holds it is kept, so this rule ends when [retention](evidence.md#retaining-records) of that progress ends.
+- It must not be collected while acceptance is still pending, or while an accepted reference still names it. An accepted reference lasts only as long as the progress that holds it is kept, so this rule ends when [retention](evidence.md#retaining-records) of that progress ends. A checkpoint that is still in use, or that supported recovery can still require, is kept all the same.
 - [Rules for publishing a checkpoint](#rules-for-publishing-a-checkpoint) state what every implementation guarantees across that gap.
 - A reference counts as a checkpoint only if what it points at cannot change without the Kernel accepting anything.
 - So a session ID is a checkpoint only if the session's contents cannot advance independently of accepted progress. Otherwise it is a locator, whatever the field that holds it is called.
@@ -128,7 +128,7 @@ The rules that follow from it:
 
 **What the Kernel checks, in order.**
 
-1. **Reconstruct the accepted records,** including [readiness](waits.md#readiness) and unresolved obligations.
+1. **Reconstruct the accepted records,** including [readiness](waits.md#terms) and unresolved obligations.
    - This job is mechanical. Every accepted decision is in durable storage ([W12](../../plan/withdrawn.md#w12)).
    - [Reconstructing what a crash interrupted](#reconstructing-what-a-crash-interrupted) states what each interrupted pair of facts leaves.
 2. **Establish what continuing needs,** all of these:
@@ -136,7 +136,7 @@ The rules that follow from it:
    - compatible Runtime contract and Definition versions ([checking compatibility](#checking-compatibility));
    - the resources the work requires;
    - the principal binding;
-   - current authority and disclosure permission. If current policy forbids showing the pinned input again, [the four limits](exchange.md#four-limits) apply.
+   - current authority and disclosure permission. If current policy forbids showing the pinned input again, the exchange is held, refused or explicitly abandoned ([sending an Activation](exchange.md#sending-an-activation)).
 3. **Apply the phase contract.** The Driver's contract for the exact native phase decides how the work may continue. The Kernel alone never decides it, and a lapsed lease never decides it.
 
    | Way to continue | What it does | Only when |
@@ -147,7 +147,7 @@ The rules that follow from it:
    - The deployment publishes how many times one Activation may be re-executed. The Kernel counts takeovers, because it cannot see whether a replacement ever started. At that limit, the Execution is recovery-held with that reason. Otherwise, an Activation that crashes its own worker would be run, and paid for, after every restart.
    - A phase contract may instead allow continuation only in the same process.
    - Where no way of continuing can be shown safe, the phase contract holds or refuses. The Execution is then recovery-held.
-4. **Only after permission is established, authorize the replacement.** The takeover replaces the old Runtime attempt's token, so that attempt can no longer commit ([retry, takeover and the next exchange](exchange.md#retry-takeover-and-the-next-exchange)).
+4. **Only after permission is established, authorize the replacement.** The takeover replaces the old Runtime attempt's token, so that attempt can no longer commit ([retry, takeover and the next exchange](exchange.md#rules-for-a-retry-a-takeover-and-a-new-exchange)).
    - The old host's return is answered in [reconstructing what a crash interrupted](#reconstructing-what-a-crash-interrupted): its Kernel writes are rejected, and its native mutation is excluded or the takeover refused.
 
 **What it commits.** The recovery decision, in the Execution History: the permitted way to continue, with the takeover where the work is replaced; or a hold, with its reason and permitted next steps.
@@ -173,7 +173,7 @@ The rules that follow from it:
 | Situation | Answer |
 | --- | --- |
 | [Chapter 11](../11-a-machine-restarts.md): the machine running the worker restarts during A3 | Week 37 stays `RUNNING` in A3. Revision 2, the mailbox, and A3 with its batch are all in durable storage. The agent's unsaved work on A3 may be lost. These steps decide whether the work on A3 is reattached to, re-executed from revision 2, or held |
-| Only the Kernel's process restarts, and the agent keeps working on A3 | The Runtime attempt and its token are unchanged. The Kernel can still recognize that token, so A3's Outcome with it can be accepted ([the attempt token](exchange.md#the-attempt-token)). A3 is not sent to another worker only because it has no answer yet |
+| Only the Kernel's process restarts, and the agent keeps working on A3 | The Runtime attempt and its token are unchanged. The Kernel can still recognize that token, so A3's Outcome with it can be accepted ([the attempt token](exchange.md#rules-for-the-attempt-token)). A3 is not sent to another worker only because it has no answer yet |
 | The Kernel's process and the worker restart together, or are one process | The same steps apply. The accepted records are there, and the unsaved native work may be lost. The new process may itself host the replacement Runtime attempt. That a new process has started does not prove that the old one has ended, so the phase contract still decides |
 | A scheduler lease lapses | Recovery inspection and reassignment become eligible. Nothing is replaced until these steps establish permission |
 | The phase contract declares that an exchange in this phase reaches nothing outside the Runtime except model calls and new draft objects in the Runtime's own store, which nothing reads unless an accepted Outcome names them, and the application has accepted the cost of repeating those | Re-execution is safe. A replacement Runtime attempt gets the same Activation, the same pinned progress and the same batch. An Outcome from the old Runtime attempt is refused if it ever submits one, unless it exactly repeats an answer already accepted ([accepting an Outcome](exchange.md#accepting-an-outcome)) |
@@ -193,7 +193,7 @@ The rules that follow from it:
 | Interrupted between | Required reconstruction or decision |
 | --- | --- |
 | Accepting input and notifying the scheduler | Recover the input and its readiness together |
-| The [dispatch intent](exchange.md#before-sending) and sending | Keep the Activation and its batch unchanged. The Driver's contract decides whether to send again |
+| The [dispatch intent](exchange.md#sending-an-activation) and sending | Keep the Activation and its batch unchanged. The Driver's contract decides whether to send again |
 | A native submit succeeding and saving its handle | Query by the submit identity committed before submission. Otherwise the result is unknown |
 | Writing a candidate checkpoint and accepting the Outcome | Accepted progress stays unchanged. The candidate may be orphaned |
 | The Runtime finishing and the Kernel accepting its Outcome | Nothing was accepted, so the Activation is still unanswered. The Driver [submits the same Outcome again](exchange.md#the-two-directions-of-translation) if it still has it. Otherwise [deciding permission](#deciding-permission-before-replacing-work) applies |
@@ -201,7 +201,8 @@ The rules that follow from it:
 | Admitting an action and its send or result | Reconcile a possible execution under the action rules ([reconciling an unknown result](effects.md#reconciling-an-unknown-result)) |
 | Committing a settlement and notifying the wake | Recover the Event and its readiness |
 | A child creation intent and fulfilling the child and its link | Fulfill the one child identity, its correlation and its budget debit, idempotently ([creating a child](children.md#creating-a-child)) |
-| A terminal result and the acknowledgment of its routing or delivery | Deliver again under the recorded obligation, with the same identity ([routing a child's result](children.md#routing-a-childs-result)) |
+| A terminal result and the acknowledgment of its routing to another Execution | Route it again under the recorded obligation, with the same identity ([routing a child's result](children.md#routing-a-childs-result)) |
+| Sending accepted output to a person or an outside service, and learning the result | An action like any other: reconcile first, and send again only where [retrying an action](effects.md#retrying-an-action) allows it ([rules for a channel adapter](output.md#rules-for-a-channel-adapter)) |
 | Closing a parent and its supervision follow-up | Recover the exact child, the policy, the accountable owner and the control or routing obligation, without reactivating the terminal parent ([ending an owner while a child is live](children.md#ending-an-owner-while-a-child-is-live)) |
 | A takeover and the old host's return | Reject the old Runtime attempt's Kernel writes. Exclude its native mutation, or refuse the takeover |
 | Resuming and finding code, a checkpoint or a resource missing | Hold, explicitly migrate, or fail. Never present empty state as restored |
@@ -253,7 +254,7 @@ What a claim shows:
 
 The rules that follow from it:
 
-- Matching versions is necessary for continuing, not sufficient ([the Runtime contract](exchange.md#the-runtime-contract)).
+- Matching versions is necessary for continuing, not sufficient ([the Runtime contract](exchange.md#rules-for-the-runtime-contract)).
 - An approval is meaningful only under the operation version it was given for ([migrating progress](#migrating-progress)).
 - The evidence that pending actions, callbacks, checkpoints and routes need is retained for their supported recovery period ([retaining records](evidence.md#retaining-records)). Deleting it follows [deleting retained data](evidence.md#deleting-retained-data).
 - Cancellation, physical stop and cleanup remain separate ([cancelling an Execution](lifecycle.md#cancelling-an-execution)). [Capacity, cancellation and retention](hosts.md#rules-for-capacity-cancellation-and-cleanup) owns resource cleanup.
@@ -315,9 +316,9 @@ The rules that follow from it:
 
 ## Rules for scheduler leases
 
-These are rules for a deployment, not a decision the Kernel makes. [The scheduler lease](waits.md#scheduler-lease) states what a lease's expiry proves, and [the three clocks](waits.md#the-three-clocks) keep a Driver's heartbeat and a provider's call timeout apart from it.
+These are rules for a deployment, not a decision the Kernel makes. [The scheduler lease](waits.md#scheduler-lease) states what a lease's expiry proves, and [the three clocks](waits.md#rules-for-the-three-clocks) keep a Driver's heartbeat and a provider's call timeout apart from it.
 
-- A `WAITING` Execution need not keep a dedicated worker, or a continuously renewed lease of its own. Whether its Runtime has stopped is a separate question ([what a wait means and holds](waits.md#what-a-wait-means-and-holds)).
+- A `WAITING` Execution need not keep a dedicated worker, or a continuously renewed lease of its own. Whether its Runtime has stopped is a separate question ([what a wait means and holds](waits.md#rules-for-what-waiting-means)).
 - The Kernel persists the wait, its deadline and the obligation to wake it. Work is claimed when a transition needs processing.
 - Whatever runs the Kernel Worker may lease a shard or a queue instead.
 - Lease granularity and renewal are deployment choices.

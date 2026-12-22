@@ -113,7 +113,10 @@ A rules page is read to look something up, so every page has the same layout. It
    - *What it commits:* the facts recorded together in that one decision.
    - *Cases:* a table of situation and answer, for the cases the steps do not make obvious.
    - *Open choices:* what this decision leaves to an implementation, in plain words. "None" if nothing is.
-4. **At a glance.** A closing table, situation to answer, for the whole page. Each row says no more and no less than its section; check the rows again whenever a section changes.
+4. **"Rules for …" sections,** after the decisions, for duties that are not a decision of the Kernel, such as what a Driver, a deployment or a Runtime has to do. Plain bullets or tables, with no steps.
+5. **At a glance.** A closing table, situation to answer, for the whole page. Each row says no more and no less than its section; check the rows again whenever a section changes.
+
+The [function catalog](../architecture/rules/catalog.md) is a list of functions, so it has tables instead of this layout.
 
 A rule appears on exactly one rules page. Another page that needs it links to it.
 

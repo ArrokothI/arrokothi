@@ -129,7 +129,7 @@ The rules that follow from it:
 - Native output presentation cannot rewrite trusted evidence.
 - One yes covers one logical action, including its safe further action attempts while the yes is still valid. It does not cover the next action that looks the same.
 - Ordinary feedback and standing intent are not exact consent. Approving "Plan A" need not approve its eventual recipient and payload.
-- An answer to a [human input request](waits.md#human-input-requests) is an observation, not exact consent.
+- An answer to a [human input request](waits.md#opening-a-human-input-request) is an observation, not exact consent.
 - A result addressed to an Execution is not the consent of the principal the Execution acts for.
 - Multi-approver policy is optional.
 
@@ -154,9 +154,10 @@ The rules that follow from it:
 2. **The first decision is final.** The first decision for one action under one contract stands.
    - A separate later approval returns the original decision.
    - A separate later contrary decision also returns the original decision. A denial cannot later become an approval.
-3. **Concurrent approval and withdrawal** get an ordered outcome.
+3. **The request is still open.** A first decision on a request that was withdrawn or has expired is refused, with that reason. It is not recorded as consent.
+   - An approval and a [withdrawal](effects.md#withdrawing-an-action) at the same moment are ordered. If the approval came first and nothing is admitted yet, the withdrawal still stops the action.
 
-**What it commits.** The decision. A refusal closes the same dependency that an approval would.
+**What it commits.** The decision. A yes lets [admission](effects.md#admitting-an-action-attempt) go on, and tells the Execution nothing yet: the action's result will. A no closes the request, and an Event tells the Execution.
 
 The rules that follow from it:
 
@@ -185,7 +186,7 @@ The rules that follow from it:
 - Every further action attempt needs fresh admission and valid consent.
 - An implementation never holds a database transaction open across a call to a remote policy service.
 - Local accepted policy facts are immediately consistent with the last accepted write to the store. A withdrawal of consent recorded in the same database is ordered by its transaction ([W7](../../plan/withdrawn.md#authority-machinery)).
-- A correction message does not retract an action. To promise retraction, the application withdraws the named pending action, or invalidates its consent or resource binding, before admission.
+- A correction message does not retract an action. To promise retraction, the named pending action is [withdrawn](effects.md#withdrawing-an-action), or its consent or resource binding is invalidated, before admission.
 - After admission, the application reports "may have acted" and uses [reconciliation](effects.md#reconciling-an-unknown-result) or compensation.
 - Revoking action permission does not erase evidence. Reconciliation reads need their own authorization from the service.
 
@@ -193,14 +194,14 @@ The rules that follow from it:
 
 | Situation | Answer |
 | --- | --- |
-| A user types "wait, not that recipient" | Ordinary input, which the Runtime may not read for a while. The send may already be admitted |
+| A user types "wait, not that recipient" | Ordinary input, which the Runtime may not read for a while. When it does, it can withdraw the action, if nothing has been admitted yet |
 | Consent is withdrawn after the action attempt was admitted | The action may have run. Its evidence stays |
 
 **Open choices.** None.
 
 ## Rules on exposure, mediation and native action
 
-These rules bound what any claim of prevention may say. [What the Kernel checks](exchange.md#what-the-kernel-checks) states the basics: the Kernel checks only what goes through it, and stopping an action the Runtime takes without asking needs mediation or physical isolation.
+These rules bound what any claim of prevention may say. [What the Kernel checks](exchange.md#the-kernel) states the basics: the Kernel checks only what goes through it, and stopping an action the Runtime takes without asking needs mediation or physical isolation.
 
 - Exposure is not a grant, and not a mandatory durable object. Showing a model that `publish_report` exists authorizes no publication.
 - Descriptor [disclosure](runtime-patterns.md#reading-and-sending) is itself authorized before metadata is ranked or sent to a model or search provider.
@@ -242,5 +243,6 @@ These rules bound what any claim of prevention may say. [What the Kernel checks]
 | A later approval or contrary decision | The first decision stands. The same request key with a changed decision is a conflict |
 | Revocation accepted before admission | Admission blocked |
 | Admission accepted before revocation | The action may still execute |
-| Correction message | Ordinary input; retracts nothing |
+| Correction message | Ordinary input; retracts nothing by itself |
+| A yes for a request that was withdrawn or has expired | Refused |
 | Exposure, telemetry, a model's refusal, retrieved text | Grant nothing, prevent nothing |

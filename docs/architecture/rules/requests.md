@@ -14,10 +14,10 @@ The names on this page fix what must be told apart, and on what basis. They neve
 | Stored answer | The answer the Kernel gave a request when it accepted it, including any revision or position that answer names. The Kernel keeps it with the request identity and the fingerprint. |
 | Authority scope | The authority a create request selects, such as `weekly-reports`. It is never the caller's whole list of permissions. |
 | Authority binding | What an [Execution](../01-starting-a-report.md) holds from creation on. It links the Execution to the [principals](../05-the-editor-approves.md) it acts for, and bounds what may be done on their behalf. [Principal and authority](authority.md#terms) owns its rules. |
-| Atomic decision | A set of facts the Kernel commits together or not at all. [Atomic decisions](exchange.md#decisions-the-kernel-commits-atomically) lists each kind. |
+| Atomic decision | A set of facts the Kernel commits together or not at all. [Atomic decisions](exchange.md#rules-for-decisions-the-kernel-commits-atomically) lists each kind. |
 | Acceptance position | The order of accepted facts within the record that owns them. It is enough to resume a read, and to say which of two decisions from the same authority came first. It is not a clock. |
-| Disposition | An [Event](../03-waiting-for-the-editor.md)'s own record of what has happened to it so far ([the mailbox](waits.md#the-mailbox)). |
-| Readiness | The Kernel's record that an Execution is due for another Activation ([readiness](waits.md#readiness)). |
+| Disposition | An [Event](../03-waiting-for-the-editor.md)'s own record of what has happened to it so far ([the mailbox](waits.md#rules-for-the-mailbox)). |
+| Readiness | The Kernel's record that an Execution is due for another Activation ([readiness](waits.md#terms)). |
 | Visitor token | The token returned when a create request arrives through a [publishable key](../19-using-and-improving-it.md). It reaches only the Execution that request created, and works only with that key. |
 | Spending cap | A limit on what model calls may spend. Each Execution has one, and each publishable key has one for each day. |
 | Hard stop | A second limit on what one publishable key's Executions may spend in a day, never lower than the key's spending cap. |
@@ -107,7 +107,7 @@ Where each created fact is read later:
 | Accepted at creation | Read later by |
 |---|---|
 | Execution ID | Every later request that names this Execution. Besides creating it, the application can do three things to an Execution: send it input, inspect it and cancel it |
-| Definition and Runtime contract versions | [Dispatch](exchange.md#before-sending), which pins them into every Activation, and [recovery](recovery.md#checking-compatibility), which checks them before restored progress runs |
+| Definition and Runtime contract versions | [Dispatch](exchange.md#sending-an-activation), which pins them into every Activation, and [recovery](recovery.md#checking-compatibility), which checks them before restored progress runs |
 | Authority binding | [Authority](authority.md), whenever this Execution asks for a mediated action |
 | Initial input | [Batch selection](waits.md#selecting-the-batch), because it sits in the mailbox as the first candidate for the first Activation |
 | Execution deadline, when set | The Execution's deadline timer, whose accepted expiry runs the same [cancellation](lifecycle.md#cancelling-an-execution) as an explicit request |
@@ -128,7 +128,7 @@ Where each created fact is read later:
 
 <a id="creation-open-choices"></a>**Open choices.** A create request has no Execution to target yet. Its request identity combines the caller's context with the request key, so two callers using the same key never collide, and its fingerprint covers the complete creation content. How the caller's context is carried, as one component or two and under what names, is for each implementation to settle. None of this introduces a new durable object, such as a stored "creation request scope". None of it fixes a wire format.
 
-This page's examples fill the caller's context with the caller's authenticated identity plus the selected authority scope. So the create request for week 37 is roughly (report application, `weekly-reports`, `week-37`). One request key used under two authority scopes then names two different create requests. That is one possible answer, not the rule. <!-- OPEN(implementation): how a Creation request ID carries the caller's context — as one component or two, and under what names. The architecture fixes only that the ID combines caller context with the creation key and covers the complete creation content; the spelling is settled by each implementation for itself. The in-process binding uses producer namespace plus the selected creation authority scope, recorded in BASELINE #request-identity-api; that spelling fixes no universal wire representation and introduces no "creation request scope" object. An implementation that settles a spelling: record its answer here as that implementation's choice, with a pointer to where it is written down, and leave this marker in place. Only a later decision to fix a spelling architecturally deletes it. open-choices.md §4 -->
+This page's examples fill the caller's context with the caller's authenticated identity plus the selected authority scope. So the create request for week 37 is roughly (report application, `weekly-reports`, `week-37`). One request key used under two authority scopes then names two different create requests. That is one possible answer, not the rule.
 
 ## Answering a repeated request
 
@@ -179,7 +179,7 @@ This page's examples fill the caller's context with the caller's authenticated i
 | A stored answer for an accepted Outcome that proposed publishing | It shows that the proposal was accepted. It proves nothing about whether anything was published. [Admission](effects.md#admitting-an-action-attempt), the decision that one attempt was authorized, and [settlement](effects.md#settling-an-action-attempt) record their own decisions. Each stored answer is evidence of its one decision; there is no single answer per Execution |
 | An exact repeat of an accepted Outcome arrives after policy changed | It gets the stored answer; [accepting an Outcome](exchange.md#accepting-an-outcome) owns that rule |
 
-**Open choices.** How a stored answer is represented and serialized, and how a request identity is hashed for lookup, are implementation choices. These rules fix only which decision a stored answer names, and what it is, and is not, evidence of. <!-- OPEN(implementation): stored-answer serialization (the old pages called it a receipt) and token representation, and how a request key is hashed for lookup. The architecture fixes only which decision a stored answer names and what it is evidence of; the representations are settled by each implementation for itself. The in-process binding's choice, recorded in BASELINE #request-identity-api: a receipt is a structured record of its boundary, an opaque token and the owning Execution's acceptance position, and lookup keys length-prefix each identity part rather than hashing it; that binding has no receipt serialization yet, and its choice fixes no universal representation. An implementation that settles any of them: record its answer here as that implementation's choice, with a pointer to where it is written down, and leave this marker in place. Only a later decision to fix a representation architecturally deletes it. open-choices.md §4; WS §2 -->
+**Open choices.** How a stored answer is represented and serialized, and how a request identity is hashed for lookup, are implementation choices. These rules fix only which decision a stored answer names, and what it is, and is not, evidence of.
 
 ## Sending input to an Execution
 
@@ -193,7 +193,7 @@ This page's examples fill the caller's context with the caller's authenticated i
    - This holds on a retry too.
    - This check comes before the input's record is consulted, because the record is part of what that caller may not see.
 2. **Answer a repeat** under [the same rule](#answering-a-repeated-request).
-   - The same request identity with the same fingerprint gets the stored answer, which names the same Event, together with the Event's current [disposition](waits.md#the-mailbox).
+   - The same request identity with the same fingerprint gets the stored answer, which names the same Event, together with the Event's current [disposition](waits.md#rules-for-the-mailbox).
    - A repeat of input already accepted is not new input. The checks in step 3 do not apply to it.
    - It is answered from the stored answer even after the Execution has ended or its mailbox has filled, for as long as the stored answer is kept.
    - The same request identity with a different fingerprint is refused as a conflict. It changes nothing already accepted.
@@ -206,7 +206,7 @@ This page's examples fill the caller's context with the caller's authenticated i
 **What it commits.** These facts commit together, as one decision:
 
 - the input's immutable content;
-- its trusted provenance, the ingress path it arrived through, which later decides its [source category](waits.md#which-arrivals-become-events);
+- its trusted provenance, the ingress path it arrived through, which later decides its [source category](waits.md#accepting-an-arrival-as-an-event);
 - its mailbox entry, as a new Event in the Execution's accepted order;
 - any readiness the arrival creates. Readiness arises when the Event ends a live [wait](../03-waiting-for-the-editor.md), and the same decision retires that wait;
 - the request identity, its fingerprint and the stored answer.
@@ -217,7 +217,7 @@ Because these facts commit together, a restart finds the Event and its readiness
 
 | Situation | Answer |
 | --- | --- |
-| Input the Execution accepted before it ended, and never processed | It is not refused after the fact. Under [lifecycle](lifecycle.md) it receives a [terminal disposition](waits.md#the-mailbox), which records that nobody will process it |
+| Input the Execution accepted before it ended, and never processed | It is not refused after the fact. Under [lifecycle](lifecycle.md) it receives a [terminal disposition](waits.md#rules-for-the-mailbox), which records that nobody will process it |
 | Authenticated evidence about an action the Execution started | It is not ordinary input. It updates the action's record under [actions](effects.md), and the Execution stays ended |
 
 **Open choices.** None.

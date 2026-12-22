@@ -1,6 +1,6 @@
 # Rules: states and finishing
 
-This page states the exact decisions behind the states of [chapter 3, Waiting for the editor](../03-waiting-for-the-editor.md), and behind [chapter 8, Finishing](../08-finishing.md): moving an Execution between states, cancelling it, answering an Outcome that lost to a cancellation, accepting completion, and ending with work outstanding. The three clocks, the Execution deadline among them, are in [input, waits and time](waits.md#the-three-clocks).
+This page states the exact decisions behind the states of [chapter 3, Waiting for the editor](../03-waiting-for-the-editor.md), and behind [chapter 8, Finishing](../08-finishing.md): moving an Execution between states, cancelling it, answering an Outcome that lost to a cancellation, accepting completion, and ending with work outstanding. The three clocks, the Execution deadline among them, are in [input, waits and time](waits.md#rules-for-the-three-clocks).
 
 ## Terms
 
@@ -29,7 +29,7 @@ This page states the exact decisions behind the states of [chapter 3, Waiting fo
 | From | Accepted decision | To |
 | --- | --- | --- |
 | (no Execution yet) | One atomic [creation](requests.md#creating-an-execution), with the initial input | `READY` |
-| `READY` | The [dispatch intent](exchange.md#before-sending) for the next Activation | `RUNNING` |
+| `READY` | The [dispatch intent](exchange.md#sending-an-activation) for the next Activation | `RUNNING` |
 | `RUNNING` | An Outcome proposing `continue` | `READY` |
 | `RUNNING` | An Outcome proposing `await` | `WAITING`, or `READY` if the wait ends at once |
 | `RUNNING` | An Outcome proposing `complete` | `COMPLETED` |
@@ -60,7 +60,7 @@ The rules that follow from it:
 - `RUNNING` means an Activation is unresolved: the Kernel recorded its dispatch intent and has accepted no Outcome for it. It does not mean a process is healthy.
 - A process that dies is not an accepted decision, so the Execution stays `RUNNING`.
 - Work lost that way can stay visibly [recovery-held](recovery.md#deciding-permission-before-replacing-work). It is still `RUNNING`, held with a reason that those allowed to inspect the Execution can read, because no way of continuing it can be shown to be safe.
-- `WAITING` exists only for an accepted dependency the Runtime declared on something the Kernel can observe ([what a wait means and holds](waits.md#what-a-wait-means-and-holds)).
+- `WAITING` exists only for an accepted dependency the Runtime declared on something the Kernel can observe ([what a wait means and holds](waits.md#rules-for-what-waiting-means)).
 - [Registering a wait](waits.md#registering-a-wait) decides whether an accepted `await` leads straight to `READY` instead, for example when what the wait needs is already in the mailbox.
 - A terminal state never reopens.
 - Running the same work again on purpose creates a new Execution, with a new ID. It does not move the old one out of its terminal state. [Recovery and re-execution](recovery.md#restarting-from-input) says how the new one points back at the old one.
@@ -93,7 +93,7 @@ The rules that follow from it:
 - `CANCELLED`;
 - the cancellation fence, at once. From then on the Kernel accepts no new progress and admits no action.
 
-The cancellation control path also gives every unprocessed Event a [terminal disposition](waits.md#the-mailbox), and ends any live wait ([what each way of ending a wait commits](waits.md#what-each-way-of-ending-a-wait-commits)).
+The cancellation control path also gives every unprocessed Event a [terminal disposition](waits.md#rules-for-the-mailbox), and ends any live wait ([what each way of ending a wait commits](waits.md#ending-a-wait)).
 
 The rules that follow from it:
 
@@ -177,6 +177,7 @@ The rules that follow from it:
 | Wednesday 09:00: A4 proposes completion with the page's address | The publication is settled, the *Sales figures* child completed, and the editor's request is closed. The Kernel accepts: week 37 is `COMPLETED` |
 | Chapter 8's variation: the publication result is still unknown when A4 proposes completion | Rejected, unless responsibility for it was explicitly transferred to a named durable owner that accepted it, or abandoned under policy |
 | An action was approved but not yet dispatched | Still pending, so it is not accounted for |
+| The Outcome that proposes completion also withdraws an action that waits for a yes | Rejected. The action has no known disposition yet. The Runtime withdraws it first, and completes once the Event about it has arrived |
 
 **Open choices.** None.
 
@@ -191,6 +192,7 @@ The rules that follow from it:
 The rules that follow from it:
 
 - Completion may not go ahead in the same situation, unless a named durable owner accepted responsibility for that work or policy explicitly abandoned it.
+- After `fail`, an action that still waits for a person's yes stays open, unless the failing Outcome [withdrew](effects.md#withdrawing-an-action) it. After a cancellation, nothing more is admitted.
 - Late trusted evidence updates its original action record. It does not reopen the Execution or replace its terminal result ([settling an action attempt](effects.md#settling-an-action-attempt)).
 - An owner that ends while a child is live follows [ending an owner while a child is live](children.md#ending-an-owner-while-a-child-is-live).
 
