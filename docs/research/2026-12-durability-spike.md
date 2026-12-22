@@ -92,7 +92,7 @@ These rules come from seven of the thirteen rules pages, and only from parts of 
 **What the rules still have to settle.** The build needs both:
 
 - **Which Event ends a wait on an Effect.** The rules [leave this open](../architecture/rules/waits.md#what-a-wait-may-name), but the lead-email path cannot finish without it. The spike let the action's result end the wait.
-- **What happens to a message that arrives while an action waits for approval.** The rules say how to withdraw an action, but not that this agent loop cannot read the message until the action is settled or withdrawn.
+- **What happens to a message that arrives while an action waits for approval.** The rules say how to withdraw an action, but not that this agent loop cannot read the message until the action is settled or withdrawn. Nor do they bring the withdrawal and the message to the agent together.
 
 ## Licenses
 

@@ -16,6 +16,7 @@ From the mental model, version 1 builds:
 - [Outcome acceptance](../architecture/core/exchange.md#outcome-acceptance) as one decision: progress, acknowledged input, output, Effect intents and the next step commit together or not at all.
 - Waiting for one input or one approval at a time, including a [human input request](../architecture/core/input-and-waits.md#human-input-requests) that is answered once.
 - The effect chain: an accepted intent, [exact approval](../architecture/core/authority.md#exact-action-consent), dispatch, then a result or an honest "unknown", and reconciliation when the result is unknown.
+- [Withdrawing an action](../architecture/rules/effects.md#withdrawing-an-action) that is still waiting for approval (owner decision 2026-12-22). Until such an action is settled, the agent loop cannot read a new message. So a visitor's correction ("wait, my number is wrong") would have to wait until someone decides on the email. Once the application withdraws it, the agent can read the correction and propose a new action, which needs its own yes.
 - A pinned [Definition](../architecture/core/execution.md#definition): a [blueprint version](../architecture/rules/requests.md#creating-an-execution), which is a published version or the frozen copy that a preview runs.
 - Recovery that restores accepted state first and holds an Execution visibly when continuing is not proven safe.
 - After a restart, the open Activation of a [factory-run program](../architecture/rules/effects.md#terms) runs again, as a new Runtime attempt with a new token (owner decision 2026-12-21). Such a program acts outside only through Effects in an accepted Outcome, so a repeat redoes model calls, reads and the program's own private work, and no outside action. Version 1 accepts paying for the model calls again. After three re-runs of one Activation, the Execution is [held](../architecture/rules/recovery.md#deciding-permission-before-replacing-work) with a visible reason.
@@ -90,7 +91,8 @@ What follows for the build:
 
 - Postgres comes first. SQLite has to pass the same kill tests before version 1 promises it.
 - The rules must say which Event ends a wait on an Effect. They leave it open today, and S1 cannot finish without it.
-- *Proposed, not decided:* version 1 lets an application [withdraw an action](../architecture/rules/effects.md#withdrawing-an-action) that is still waiting for approval. Without it, an agent cannot read a visitor's correction ("wait, my number is wrong") until someone has decided on the email.
+- The rules must also bring a withdrawal and the messages that were waiting to the agent together. Under [today's batch rule](../architecture/rules/waits.md#the-batch-after-a-wait) it gets the withdrawal alone, and could propose the same wrong email again before it reads the correction.
+- *Open:* who may withdraw. The operator can, from the inbox. Whether a visitor can, with a button in the widget, is not decided.
 
 ### How it is tested
 
