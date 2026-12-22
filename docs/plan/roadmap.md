@@ -1,0 +1,140 @@
+# Roadmap
+
+The [mental model](../articles/overview.md) describes what ArrokothI is meant to be. This page says which part of it each version builds, what it imports instead of building, and what comes later. Claims the mental model no longer makes are in [withdrawn claims](withdrawn.md).
+
+## Version 1
+
+**Goal.** The version 1 stories of the [factory catalog](../architecture/factory/catalog.md#user-stories) work end to end: a lead-collection agent (S1), an intake agent built from a description and improved against saved tests (S2), and an FAQ agent over uploaded documents (S3). The parts of S6, S7 and S9 that version 1 covers come with them: one business's assistant on its own website, reached by a snippet or an API key, on the builder's own install. The acceptance test is S1: the lead-collection agent rebuilt as a blueprint survives a restart without losing the lead, and its email is sent exactly once, after approval.
+
+**Target.** Four to six weeks from 2026-12-15 for the execution layer; the factory follows on top of it.
+
+### What version 1 promises
+
+From the mental model, version 1 builds:
+
+- An [Execution](../architecture/core/execution.md#execution) that can be created, given input, inspected and cancelled, with a stable identity and a retry-safe creation request.
+- [Outcome acceptance](../architecture/core/exchange.md#outcome-acceptance) as one decision: progress, acknowledged input, output, Effect intents and the next step commit together or not at all.
+- Waiting for a message, for one approval, or for whichever of the two comes first, including a [human input request](../architecture/core/input-and-waits.md#human-input-requests) that is answered once.
+- The effect chain: an accepted intent, [exact approval](../architecture/core/authority.md#exact-action-consent), dispatch, then a result or an honest "unknown", and reconciliation when the result is unknown.
+- An agent that can still talk while its action waits for approval (owner decision 2026-12-22). A new message wakes it, and it answers. If the message is a correction ("wait, my number is wrong"), one Outcome [withdraws](../architecture/rules/effects.md#withdrawing-an-action) the waiting action and proposes a corrected one, which needs its own yes. An agent can withdraw only an action of its own Execution, and only before it is admitted.
+- A pinned [Definition](../architecture/core/execution.md#definition): a [blueprint version](../architecture/rules/requests.md#creating-an-execution), which is a published version or the frozen copy that a preview runs.
+- Recovery that restores accepted state first and holds an Execution visibly when continuing is not proven safe.
+- After a restart, the open Activation of a [factory-run program](../architecture/rules/effects.md#terms) runs again, as a new Runtime attempt with a new token (owner decision 2026-12-21). Such a program acts outside only through Effects in an accepted Outcome, so a repeat redoes model calls, reads and the program's own private work, and no outside action. Version 1 accepts paying for the model calls again. After three re-runs of one Activation, the Execution is [held](../architecture/rules/recovery.md#deciding-permission-before-replacing-work) with a visible reason.
+- An Execution deadline, set at creation. Once it has passed, the Kernel cancels the Execution, so an agent that is stuck does not stay `RUNNING` without end (owner decision 2026-12-21).
+- Output that is retained and can be read again without waking the Execution.
+- Factory-run programs that stop after each Outcome, so a crash during a wait loses no work. A hand-written Runtime may keep working while its Execution is `WAITING` (owner decision 2026-12-21).
+- Agents that are safe to put on a public website (owner decision 2026-12-19):
+  - **Public entry.** A widget uses a publishable key, tied to one published blueprint and the sites allowed to use it. Each visitor gets a token that reaches only their own Execution, and can approve in it only what the blueprint leaves to the visitor. New conversations and open ones have separate rate limits. Each Execution and each key per day has a spending cap. When a key's daily cap is reached, new conversations are refused until the next day and open ones go on. A hard stop, by default twice the daily cap, bounds what the open ones can still spend that day. The gateway charges each model call before sending it, so neither an Execution's cap nor the hard stop is passed. An Execution that needs a call these limits do not cover ends as failed, with the reason ([rules](../architecture/rules/requests.md#rules-for-spending-caps), owner decision 2026-12-22).
+  - **Keys stay with the execution layer.** A factory-run program holds no key for an outside service, the model provider's included. Trusted adapters hold them. The agent loop offers the model only the blueprint's tools, each a declared operation, and turns on none of the model provider's own tools. Model calls go through the execution layer, which charges them against the spending caps.
+  - **No code from a Skill.** The model reads a Skill's instructions and files. Version 1 runs none of its scripts, because it has no sandbox to run them in.
+  - **Fixed arguments.** A blueprint can fix some of a tool's arguments, such as the recipient of an email. The agent fills in only the rest, and the Kernel refuses a proposal that changes a fixed one.
+  - **Safe rendering.** The widget shows no remote images from the agent's replies, and links only to allowed domains.
+
+### How it runs
+
+One backend process holds one Kernel Worker, one Driver and the Runtime code, over a SQLite database on one machine or Postgres on a server. Every decision is committed to that database; in-memory storage is only for tests. Execution is [trusted](../architecture/rules/hosts.md#rules-for-trusted-and-isolated-execution): the Runtime runs in the same process without a sandbox. A factory-run program still acts outside only through declared operations: it holds no keys, and can act only by calling the blueprint's tools. A Runtime written by hand gets no such guarantee without a sandbox. The core is written in Python and served over HTTP; the web UI is TypeScript, using a client generated from the service's OpenAPI description.
+
+### Where agents run
+
+Version 1 installs the factory and the execution layer together, as one package. A builder runs it on their own machine or server, which keeps their data with them (S9). A website reaches a published agent through the widget snippet or an API key (S6, S7). A provider that serves several businesses runs one install for each of them; the owner chose this over hosting many businesses in one install for version 1 (2026-12-19). The factory and the execution layer meet only through the catalog's functions and the published blueprint file ([catalog rule 6](../architecture/factory/catalog.md#rules)), so later versions can install them apart.
+
+Later, in this order:
+
+1. A hosted factory website with a shared gallery of blueprints, whose agents still run on the builders' own installs (S8).
+2. One install hosting the agents of many businesses, each with its own settings, allowed domains and limits (S6). This needs [isolated execution](../architecture/rules/hosts.md#rules-for-trusted-and-isolated-execution), because the provider runs code from people it does not control.
+3. One-click deployment to a business's own cloud account, and using ArrokothI as a library in an application's own processes, each when a story needs it. The service is built on the library from the start, so this adds support and documentation, not a second Kernel.
+
+### Blueprints: decided for now, and still open
+
+The owner accepted the first, second and fourth rows below for now (2026-12-22), and expects to change the design after using the factory. Chapter 18 states it, based on a [comparison of seven systems](../research/2026-12-blueprint-comparison.md). Nothing in the execution layer depends on the answers. The Kernel needs only a blueprint version that never changes, the operations and the other blueprints it declares, their fixed arguments, and which actions need a yes.
+
+| Question | Answer | Version |
+| --- | --- | --- |
+| What is a blueprint? | One program with the limits on what it may do. The limits are enforced; the program can be an agent, a workflow or code | v1 for agents and linear workflows; code later |
+| How do people see the limits? | A card made from the blueprint, shown before it is published, copied or run | v1 |
+| Can one blueprint contain another? | Proposed: it uses another by naming an exact version. Each use is a child Execution | later, with children; the file format leaves room for it in v1 |
+| Can a blueprint be kept as a file? | Yes: a readable file that a developer can keep in git, with `blueprint.export` and `blueprint.import` | v1 |
+| Does the spending of a child count toward its owner's cap? | Open | with children |
+| What does a copy bring of the blueprints it uses? | Open. The name of a blueprint gives no right to use it | with the gallery (S8) |
+
+### What version 1 imports
+
+Each import needs the license review in [AGENTS.md](../../AGENTS.md) before it is added. The first two rows were decided by [the spike](#the-spike).
+
+| Need | Candidate | Mental model |
+| --- | --- | --- |
+| Atomic commits and conditional writes | PostgreSQL transactions, with no durable-workflow engine on top | [atomic decisions](../architecture/core/exchange.md#atomic-decisions-across-the-system) |
+| Agent loop, pausing on a tool call and resuming with its result, conversation state | Pydantic AI | [mediated tool sequence](../architecture/rules/drivers.md#rules-for-a-tool-call-that-goes-through-the-kernel) |
+| Tool argument and result validation | jsonschema | [value and schema fidelity](../architecture/rules/drivers.md#rules-for-keeping-values-and-schemas-intact) |
+| Canonical JSON for hashing approved payloads | an RFC 8785 (JCS) library | [values](../architecture/core/values.md#the-rules) |
+| Retrieval for S3 | pgvector | [views and retrieval](../architecture/rules/runtime-patterns.md#reading-and-sending) |
+| Skill packages | the Agent Skills format | [skill and package](../architecture/rules/runtime-patterns.md#rules-for-skills-and-templates) |
+| MCP tools | the MCP Python SDK | [mapping worksheet](../architecture/rules/drivers.md#rules-for-mapping-a-protocol) |
+
+### The spike
+
+It ran on 2026-12-22, before the build. It asked three questions on S1's path, with a process killed at each step:
+
+1. Does a Pydantic AI run paused on a deferred tool call resume correctly from history saved in Postgres after the process is killed? This is the seam both approval and, later, children rely on.
+2. Which of ArrokothI's own promises can DBOS carry: retry-safe creation through workflow IDs, dispatch, cancellation, a durable mailbox, timers? And which steps does it re-run on its own, so that no step that may have sent the email is ever re-run [automatically](../articles/deployment.md#check-what-a-durable-substrate-retries-on-its-own)?
+3. Can the saved conversation and the accepted Outcome commit in one transaction? If they can, a separate native checkpoint store, with its retention problem, is not needed.
+
+**Result** ([full account](../research/2026-12-durability-spike.md)):
+
+1. Yes. Pydantic AI resumes correctly, so version 1 uses it.
+2. Only some of them. An ordinary DBOS step that was running when the process died sent the email again, and a repeated request with changed content was accepted without an error.
+3. Yes. One Postgres transaction holds both.
+
+**Decision** (owner, 2026-12-22): the execution layer uses plain Postgres transactions, without DBOS. ArrokothI builds its own dispatch, mailbox, cancellation and deadline. DBOS can still join such a transaction later, for example as a queue for many workers.
+
+What follows for the build:
+
+- Postgres comes first. SQLite has to pass the same kill tests before version 1 promises it.
+- The rules pass has to write three things:
+  - Which Event ends a wait on an Effect. The rules leave it open today, and S1 cannot finish without it.
+  - How an Outcome withdraws a waiting action, and what the agent is told when the action was admitted first.
+  - That the agent loop may offer the model this one control besides the blueprint's tools. It sends nothing.
+- The model decides whether a message is a correction. The build has to test that with a real model, because the spike used a scripted one. If the model misses a correction, the old action keeps waiting.
+
+### How it is tested
+
+- **An independent oracle.** A fake email API that counts sends, drops replies and commits late. It is written by a different model family from the implementation, so the implementation cannot hide a duplicate.
+- **Real faults from the first day.** Process kills against a real Postgres, not an in-memory fake.
+- **One model check.** The effect chain (intent, approval, dispatch, unknown, reconcile) is specified once in TLA+ or a similar checker. The prose is not reviewed again after that.
+- **Reviews** block only on a failing test, a production defect or a claim the code contradicts.
+
+### Mental model changes for version 1
+
+- Remove the [withdrawn claims](withdrawn.md) from their pages.
+- Correct [lifecycle](../architecture/core/lifecycle.md) wording: it lists six states, not five.
+- Reword rules that assume JavaScript so that they hold in any language.
+- Close the open question on the form of a Definition: a blueprint version.
+- Apply the simplifications W9–W14 in [withdrawn claims](withdrawn.md) as each chapter and rules page is written.
+- Replace the old gate map in `mental-model/roadmap.md` with a link to this page.
+
+## Later
+
+These stay on their pages as goals. Each comes in when a story needs it.
+
+| Goal | Brought in by | Mental model |
+| --- | --- | --- |
+| Child Executions in the smaller form: spawn, wait, cancel, account for required results, a spawn budget. Blueprints that use one another arrive with them | S4, S5 | [children](../architecture/core/children-and-messages.md#children) |
+| Messages between Executions, likely through A2A | S4, S5 | [addressed messages](../architecture/core/children-and-messages.md#addressed-messages-and-replies) |
+| Waits on other alternatives than a message and one approval, and wait timeouts | a story with a deadline on one wait | [waits](../architecture/core/input-and-waits.md#declare-what-can-wake-the-execution) |
+| Resumable output subscriptions | live dashboards or replay | [output](../architecture/core/observing.md#authorized-subscriptions-and-replay) |
+| Several Kernel Workers, and taking over work from one that has gone silent | load beyond one process | [attempt token](../architecture/rules/exchange.md#the-attempt-token) |
+| Runtimes outside the process: remote jobs, exposing blueprints over A2A | a remote Runtime | [Driver](../articles/driver.md#recovery-needs-more-than-a-job-id) |
+| Isolated Execution through an imported sandbox | running untrusted code | [containment](../architecture/rules/hosts.md#what-an-isolation-claim-tests) |
+| Managed resources: reattachment, cleanup, capacity | sandboxes or workspaces | [resources](../architecture/rules/hosts.md#rules-for-resources) |
+| Progress migrations and forks | long-lived Executions across releases | [compatibility and migration](../architecture/core/state-and-recovery.md#compatibility-and-migration) |
+| Policy rules evaluated by Cedar | approval rules beyond "who may approve" | [check the concrete request](../architecture/core/authority.md#check-the-concrete-request) |
+
+## Future experiments
+
+Ideas kept to be tested, each with the test that keeps or drops it.
+
+| Experiment | Test | Kept if |
+| --- | --- | --- |
+| Child supervision: detaching or handing off a child, replacement by policy, control when the parent closes | Once children exist, run S4 or S5 with and without it | It prevents a failure the smaller children goal cannot handle |
+| ArrokothI's own Agent and Workflow implementations, with stage barriers, joins, memory and context handling | Build one story both ways: on the imported framework and on the own implementation | The own implementation is clearly better on that story |
+| A wizard that works as a loop, not as one question at the start: the builder tries the agent, says what it should have done instead, and the assistant turns that into a change and a saved scenario, until the agent does what the builder meant (owner's idea, 2026-12-22) | People who have never built an agent build S2 twice, with `wizard.from_description` alone and with the loop. Both are tried on conversations the builder did not use while building | Agents built with the loop do what their builders wanted clearly more often |

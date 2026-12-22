@@ -21,14 +21,14 @@ explanation (understand relationships and reasons), reference (look up exact fac
 tutorial (guided first success), and how-to (complete a task). Depth and length do
 not determine the document type.
 
-For architecture, follow the canonical-owner routing in
-[arrokothi-architecture](../arrokothi-architecture/SKILL.md). Read the relevant owners
+For architecture, follow the owner routing in the
+[architecture index](../../../docs/architecture/README.md). Read the relevant owners
 and interacting contracts, not the entire architecture on every edit. For API or
 procedural documentation, check the actual public surface and executable examples;
 target contracts do not establish available APIs.
 
 For the ongoing concept rewrite, consult the scope and page queue in
-[the working index](../../../mental-model/rewrite-index.md). Read its open-choice
+[the open-choices index](../../../docs/maintenance/open-choices.md). Read its open-choice
 inventory and historical evidence only for the topic at hand. The index and draft
 files are not substitutes for canonical sources.
 
@@ -78,6 +78,6 @@ contract changes. Do not publish, start a roadmap packet, or rewrite adjacent pa
 merely because the documentation points to them.
 
 For deeper craft guidance, read the relevant sections of the
-[writing study](../../../mental-model/writing-craft-study.md), especially definition
+[writing guide](../../../docs/maintenance/writing-guide.md), especially definition
 versus explanation, rationale, links, and semantic preservation. It is supporting
 guidance rather than a required full-context preamble.
