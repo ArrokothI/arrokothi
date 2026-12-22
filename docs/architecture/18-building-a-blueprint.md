@@ -16,11 +16,11 @@ A **blueprint** packages one program with the limits on what that program may do
 | Limits | Input and result | It takes a week and preliminary figures, and returns a page address |
 | | Actions | Publish a report, to the internal site only, after a person approves |
 | | Other blueprints | It may ask *Sales figures* for the final figures |
-| | Spending | Its model calls stop once they have cost $5 for one report |
+| | Spending | Its own model calls for one report may cost $5 at most |
 
 The program can be of three kinds. *Weekly report* is an [agent](14-inside-a-runtime.md), and the team built it without writing code. The factory's own agent loop runs it. A [workflow](14-inside-a-runtime.md) is a list of steps instead. A developer can also bring code, written with a framework they already use ([chapter 16](16-adapting-a-framework.md)). The limits look the same for all three. So the people who run, approve or copy a blueprint need not know which kind is inside.
 
-A Skill tells a model how to do something, and the model may do it badly or ignore it. The limits of a blueprint do not depend on the model at all. [Admission](04-publishing-the-report.md) refuses any other site, and the model gateway refuses further calls once the spending limit is reached.
+A Skill tells a model how to do something, and the model may do it badly or ignore it. The limits of a blueprint do not depend on the model at all. [Admission](04-publishing-the-report.md) refuses any other site. The model gateway refuses a call when what is left of the $5 does not cover it.
 
 A blueprint holds no keys. Those stay in the deployment, with the [trusted adapters](04-publishing-the-report.md) and the gateway.
 
@@ -35,18 +35,18 @@ Weekly report, version 3
             ask a person a question
             ask Sales figures for a week's final figures
   Cannot    act outside in any other way
-  Spends    stops at $5 of its own model calls for one report
+  Spends    at most $5 on its own model calls for one report
 ```
 
-Nobody writes the card. The factory makes it from the same limits that are enforced, so its author cannot promise less than the blueprint can do. Someone who cannot read a program can still read its card, before the program ever runs.
+Nobody writes the card. The factory makes it from the limits themselves, and a line goes on it only if something enforces that line. So the author cannot promise less than the blueprint can do. Someone who cannot read a program can still read its card, before the program ever runs.
 
-The "Cannot" line holds because the factory's agent loop runs this agent. The loop offers the model only what is listed, and the agent holds no key. A blueprint that brings code, even as a script inside a Skill, gets no such line. Code could do more than its blueprint lists, unless the deployment [isolates](17-where-it-runs.md) it, and the card says so.
+The "Cannot" line holds because the factory's own code runs this agent from start to end. It offers the model only what is listed, and the agent holds no key. A blueprint that runs a developer's code, even a script inside a Skill, gets no such line. What that code can reach depends on [where it runs](17-where-it-runs.md), and the card says so.
 
 ## One blueprint can use another
 
 *Weekly report* does not work out the final figures itself. It uses the finance team's *Sales figures* blueprint. To the report agent, *Sales figures* looks like one more tool: it gives a week, and gets figures back. What happens is what [chapter 7](07-asking-others.md) showed. The Kernel starts a [child](07-asking-others.md), with its own record and only the authority it was given. *Sales figures* has limits and a card of its own, and the line on *Weekly report*'s card leads to it.
 
-So a blueprint never contains another one. It names the other one, at an exact version. When the finance team publishes a new version of *Sales figures*, nothing changes for *Weekly report* until the reporting team chooses the new version.
+So a blueprint never contains another one. It names the other one, at an exact version, and the Kernel starts no other. When the finance team publishes a new version of *Sales figures*, nothing changes for *Weekly report* until the reporting team chooses the new version.
 
 This works in every direction. An agent can use a workflow, a step of a workflow can use an agent, and either can use one that uses others. Each part can wait for a person, for days if it must, while the work that asked for it waits too.
 
@@ -72,9 +72,9 @@ A person does all this in the factory's screens. A program can do the same, beca
 
 ## What you can now predict
 
-**The card changes.** Change one fact: the assistant also proposed a tool that emails the report to customers, and the team member accepted it without noticing. Every scenario passes, because none of them looks for an email. But before v4 is frozen, the card shows a new line: "email a report to customers, after a person approves". The team sees it and takes the tool out again.
+**The card changes.** Change one fact: the assistant also proposed a tool that emails the report to customers, and the team member accepted it without noticing. Every scenario still passes, and none of them looks for an email. But before v4 is frozen, the card shows a new line: "email a report to customers, after a person approves". The team sees it and takes the tool out again.
 
-**Another team copies the blueprint.** Change a different fact: the reporting team shares *Weekly report* v4 in a gallery, and a team at another company wants it. They read the card first. The copy brings the program and its limits. It brings no keys, no [authority](01-starting-a-report.md) and nobody's approval. The new team has to name its own site, and say where its own final figures come from.
+**Another team copies the blueprint.** Change a different fact: the reporting team shares *Weekly report* v4 in a gallery, and a team at another company wants it. They read the card first. The copy brings the program and its limits. It brings no keys, no [authority](01-starting-a-report.md) and nobody's approval. The copy still names the first team's site and the *Sales figures* blueprint, but a name gives no right to use either. Until the new team puts its own in their place, the agent gets no final figures and publishes nothing.
 
 ## Easy to confuse
 

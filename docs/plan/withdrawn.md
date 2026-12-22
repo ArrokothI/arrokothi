@@ -58,7 +58,7 @@ The owner accepted six simplifications after an architecture review. Each keeps 
 *Why:* the core is Python, values arrive as JSON, and W1 already withdrew the defences against hostile same-process code. *Instead:* values are JSON, validated once at ingress. Two values are equal when their [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) canonical bytes are equal, and every value has a size limit.
 
 <a id="w14"></a>**W14. A separate progress codec pin, and invocation bindings.** An Execution pinned its progress codec version apart from its Runtime contract version, and each model invocation recorded a binding from tool names to operation versions. Sources: [core/values.md](https://github.com/ArrokothI/arrokothi/blob/47620fa/docs/architecture/core/values.md#codec), [core/context-and-memory.md](https://github.com/ArrokothI/arrokothi/blob/47620fa/docs/architecture/core/context-and-memory.md#projection-and-invocation-binding).
-*Why:* the Kernel never decodes progress, and operation versions can be fixed where the program is. *Instead:* a change of progress format is a new Runtime contract version. A published blueprint version pins the versions of the operations it uses, so a tool name cannot change meaning during an Execution.
+*Why:* the Kernel never decodes progress, and operation versions can be fixed where the program is. *Instead:* a change of progress format is a new Runtime contract version. A blueprint version pins the versions of the operations it uses, so a tool name cannot change meaning during an Execution.
 
 ## Simplified while writing Part IV (2026-12-22)
 

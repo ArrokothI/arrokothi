@@ -27,21 +27,22 @@ On this page, an *action* is Kernel-mediated work, unless a sentence calls it na
 | Responsible owner | Who still owes settlement or a required result: this Execution, or another named durable owner that explicitly accepted it. An explicit policy decision can instead abandon it. Ending the Execution does neither. |
 | Withdrawal | An explicit control that prevents future admission of a named request ([chapter 12](../12-the-service-may-have-published.md)). |
 | Compensation | A new authorized action intended to counter an earlier one ([chapter 12](../12-the-service-may-have-published.md)). |
+| Factory-run program | A program that the factory's own code runs from start to end: its agent loop, or its workflow steps. A program that contains a developer's code, even as a script inside a [Skill](../14-inside-a-runtime.md), is not one. |
 | Fixed argument | An operation argument that the [blueprint](../18-building-a-blueprint.md) sets. The agent fills in only the rest. |
 
-## What a factory-built agent and a trusted adapter hold
+## What a factory-run program and a trusted adapter hold
 
 These are rules for the deployment and the factory, not a decision the Kernel makes.
 
-- A factory-built agent holds no key for an outside service, the model provider's included ([catalog rule 7](../factory/catalog.md#rules)).
+- A factory-run program holds no key for an outside service, the model provider's included ([catalog rule 7](../factory/catalog.md#rules)).
 - Trusted adapters hold those keys. They make the calls the Kernel admitted.
-- Keys alone would not stop a service that needs none, such as an open web form. What stops it is that a factory-built agent's model can act only by calling tools:
-  - the agent loop the factory runs it with offers the model only the tools its blueprint declares, and each is a declared operation;
+- Keys alone would not stop a service that needs none, such as an open web form. What stops it is that a factory-run program can act only by calling its blueprint's tools:
+  - the agent loop offers the model only the tools the blueprint declares, a workflow step calls only those, and each is a declared operation;
   - the model calls the execution layer makes turn on none of the model provider's own tools, such as web search or code execution.
-- So a factory-built agent acts outside only through the operations its blueprint declares.
+- So a factory-run program acts outside only through the operations its blueprint declares.
 - A trusted adapter sends the exact request that admission recorded.
-- A factory-built agent's model calls go through a gateway in the execution layer, which holds the model provider's key and meters the calls. They are the Runtime's own work, never Effects, and the Kernel never sees them. [Rules for spending caps](requests.md#rules-for-spending-caps) state what they are metered against, and what happens when a cap is reached.
-- None of this covers a Runtime written by hand outside the factory. One that holds network access can still act without asking. [Rules on exposure, mediation and native action](authority.md#rules-on-exposure-mediation-and-native-action) state what can and cannot stop that.
+- A factory-run program's model calls go through a gateway in the execution layer, which holds the model provider's key and meters the calls. They are the Runtime's own work, never Effects, and the Kernel never sees them. [Rules for spending caps](requests.md#rules-for-spending-caps) state what each call is charged against, and what happens when it does not fit.
+- None of this covers any other program, such as a Runtime written by hand. One that holds network access can still act without asking. [Rules on exposure, mediation and native action](authority.md#rules-on-exposure-mediation-and-native-action) state what can and cannot stop that.
 
 ## Declaring an operation
 
@@ -68,7 +69,7 @@ The rules that follow from it:
 - The certainty declaration fixes what evidence can establish about certainty. An operation with no safe query or retry can still establish success or failure through authenticated evidence from the original action attempt, even when it arrives late.
 - Without trustworthy evidence, the result stays unknown, however the Kernel records it.
 - An operation keeps its identity when it is shown under a friendlier label. The [tools a model is shown](../15-what-the-model-sees.md) may include `publish_report` as "Publish this week's report", and the caller still invoked `publish_report`.
-- A published blueprint version pins the versions of the operations it uses, so a label cannot change meaning during an Execution ([W14](../../plan/withdrawn.md#w14)).
+- A [blueprint version](requests.md#creating-an-execution) pins the versions of the operations it uses, so a label cannot change meaning during an Execution ([W14](../../plan/withdrawn.md#w14)).
 
 **Cases.**
 
@@ -132,7 +133,7 @@ The rules that follow from it:
    - An action that changes a fixed argument is refused ([decision of 2026-12-19](../../plan/roadmap.md#what-version-1-promises)).
    - A refusal here settles this one intent and discards no other ([accepted intents are separate records](exchange.md#accepted-intents-are-separate-records)).
    - A request refused here makes no action attempt, and never will.
-3. **Authority, policy and consent.** The request must lie within the Execution's [authority](../05-the-editor-approves.md), be permitted by current policy, and carry exact consent where policy requires it. [Checking a concrete request](authority.md#checking-a-concrete-request) and [binding exact consent](authority.md#binding-exact-consent) own these checks and their refusals.
+3. **Authority, policy and consent.** The request must lie within the Execution's [authority](../05-the-editor-approves.md), be permitted by current policy, and carry exact consent where current policy or the Execution's Definition requires it. [Checking a concrete request](authority.md#checking-a-concrete-request) and [binding exact consent](authority.md#binding-exact-consent) own these checks and their refusals.
    - A request waiting for a person's yes has made no action attempt, and costs none while it waits. Its case is open, not closed.
    - When the yes arrives, admission carries on from this step.
 4. **Commit before sending.** The Kernel records the final policy and consent decision and the action attempt atomically, under current action-dispatch ownership ([ordering a revocation against admission](authority.md#ordering-a-revocation-against-admission)).
@@ -164,6 +165,7 @@ The rules that follow from it:
 | --- | --- |
 | A3's Effect proposes `publish_report` with draft 3, and policy requires the editor's exact consent | No action attempt yet. The request waits, costs nothing, and continues when the yes arrives |
 | Wednesday 09:00: the editor approves draft 3, to the internal site, under `publish_report` version 2 | Admission passes. The Kernel records the action attempt, and then the trusted adapter calls the publication service |
+| The blueprint requires a yes for an action, and policy does not | Held until the yes arrives. Policy can ask for more than the blueprint does, never for less |
 | An Effect changes an argument the blueprint fixed | Refused at step 2. No action attempt is made |
 | An Effect names an operation the Execution's blueprint version does not declare | Refused at step 2, even if the deployment knows the operation and authority covers it |
 | The service refuses the request after the send | An observation the Runtime can handle, not necessarily the Execution's failure |

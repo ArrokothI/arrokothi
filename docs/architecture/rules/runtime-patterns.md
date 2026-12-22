@@ -56,7 +56,7 @@ This page states the rules behind [chapter 14, Inside a Runtime](../14-inside-a-
 
 ### Names of tools
 
-- A tool's shown name means the operation version that the Execution's published blueprint version pins ([W14](../../plan/withdrawn.md#w14)). A reply is read by the names that call showed.
+- A tool's shown name means the operation version that the Execution's [blueprint version](requests.md#creating-an-execution) pins ([W14](../../plan/withdrawn.md#w14)). A reply is read by the names that call showed.
 - Two tools in one call never share a name. The Runtime refuses the pair or renames one before it sends the call.
 - A local control and an operation can look the same to a model. The Runtime keeps track of which is which. A local control never passes as a mediated operation, and an operation never skips [admission](effects.md#admitting-an-action-attempt) by passing as a local control. Discovering a tool never creates a local control.
 - If a Runtime cannot tell what a name in a reply meant, it refuses the call. It never guesses.

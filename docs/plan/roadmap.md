@@ -16,21 +16,22 @@ From the mental model, version 1 builds:
 - [Outcome acceptance](../architecture/core/exchange.md#outcome-acceptance) as one decision: progress, acknowledged input, output, Effect intents and the next step commit together or not at all.
 - Waiting for one input or one approval at a time, including a [human input request](../architecture/core/input-and-waits.md#human-input-requests) that is answered once.
 - The effect chain: an accepted intent, [exact approval](../architecture/core/authority.md#exact-action-consent), dispatch, then a result or an honest "unknown", and reconciliation when the result is unknown.
-- A pinned [Definition](../architecture/core/execution.md#definition): a published blueprint version.
+- A pinned [Definition](../architecture/core/execution.md#definition): a [blueprint version](../architecture/rules/requests.md#creating-an-execution), which is a published version or the frozen copy that a preview runs.
 - Recovery that restores accepted state first and holds an Execution visibly when continuing is not proven safe.
-- After a restart, a factory-built agent's open Activation runs again, as a new Runtime attempt with a new token (owner decision 2026-12-21). Such an agent acts outside only through Effects in an accepted Outcome, so a repeat redoes model calls, reads and the agent's own private work, and no outside action. Version 1 accepts paying for the model calls again. After three re-runs of one Activation, the Execution is [held](../architecture/rules/recovery.md#deciding-permission-before-replacing-work) with a visible reason.
+- After a restart, the open Activation of a [factory-run program](../architecture/rules/effects.md#terms) runs again, as a new Runtime attempt with a new token (owner decision 2026-12-21). Such a program acts outside only through Effects in an accepted Outcome, so a repeat redoes model calls, reads and the program's own private work, and no outside action. Version 1 accepts paying for the model calls again. After three re-runs of one Activation, the Execution is [held](../architecture/rules/recovery.md#deciding-permission-before-replacing-work) with a visible reason.
 - An Execution deadline, set at creation. Once it has passed, the Kernel cancels the Execution, so an agent that is stuck does not stay `RUNNING` without end (owner decision 2026-12-21).
 - Output that is retained and can be read again without waking the Execution.
-- Factory-built agents that stop after each Outcome, so a crash during a wait loses no work. A hand-written Runtime may keep working while its Execution is `WAITING` (owner decision 2026-12-21).
+- Factory-run programs that stop after each Outcome, so a crash during a wait loses no work. A hand-written Runtime may keep working while its Execution is `WAITING` (owner decision 2026-12-21).
 - Agents that are safe to put on a public website (owner decision 2026-12-19):
-  - **Public entry.** A widget uses a publishable key, tied to one published blueprint and the sites allowed to use it. Each visitor gets a token that reaches only their own Execution. Each key has a rate limit, and each Execution and each key per day has a spending cap. When a key's daily cap is reached, new conversations are refused until the next day and open ones go on. A hard stop, by default twice the daily cap, ends those too at their next model call. An Execution that reaches its own cap ends as failed, with the reason ([rules](../architecture/rules/requests.md#rules-for-spending-caps), owner decision 2026-12-22).
-  - **Keys stay with the execution layer.** A factory-built agent holds no key for an outside service, the model provider's included. Trusted adapters hold them. The agent loop offers the model only the blueprint's tools, each a declared operation, and turns on none of the model provider's own tools. Model calls go through the execution layer, which meters them against the spending caps.
+  - **Public entry.** A widget uses a publishable key, tied to one published blueprint and the sites allowed to use it. Each visitor gets a token that reaches only their own Execution, and can approve in it only what the blueprint leaves to the visitor. New conversations and open ones have separate rate limits. Each Execution and each key per day has a spending cap. When a key's daily cap is reached, new conversations are refused until the next day and open ones go on. A hard stop, by default twice the daily cap, bounds what the open ones can still spend that day. The gateway charges each model call before sending it, so neither an Execution's cap nor the hard stop is passed. An Execution that needs a call these limits do not cover ends as failed, with the reason ([rules](../architecture/rules/requests.md#rules-for-spending-caps), owner decision 2026-12-22).
+  - **Keys stay with the execution layer.** A factory-run program holds no key for an outside service, the model provider's included. Trusted adapters hold them. The agent loop offers the model only the blueprint's tools, each a declared operation, and turns on none of the model provider's own tools. Model calls go through the execution layer, which charges them against the spending caps.
+  - **No code from a Skill.** The model reads a Skill's instructions and files. Version 1 runs none of its scripts, because it has no sandbox to run them in.
   - **Fixed arguments.** A blueprint can fix some of a tool's arguments, such as the recipient of an email. The agent fills in only the rest, and the Kernel refuses a proposal that changes a fixed one.
   - **Safe rendering.** The widget shows no remote images from the agent's replies, and links only to allowed domains.
 
 ### How it runs
 
-One backend process holds one Kernel Worker, one Driver and the Runtime code, over a SQLite database on one machine or Postgres on a server. Every decision is committed to that database; in-memory storage is only for tests. Execution is [trusted](../architecture/rules/hosts.md#rules-for-trusted-and-isolated-execution): the Runtime runs in the same process without a sandbox. A factory-built agent still acts outside only through declared operations: it holds no keys, and its model can act only by calling the blueprint's tools. A Runtime written by hand gets no such guarantee without a sandbox. The core is written in Python and served over HTTP; the web UI is TypeScript, using a client generated from the service's OpenAPI description.
+One backend process holds one Kernel Worker, one Driver and the Runtime code, over a SQLite database on one machine or Postgres on a server. Every decision is committed to that database; in-memory storage is only for tests. Execution is [trusted](../architecture/rules/hosts.md#rules-for-trusted-and-isolated-execution): the Runtime runs in the same process without a sandbox. A factory-run program still acts outside only through declared operations: it holds no keys, and can act only by calling the blueprint's tools. A Runtime written by hand gets no such guarantee without a sandbox. The core is written in Python and served over HTTP; the web UI is TypeScript, using a client generated from the service's OpenAPI description.
 
 ### Where agents run
 
@@ -44,7 +45,7 @@ Later, in this order:
 
 ### Blueprints: decided for now, and still open
 
-The owner accepted the first, second and fourth rows below for now (2026-12-22), and expects to change the design after using the factory. Chapter 18 states it, based on a [comparison of seven systems](../research/2026-12-blueprint-comparison.md). Nothing in the execution layer depends on the answers. The Kernel needs only a published version that never changes, the operations it declares, and their fixed arguments.
+The owner accepted the first, second and fourth rows below for now (2026-12-22), and expects to change the design after using the factory. Chapter 18 states it, based on a [comparison of seven systems](../research/2026-12-blueprint-comparison.md). Nothing in the execution layer depends on the answers. The Kernel needs only a blueprint version that never changes, the operations and the other blueprints it declares, their fixed arguments, and which actions need a yes.
 
 | Question | Answer | Version |
 | --- | --- | --- |
@@ -53,7 +54,7 @@ The owner accepted the first, second and fourth rows below for now (2026-12-22),
 | Can one blueprint contain another? | Proposed: it uses another by naming an exact version. Each use is a child Execution | later, with children; the file format leaves room for it in v1 |
 | Can a blueprint be kept as a file? | Yes: a readable file that a developer can keep in git, with `blueprint.export` and `blueprint.import` | v1 |
 | Does the spending of a child count toward its owner's cap? | Open | with children |
-| What does a copy bring of the blueprints it uses? | Open | with the gallery (S8) |
+| What does a copy bring of the blueprints it uses? | Open. The name of a blueprint gives no right to use it | with the gallery (S8) |
 
 ### What version 1 imports
 
@@ -92,7 +93,7 @@ The result decides between DBOS and a plain Postgres transaction for the executi
 - Remove the [withdrawn claims](withdrawn.md) from their pages.
 - Correct [lifecycle](../architecture/core/lifecycle.md) wording: it lists six states, not five.
 - Reword rules that assume JavaScript so that they hold in any language.
-- Close the open question on the form of a Definition: a published blueprint version.
+- Close the open question on the form of a Definition: a blueprint version.
 - Apply the simplifications W9–W14 in [withdrawn claims](withdrawn.md) as each chapter and rules page is written.
 - Replace the old gate map in `mental-model/roadmap.md` with a link to this page.
 

@@ -32,11 +32,12 @@ Three relations stay apart. *Ownership* is responsibility for required work. *Co
 
 **What the Kernel checks, in order.**
 
-1. **The child's authority.** The child gets only what [delegating authority to a child](authority.md#delegating-authority-to-a-child) allows.
-2. **A repeat.** One stable request identity names one child, however many times the request is repeated ([creation cases](requests.md#creation-cases)). A retry or a timeout cannot create a second child or debit the budget twice.
-3. **The spawn credits.** Finite spawn credits, held by the root, bound total autonomous expansion. An implementation may also bound active descendants or depth.
+1. **The child's program.** The child's Definition, at the version named, must be one the owner's Definition declares. Any other is refused, even one the deployment knows and the owner's authority covers. The same holds for [operations](effects.md#admitting-an-action-attempt).
+2. **The child's authority.** The child gets only what [delegating authority to a child](authority.md#delegating-authority-to-a-child) allows.
+3. **A repeat.** One stable request identity names one child, however many times the request is repeated ([creation cases](requests.md#creation-cases)). A retry or a timeout cannot create a second child or debit the budget twice.
+4. **The spawn credits.** Finite spawn credits, held by the root, bound total autonomous expansion. An implementation may also bound active descendants or depth.
    - A rejected creation releases its reservation and mints no credit.
-4. **Commit** the facts below.
+5. **Commit** the facts below.
 
 **What it commits.** Together:
 
@@ -65,6 +66,7 @@ The rules that follow from it:
 | Situation | Answer |
 | --- | --- |
 | Tuesday 10:00: A2's Outcome proposes a *Sales figures* child for week 37's final figures | The Kernel creates the child, with only the authority it was given. Week 37 owns it |
+| The agent asks for a newer version of *Sales figures* than *Weekly report* v3 names | Refused at step 1. A new version of the owner's blueprint can name it |
 | Work only needs to run in parallel, call a model, or run in another framework | No reason for a child. A child is for work that needs its own authority, address, lifecycle, recovery or inspection. A Runtime can run [local branches and workers](../14-inside-a-runtime.md) inside itself instead |
 | An owner wants its child's working notes, mailbox or credentials | Ownership grants no access to them. Ownership is responsibility, not permission |
 | An owner's interface reads the child's output | The ordinary [output rules](output.md#answering-a-read-of-output) apply, and the owner is not woken |
@@ -244,6 +246,7 @@ C completes; P accounts for the result and may complete
 | Situation | The Kernel's answer |
 | --- | --- |
 | An Outcome proposes a child | One child per stable request identity, with delegated authority, a correlation and one spawn credit |
+| A child whose Definition version the owner's Definition does not declare | Refused |
 | A retry or timeout of child creation | No second child; no second debit |
 | A child finishes | Its credit is not refunded |
 | A child reaches a terminal state | Its result commits with routing to the owner, or a durable routing obligation |

@@ -55,7 +55,7 @@ This page states the exact decisions behind [chapter 5, The editor approves](../
    - An unknown identity, resource or operation, or required policy that is unavailable, leads to refusal or hold. It never falls back to ambient permission.
    - Overlapping policy rules need explicit semantics. Additive allows combine only under the same policy contract. Attenuating constraints intersect. An explicit deny cannot disappear through a union.
    - Source order never decides a match by accident. If it did, the same request could be permitted on one worker and refused on another.
-4. **Exact consent, where policy requires it** ([binding exact consent](#binding-exact-consent)).
+4. **Exact consent, where current policy or the Execution's Definition requires it** ([binding exact consent](#binding-exact-consent)). A [blueprint](../18-building-a-blueprint.md) can require a yes that policy does not. It cannot remove one that policy requires.
 
 **What it commits.** The final policy and consent decision, together with the action attempt record ([admitting an action attempt](effects.md#admitting-an-action-attempt), step 4).
 
@@ -102,7 +102,7 @@ The rules that follow from it:
 
 ## Binding exact consent
 
-**When it applies.** Policy requires a person to decide one action before it is admitted.
+**When it applies.** Current policy, or the Execution's Definition, requires a person to decide one action before it is admitted.
 
 **What the Kernel checks, in order.**
 
@@ -140,6 +140,7 @@ The rules that follow from it:
 | Wednesday 09:00: the editor approves | The yes binds week 37's publication, draft 3, the internal site, `publish_report` version 2 and the editor |
 | Chapter 5's variation: after the approval, the agent changes one figure in draft 3 | A different request. The yes does not cover it. It needs its own consent, or is refused |
 | The editor writes "looks good" into week 37's mailbox | Input the agent interprets. It is not a yes to `publish_report` |
+| A website visitor confirms the exact email their conversation proposes, through the widget | Exact consent, where the blueprint names the visitor as the approver and policy allows it. The [visitor token](requests.md#accepting-a-request-through-a-website-widget) authenticates the visitor, for that one Execution |
 
 **Open choices.** None.
 
@@ -236,7 +237,7 @@ These rules bound what any claim of prevention may say. [What the Kernel checks]
 | Unknown identity, resource or operation, or required policy unavailable | Refused or held; never ambient fallback |
 | Overlapping policy rules | Additive allows combine only under one contract; constraints intersect; explicit denies survive |
 | Child creation | The child gets what the Effect names, only if the owner's authority includes all of it and policy allows it now; otherwise refused |
-| Policy requires a person's decision | Exact consent bound to the action, the exact request, the real-world targets and the approval |
+| Policy or the Definition requires a person's decision | Exact consent bound to the action, the exact request, the real-world targets and the approval |
 | Anything that changes the request's meaning after approval | A new action and new consent, or refusal |
 | A later approval or contrary decision | The first decision stands. The same request key with a changed decision is a conflict |
 | Revocation accepted before admission | Admission blocked |
