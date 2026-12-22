@@ -34,7 +34,8 @@ The plain version has 12 more cases because it has three kill points inside our 
 What the build has to respect:
 
 - **Save the conversation as text, not as `jsonb`.** Postgres reorders the keys inside `jsonb`, so the bytes change.
-- **New input cannot reach the model while a call is open.** Pydantic AI refuses it. If a visitor writes "wait, my number is wrong" while the email waits for approval, the message stays in the mailbox. To act on it, the pending action has to be withdrawn first. The withdrawal is then the call's result, and the new message can go with it.
+- **Close the open call before passing on a new message.** Pydantic AI refuses new input while a call has no result. A provisional result, "Not sent. It waits for a person's yes", closes the call. After that the agent reads messages as usual, and the final result reaches it later as new input. Given a correction, the scripted agent took the email back and proposed a new one in one reply. Given "thanks!", it answered and left the email waiting (`q4_messages.py`).
+- **A run can stop early for a message.** It can stop between two model calls, or drop the call that is under way. Saved and continued with the message as new input, it repeated none of its searches (`q4_messages.py`).
 - **Turn off its update check.** By default it checks for a newer version over the network, daily. `PYDANTIC_AI_NO_VERSION_CHECK=1` stops that.
 
 ## 2. Which promises can DBOS carry?
@@ -92,7 +93,7 @@ These rules come from seven of the thirteen rules pages, and only from parts of 
 **What the rules still have to settle.** The build needs both:
 
 - **Which Event ends a wait on an Effect.** The rules [leave this open](../architecture/rules/waits.md#what-a-wait-may-name), but the lead-email path cannot finish without it. The spike let the action's result end the wait.
-- **What happens to a message that arrives while an action waits for approval.** The rules say how to withdraw an action, but not that this agent loop cannot read the message until the action is settled or withdrawn. Nor do they bring the withdrawal and the message to the agent together.
+- **What happens to a message that arrives while an action waits for approval.** The rules say how to withdraw an action, but not how an agent withdraws its own action in an Outcome.
 
 ## Licenses
 

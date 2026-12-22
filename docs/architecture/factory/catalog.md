@@ -52,7 +52,6 @@ These functions are the thin layer's whole public surface. The factory calls the
 | `execution.list` | Lists Executions by blueprint, state or time. | newest first | S1 (find the lead) | `operator.inbox`, `trace.view` |
 | `approval.list` | Lists effects waiting for a person's decision, each with the exact payload. | — | S1 | `operator.inbox` |
 | `approval.decide` | Approves or rejects one effect. The decision names the payload's hash, so a changed payload cannot ride on an old approval. | — | S1; LangGraph, OpenAI Agents SDK approve tool calls; naming the payload hash is *ours* (the OpenAI SDK comes close with an invocation fingerprint) | `operator.inbox`, `deploy.embed` |
-| `effect.withdraw` | Takes back one effect before it is [admitted](../rules/effects.md#admitting-an-action-attempt). It is never sent, and a later approval cannot revive it. An effect already admitted stays as it is and is reported. | — | S1, S6 (the visitor corrects a detail while the email waits for approval) | `operator.inbox` |
 | `effect.resolve_unknown` | Records what a person who is allowed to settle the effect found out, when its result is unknown (sent, not sent). | — | S1 (email may have gone out during a crash) | `operator.inbox` |
 
 ## Factory: building blueprints (level 3)
@@ -100,7 +99,7 @@ Each recipe calls only the functions above. The UI shows the calls it is about t
 | `wizard.from_description` | The assistant reads a description and proposes `blueprint.create`, `set_instructions`, `set_fields`, `add_tool` and `set_guardrails` calls; the person accepts or edits them. | S2; Copilot Studio and Custom GPTs draft from a description, but proposing fields and guardrails as reviewable calls is *ours* |
 | `template.use` | `blueprint.create` followed by the calls stored in a template, such as Agenerateor's lead-collection presets. | S1 |
 | `assistant.improve` | The assistant proposes edits to a draft; `test.run` must not regress before they are applied. It reads Executions only with the permissions of the person who asked. | S2; Agenerateor |
-| `operator.inbox` | The builder's daily view: `execution.list` and `execution.inspect` for recent work, `approval.list` and `approval.decide` for waiting actions, `effect.withdraw` to take one back, `effect.resolve_unknown` for uncertain ones, `execution.cancel` to stop one. | S1 |
+| `operator.inbox` | The builder's daily view: `execution.list` and `execution.inspect` for recent work, `approval.list` and `approval.decide` for waiting actions, `effect.resolve_unknown` for uncertain ones, `execution.cancel` to stop one. | S1 |
 | `publish_and_share` | `blueprint.validate`, `test.run`, `blueprint.card`, `blueprint.publish`, `deploy.endpoint`, `deploy.embed`. | S2; Dify and Langflow publish and share, but validation and tests in the same action are *ours* |
 
 ## Later

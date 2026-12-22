@@ -14,9 +14,9 @@ From the mental model, version 1 builds:
 
 - An [Execution](../architecture/core/execution.md#execution) that can be created, given input, inspected and cancelled, with a stable identity and a retry-safe creation request.
 - [Outcome acceptance](../architecture/core/exchange.md#outcome-acceptance) as one decision: progress, acknowledged input, output, Effect intents and the next step commit together or not at all.
-- Waiting for one input or one approval at a time, including a [human input request](../architecture/core/input-and-waits.md#human-input-requests) that is answered once.
+- Waiting for a message, for one approval, or for whichever of the two comes first, including a [human input request](../architecture/core/input-and-waits.md#human-input-requests) that is answered once.
 - The effect chain: an accepted intent, [exact approval](../architecture/core/authority.md#exact-action-consent), dispatch, then a result or an honest "unknown", and reconciliation when the result is unknown.
-- [Withdrawing an action](../architecture/rules/effects.md#withdrawing-an-action) that is still waiting for approval (owner decision 2026-12-22). Until such an action is settled, the agent loop cannot read a new message. So a visitor's correction ("wait, my number is wrong") would have to wait until someone decides on the email. Once the application withdraws it, the agent can read the correction and propose a new action, which needs its own yes.
+- An agent that can still talk while its action waits for approval (owner decision 2026-12-22). A new message wakes it, and it answers. If the message is a correction ("wait, my number is wrong"), one Outcome [withdraws](../architecture/rules/effects.md#withdrawing-an-action) the waiting action and proposes a corrected one, which needs its own yes. An agent can withdraw only an action of its own Execution, and only before it is admitted.
 - A pinned [Definition](../architecture/core/execution.md#definition): a [blueprint version](../architecture/rules/requests.md#creating-an-execution), which is a published version or the frozen copy that a preview runs.
 - Recovery that restores accepted state first and holds an Execution visibly when continuing is not proven safe.
 - After a restart, the open Activation of a [factory-run program](../architecture/rules/effects.md#terms) runs again, as a new Runtime attempt with a new token (owner decision 2026-12-21). Such a program acts outside only through Effects in an accepted Outcome, so a repeat redoes model calls, reads and the program's own private work, and no outside action. Version 1 accepts paying for the model calls again. After three re-runs of one Activation, the Execution is [held](../architecture/rules/recovery.md#deciding-permission-before-replacing-work) with a visible reason.
@@ -90,9 +90,11 @@ It ran on 2026-12-22, before the build. It asked three questions on S1's path, w
 What follows for the build:
 
 - Postgres comes first. SQLite has to pass the same kill tests before version 1 promises it.
-- The rules must say which Event ends a wait on an Effect. They leave it open today, and S1 cannot finish without it.
-- The rules must also bring a withdrawal and the messages that were waiting to the agent together. Under [today's batch rule](../architecture/rules/waits.md#the-batch-after-a-wait) it gets the withdrawal alone, and could propose the same wrong email again before it reads the correction.
-- *Open:* who may withdraw. The operator can, from the inbox. Whether a visitor can, with a button in the widget, is not decided.
+- The rules pass has to write three things:
+  - Which Event ends a wait on an Effect. The rules leave it open today, and S1 cannot finish without it.
+  - How an Outcome withdraws a waiting action, and what the agent is told when the action was admitted first.
+  - That the agent loop may offer the model this one control besides the blueprint's tools. It sends nothing.
+- The model decides whether a message is a correction. The build has to test that with a real model, because the spike used a scripted one. If the model misses a correction, the old action keeps waiting.
 
 ### How it is tested
 
@@ -118,7 +120,7 @@ These stay on their pages as goals. Each comes in when a story needs it.
 | --- | --- | --- |
 | Child Executions in the smaller form: spawn, wait, cancel, account for required results, a spawn budget. Blueprints that use one another arrive with them | S4, S5 | [children](../architecture/core/children-and-messages.md#children) |
 | Messages between Executions, likely through A2A | S4, S5 | [addressed messages](../architecture/core/children-and-messages.md#addressed-messages-and-replies) |
-| Waits on several alternatives, and wait timeouts | a story with a deadline on one wait | [waits](../architecture/core/input-and-waits.md#declare-what-can-wake-the-execution) |
+| Waits on other alternatives than a message and one approval, and wait timeouts | a story with a deadline on one wait | [waits](../architecture/core/input-and-waits.md#declare-what-can-wake-the-execution) |
 | Resumable output subscriptions | live dashboards or replay | [output](../architecture/core/observing.md#authorized-subscriptions-and-replay) |
 | Several Kernel Workers, and taking over work from one that has gone silent | load beyond one process | [attempt token](../architecture/rules/exchange.md#the-attempt-token) |
 | Runtimes outside the process: remote jobs, exposing blueprints over A2A | a remote Runtime | [Driver](../articles/driver.md#recovery-needs-more-than-a-job-id) |
