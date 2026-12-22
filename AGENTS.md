@@ -9,8 +9,8 @@ The project restarted on 2026-12-15. The earlier implementation and its process 
 The work in this phase:
 
 1. Rewrite the documents under `docs/` to the [style sheet](docs/maintenance/style.md). Architecture pages state the goal; version scope lives only in the [roadmap](docs/plan/roadmap.md), and claims ArrokothI no longer makes live only in [withdrawn claims](docs/plan/withdrawn.md).
-2. Run the two-day spike described in the roadmap.
-3. Build the thin execution layer, importing existing open-source pieces wherever they are good enough.
+2. The spike described in the roadmap is done ([result](docs/research/2026-12-durability-spike.md)): plain Postgres transactions and Pydantic AI, without DBOS.
+3. Build the thin execution layer on them, importing existing open-source pieces wherever they are good enough.
 
 The owner reads every change to `docs/articles/` and `docs/architecture/`. Propose those changes on a branch; do not merge them yourself.
 

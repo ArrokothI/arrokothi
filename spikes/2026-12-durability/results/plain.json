@@ -1,0 +1,662 @@
+[
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "no kill",
+  "point": "-",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "no kill",
+  "point": "-",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "no kill",
+  "point": "-",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "create",
+  "point": "create.before_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "create",
+  "point": "create.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "first work",
+  "point": "dispatch.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "first work",
+  "point": "model.after_reply",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 3,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "first work",
+  "point": "outcome.in_transaction",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 3,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "first work",
+  "point": "outcome.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "approve",
+  "point": "approve.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "second work",
+  "point": "admit.before_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "second work",
+  "point": "admit.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "second work",
+  "point": "send.in_flight",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "second work",
+  "point": "send.after_reply",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "second work",
+  "point": "settle.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "second work",
+  "point": "dispatch.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "second work",
+  "point": "model.after_reply",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 3,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "second work",
+  "point": "outcome.in_transaction",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 3,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "second work",
+  "point": "outcome.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "create",
+  "point": "create.before_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "create",
+  "point": "create.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "first work",
+  "point": "dispatch.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "first work",
+  "point": "model.after_reply",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 3,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "first work",
+  "point": "outcome.in_transaction",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 3,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "first work",
+  "point": "outcome.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "approve",
+  "point": "approve.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "second work",
+  "point": "admit.before_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "second work",
+  "point": "admit.after_commit",
+  "end": "unknown",
+  "emails": 0,
+  "model calls": 1,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "second work",
+  "point": "send.in_flight",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "second work",
+  "point": "send.after_reply",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "second work",
+  "point": "settle.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "second work",
+  "point": "dispatch.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "second work",
+  "point": "model.after_reply",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 3,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "second work",
+  "point": "outcome.in_transaction",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 3,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "second work",
+  "point": "outcome.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "create",
+  "point": "create.before_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "create",
+  "point": "create.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "first work",
+  "point": "dispatch.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "first work",
+  "point": "model.after_reply",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 3,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "first work",
+  "point": "outcome.in_transaction",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 3,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "first work",
+  "point": "outcome.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "approve",
+  "point": "approve.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "second work",
+  "point": "admit.before_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "second work",
+  "point": "admit.after_commit",
+  "end": "unknown",
+  "emails": 0,
+  "model calls": 1,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "second work",
+  "point": "send.in_flight",
+  "end": "unknown",
+  "emails": 1,
+  "model calls": 1,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "second work",
+  "point": "send.after_reply",
+  "end": "unknown",
+  "emails": 1,
+  "model calls": 1,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "second work",
+  "point": "settle.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "second work",
+  "point": "dispatch.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "second work",
+  "point": "model.after_reply",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 3,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "second work",
+  "point": "outcome.in_transaction",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 3,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "second work",
+  "point": "outcome.after_commit",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "no kill",
+  "point": "reply dropped",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "no kill",
+  "point": "reply after 3 s",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "no kill",
+  "point": "sent 2 s late",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "no kill",
+  "point": "error 500",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "honors keys",
+  "step": "no kill",
+  "point": "three workers at once",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "no kill",
+  "point": "reply dropped",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "no kill",
+  "point": "reply after 3 s",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "no kill",
+  "point": "sent 2 s late",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "no kill",
+  "point": "error 500",
+  "end": "unknown",
+  "emails": 0,
+  "model calls": 1,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "can be asked",
+  "step": "no kill",
+  "point": "three workers at once",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "no kill",
+  "point": "reply dropped",
+  "end": "unknown",
+  "emails": 1,
+  "model calls": 1,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "no kill",
+  "point": "reply after 3 s",
+  "end": "unknown",
+  "emails": 1,
+  "model calls": 1,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "no kill",
+  "point": "sent 2 s late",
+  "end": "unknown",
+  "emails": 1,
+  "model calls": 1,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "no kill",
+  "point": "error 500",
+  "end": "unknown",
+  "emails": 0,
+  "model calls": 1,
+  "problems": []
+ },
+ {
+  "version": "plain",
+  "provider": "says nothing",
+  "step": "no kill",
+  "point": "three workers at once",
+  "end": "COMPLETED",
+  "emails": 1,
+  "model calls": 2,
+  "problems": []
+ }
+]

@@ -1,0 +1,4 @@
+asyncpg==0.32.0
+dbos==3.9.0
+psycopg[binary]==3.3.10
+pydantic-ai-slim==2.83.0
