@@ -39,7 +39,7 @@ A chapter answers one question. Its parts come in this order, and none of them n
 1. **The situation.** Pick up the report where the previous chapter left it, and change one thing. Two to four sentences.
 2. **The names.** Introduce only the names the situation needs. Each gets one or two sentences: what kind of thing it is and what job it does, with the example right there. Bold the name at that one place.
 3. **How they work together.** Follow the example in time order, as numbered steps, a trace or a diagram.
-4. **What you can now predict.** Change one fact and show what changes. The changed story must be possible at that point: check which state the Execution is in, and which Activation could act, before writing what the agent does next.
+4. **What you can now predict.** Change one fact and show what changes. Make the change concrete enough that the reader sees what it could break: "the new tool replaces last week's page", not "its arguments mean something slightly different". The changed story must be possible at that point: check which state the Execution is in, and which Activation could act, before writing what the agent does next.
 5. **Easy to confuse.** At most three points, and only for mistakes a reader would actually make. Each is a quick example and a one-line comparison. This part is optional.
 6. **A link to the exact rules.**
 
@@ -132,6 +132,8 @@ A rule appears on exactly one rules page. Another page that needs it links to it
 - **Name only what returns.** A thing the reader will not meet again stays in plain English and gets no name.
 - **One name per thing.** A defined term is never swapped for a synonym. If a chapter says *Execution*, it does not also say *run*, *job* or *task* for the same thing.
 - **One thing per name.** A word given to one thing is not used for another. *Revision* is the Kernel's numbering of accepted progress; anything a publisher releases, such as a Definition or a Runtime contract, has a *version*.
+- **An event of the story keeps its verb.** In the running example, *publish* is what happens to the report. A sentence about anything else names its object, as in "publishes v4 of the blueprint", or takes another verb: the team *brings a new version of a tool into use*. "The team publishes `publish_report` version 3" reads as if the report went out.
+- **Keep numbered things apart.** Drafts, revisions, Activations, blueprint versions and operation versions can all be number 3 at once. Where a passage compares two versions of one thing, call them *the old tool* and *the new one*, and keep numbers for the rest.
 - **A defined word keeps its meaning.** Once *wait*, *ready*, *running*, *handled* or another everyday word is a defined term, do not use it in its everyday sense where a reader could take it for the term. "The Kernel hands A1 to the Driver and is free for other work", not "the Kernel hands A1 to the Driver and stops waiting".
 - **A term applies only to its own kind of thing.** States belong to Executions: "while week 37 is `RUNNING` in A3", not "while A3 is `RUNNING`".
 - **Name the permission.** Inspecting an Execution, reading its output, sending it input, cancelling it and approving its actions are separate permissions. Never let one stand for another, as in "those allowed to inspect it can read its drafts".

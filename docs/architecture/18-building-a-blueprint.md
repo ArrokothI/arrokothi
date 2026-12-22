@@ -11,7 +11,7 @@
 **Names it introduces.**
 
 - **Blueprint**: the versioned description of one agent or workflow: instructions, model, fields, tools, knowledge, Skills and safety presets.
-- **Draft** and **published version**: the copy the team edits and tests, and a frozen copy that never changes. A published version is one self-contained file. It pins the version of every operation its tools use. It is what an Execution fixes as its Definition, and what a run location (chapter 19) receives.
+- **Draft** and **published version**: the copy the team edits and tests, and a frozen copy that never changes. A published version is one self-contained file. It names the exact version of every operation its tools use. It is what an Execution fixes as its Definition, and what a run location (chapter 19) receives.
 - **Factory function**: a public call behind every screen. Clicking "Add a tool" calls `blueprint.add_tool`.
 - **Stored defaults**: the values a function fills in when the person does not choose, such as "outside actions need approval".
 - **Fixed argument**: a tool argument the builder sets, such as an email's recipient. The agent fills in only the rest, and the Kernel refuses an action that changes a fixed one.

@@ -54,11 +54,11 @@ The finance team's *Sales figures* blueprint, which produces week 37's final fig
 
 1. **Choose the server.** The finance team names the server, and the deployment logs in to it. The login is kept by the [trusted adapter](04-publishing-the-report.md), never by the agent.
 2. **Read its list.** The server lists its tools, with a description of each. The descriptions are claims made by the server's author. "This tool is safe and needs no approval" tells the team what the author thinks. It grants nothing.
-3. **Turn tools into operations.** The team picks two tools. Each becomes an operation with its own version, arguments and result, and the blueprint version pins both. Tools the team did not pick do not reach the agent.
+3. **Turn tools into operations.** The team picks two tools. Each becomes an operation with its own version, arguments and result, and the blueprint names the exact version of both. Tools the team did not pick do not reach the agent.
 4. **Use them like any other.** When the agent calls one, the call becomes an Effect. It passes [admission](04-publishing-the-report.md), and the trusted adapter makes the call.
 5. **Read the answer carefully.** The server's "OK" says that the request arrived and was answered. It does not say that the work was done. If the answer makes no sense and the work may have happened, the result is unknown ([chapter 4](04-publishing-the-report.md)).
 
-If the server later changes a tool's description or arguments, that is a new version of the operation. The published blueprint version still names the old one, so its Executions do not pick up the change unnoticed. But a server can also change what a tool does and say nothing. No pin protects against that. So choosing a server means trusting whoever runs it.
+If the server later changes a tool's description or arguments, that is a new version of the operation. The published blueprint version still names the old one, so its Executions do not pick up the change unnoticed. But a server can also change what a tool does and say nothing. Naming an exact version does not protect against that. So choosing a server means trusting whoever runs it.
 
 ### Letting others in
 

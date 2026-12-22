@@ -52,7 +52,7 @@ Chapters in Parts I and II tell the history above, revealing more of it as they 
 | 11 | The machine running the agent restarts during A3. Or only the Kernel restarts, or both. |
 | 12 | The adapter's call to the publication service times out. |
 | 14 | The same Runtime is written as a workflow instead of an agent. Or a helper agent wants to publish. |
-| 15 | While A3's model is choosing to publish, the team publishes `publish_report` version 3. Or two inferred claims about the editor disagree. |
+| 15 | While A3's model is choosing to publish, the team brings a new version of the publish tool into use. The old one adds the draft as a new page; the new one replaces the newest page on the site. Or two inferred claims about the editor disagree. |
 | 16 | The Driver leaves the framework's automatic retry on, and the publication result is unknown. |
 | 17 | The application runs on a developer's laptop as well as in production. Or many businesses share one deployment. Or the team builds on an engine that repeats steps by itself. |
 

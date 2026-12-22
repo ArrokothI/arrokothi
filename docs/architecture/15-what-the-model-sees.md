@@ -15,7 +15,7 @@ The **context** is everything a Runtime shows a model for one call: information,
 3. **Shortened, but not changed.** The agent may shorten, reorder or leave out. It must not make a thing look like something else. If it shortens the correction, the context says so. If a file cannot be read, the context says that the file is unavailable. It does not stay silent, because the model would take silence to mean that there is no such file.
 4. **Which tools.** The context offers the publish tool under the name "Publish this week's report", because a model handles plain names well. The tool asks for one thing, the draft. It does not ask for the site, because the blueprint fixed that ([chapter 4](04-publishing-the-report.md)).
 5. **Sending it.** The agent sends the context to the model provider. This is **disclosure**: what has actually been sent to someone. A view can be narrowed tomorrow, and the next read follows the change. A disclosure cannot be taken back. So anything the provider must not learn has to be kept out before this step. That includes file titles, and counts such as "3 of 12 results".
-6. **Reading the answer.** The model answers with "Publish this week's report" and draft 3. The [Driver](02-who-writes-the-report.md) reads that name as `publish_report` version 2, the version *Weekly report* v3 pins. From here the story is chapter 4's.
+6. **Reading the answer.** The model answers with "Publish this week's report" and draft 3. The [Driver](02-who-writes-the-report.md) reads that name as `publish_report` version 2, the version *Weekly report* v3 names. From here the story is chapter 4's.
 
 ## Three kinds of things worth remembering
 
@@ -49,7 +49,9 @@ The same care applies to a note. A note the agent only holds in memory is lost i
 
 ## What you can now predict
 
-**The publish operation changes.** Change one fact: while the model is thinking, the team publishes `publish_report` version 3, whose arguments mean something slightly different. The model answers "Publish this week's report". *Weekly report* v3 pins version 2, so for all of week 37 the name means version 2, the one the model was shown. Only a later blueprint version can move it to version 3. If version 2 is no longer allowed by then, [admission](04-publishing-the-report.md) refuses the action. It never turns it into version 3.
+**The publish tool gets a new version.** Change one fact: while the model is choosing, the team brings a new version of the publish tool into use. No report goes out at this point. Only the tool is new. The old tool adds the draft to the site as a new page. The new one replaces the newest page on the site, which is still last week's report. Then the model answers "Publish this week's report".
+
+Week 37 uses the old tool. That is the tool the model was shown, so a new page is what it asked for. *Weekly report* v3 names the exact version of `publish_report` it uses, and bringing out a new tool does not change that. So the model's choice, the editor's yes and the action itself are all about the same tool. Only a later version of the blueprint can use the new one. If the old tool is no longer allowed by Wednesday, [admission](04-publishing-the-report.md) refuses the action. It never uses the new tool instead.
 
 **Two claims disagree.** Change a different fact: the memory store holds two claims about the editor. One says that they prefer figures in thousands, from comments in week 30. The other says that they prefer exact figures, from comments in week 35. Each still has its source, so the agent can show the model both, with their dates. If the team then corrects the older claim, this deployment's store adds the correction and keeps the old claim, marked as replaced. So the team can still find out why week 31's report used thousands.
 
