@@ -22,11 +22,11 @@ The factory's central rule is that everything a person can do is a public functi
 
 The screens stay simple because each function comes with **stored defaults**. When the lawyer adds an email tool, the screen fills in every argument they did not choose — among them, that sending needs their approval first. The defaults are part of the function, not hidden in the screen, so an advanced view can show and change every one of them, and a program calling the same function gets the same defaults unless it says otherwise.
 
-Larger actions are **aggregates**: recipes made only of public functions. "Create an agent from a description" is the assistant proposing a sequence of ordinary calls — create a blueprint, set instructions, declare the fields to collect, add tools, turn on safety presets — which the person accepts or edits. Because an aggregate has no private path, three things follow:
+Larger actions are **recipes**, made only of public functions. "Create an agent from a description" is the assistant proposing a sequence of ordinary calls — create a blueprint, set instructions, declare the fields to collect, add tools, turn on safety presets — which the person accepts or edits. Because a recipe has no private path, three things follow:
 
 - A program can do anything the screens can, step by step.
 - What the assistant proposes is a list of visible calls, not a change the person has to take on trust.
-- An aggregate can be added, replaced or removed without changing the functions under it.
+- A recipe can be added, replaced or removed without changing the functions under it.
 
 This is also how the catalog stays honest. A function enters only when a user story needs it or two or more surveyed systems have it, and every function of the execution layer must be called by some factory function. A capability with no caller is not built.
 

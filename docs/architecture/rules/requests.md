@@ -226,7 +226,7 @@ Because these facts commit together, a restart finds the Event and its readiness
 
 1. **Settle the key and the site.** The Kernel establishes the publishable key at trusted ingress. A request from a site the key does not allow is refused, and nothing is created or accepted.
 2. **Apply the key's rate limit.** A request beyond it is refused, and nothing is created or accepted.
-3. **A create request** creates an Execution of the one published blueprint the key is tied to. It then follows [creating an Execution](#creating-an-execution). Accepting it also returns a visitor token.
+3. **A create request** creates an Execution of the one published blueprint the key is tied to, at the version deployed for that key at that moment. Creation fixes that version, as for any Execution. It then follows [creating an Execution](#creating-an-execution). Accepting it also returns a visitor token.
    - Every visitor of one site arrives under the same publishable key, so the key cannot tell visitors apart when the Kernel [answers a repeated request](#answering-a-repeated-request). The request key does.
    - So a create request's key is a secret, like the visitor token its stored answer contains. Anyone who presents the exact request with that key gets that token back. The widget generates each key at random, keeps it in the visitor's browser, and sends it only to the execution layer.
 4. **Input or inspection** goes through a visitor token. The token reaches only the Execution whose creation returned it, to send it input and to inspect it. Input then follows [sending input to an Execution](#sending-input-to-an-execution). To every other Execution the token gives no view.
@@ -238,12 +238,14 @@ Because these facts commit together, a restart finds the Event and its readiness
 | Situation | Answer |
 | --- | --- |
 | A request names another blueprint, another site, or a higher limit or cap | Nothing a visitor sends can widen what the key allows. The Execution runs the key's blueprint, under the key's limits |
+| A newer version is deployed while a conversation is open, or between a create request and its repeat | The conversation keeps its version. The repeat gets the stored answer, for the conversation already created |
+| A program that is not a browser names an allowed site | The site check cannot tell, because the program writes that name itself. The check stops other websites from using the key in their visitors' browsers. The rate limit and the spending caps bound what such a program can use up |
 | A visitor sends requests faster than the key's rate limit allows | The requests beyond it are refused |
 | A visitor uses its token for another visitor's Execution | The same answer as for an Execution that does not exist |
 | Someone presents another visitor's exact create request, with its request key, while its stored answer is kept | Gets that visitor's token, as anyone holding the token could. Keeping the key secret is what keeps visitors apart. Random keys cannot be guessed |
 | An Execution makes model calls | They go through the execution layer, which meters them against the Execution's spending cap and the key's spending cap for that day |
 
-**Open choices.** What happens when a spending cap is reached is not fixed here. <!-- OPEN(unassigned): what the Kernel does once a spending cap is reached — whether the model call is refused, what becomes of the Execution, and whether later requests through the key are refused for the rest of the day. The owner's decision of 2026-12-19 (roadmap, "Public entry" and "Keys stay with the execution layer") fixes only that each Execution and each key per day has a spending cap, and that model calls are metered against them; chapter 19's outline says each conversation "stops at its spending cap". Whoever settles it: state the rule here and delete this marker. -->
+**Open choices.** What happens when a spending cap is reached is not fixed here. <!-- OPEN(unassigned): what the Kernel does once a spending cap is reached — whether the model call is refused, what becomes of the Execution, and whether later requests through the key are refused for the rest of the day. The owner's decision of 2026-12-19 (roadmap, "Public entry" and "Keys stay with the execution layer") fixes only that each Execution and each key per day has a spending cap, and that model calls are metered against them; chapter 19 says only that these limits exist. Whoever settles it: state the rule here and delete this marker. -->
 
 ## At a glance
 

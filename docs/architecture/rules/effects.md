@@ -245,6 +245,7 @@ The rules that follow from it:
 | Situation | Answer |
 | --- | --- |
 | Chapter 12's variation: the adapter's call to the publication service times out | The action attempt is settled as unknown. If reconciliation later finds the page, it adds an evidence revision saying it was published. The unknown the Runtime already saw stays as it was |
+| No reliable query exists, and a person allowed to reconcile this action looks in the service's own records | What they report is recorded as new evidence, with who reported it and what they looked at. The earlier unknown stays. Not finding the action establishes nothing |
 | Two trusted reports disagree | Both stay. A record that quietly resolved the disagreement would look certain and not be |
 
 **Open choices.** None.
