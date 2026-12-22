@@ -42,16 +42,16 @@ Later, in this order:
 2. One install hosting the agents of many businesses, each with its own settings, allowed domains and limits (S6). This needs [isolated execution](../architecture/rules/hosts.md#rules-for-trusted-and-isolated-execution), because the provider runs code from people it does not control.
 3. One-click deployment to a business's own cloud account, and using ArrokothI as a library in an application's own processes, each when a story needs it. The service is built on the library from the start, so this adds support and documentation, not a second Kernel.
 
-### What is still open about blueprints
+### Blueprints: decided for now, and still open
 
-The owner has not settled how a blueprint should work (2026-12-22). Chapter 18 states the proposal, based on a [comparison of seven systems](../research/2026-12-blueprint-comparison.md). Nothing in the execution layer depends on the answers. The Kernel needs only a published version that never changes, the operations it declares, and their fixed arguments.
+The owner accepted the first, second and fourth rows below for now (2026-12-22), and expects to change the design after using the factory. Chapter 18 states it, based on a [comparison of seven systems](../research/2026-12-blueprint-comparison.md). Nothing in the execution layer depends on the answers. The Kernel needs only a published version that never changes, the operations it declares, and their fixed arguments.
 
-| Question | Proposal | Version |
+| Question | Answer | Version |
 | --- | --- | --- |
 | What is a blueprint? | One program with the limits on what it may do. The limits are enforced; the program can be an agent, a workflow or code | v1 for agents and linear workflows; code later |
 | How do people see the limits? | A card made from the blueprint, shown before it is published, copied or run | v1 |
-| Can one blueprint contain another? | It uses another by naming an exact version. Each use is a child Execution | later, with children; the file format leaves room for it in v1 |
-| Can a blueprint be kept as a file? | Yes: a readable file that a developer can keep in git, with `blueprint.export` and `blueprint.import` | proposed to move from later to v1 |
+| Can one blueprint contain another? | Proposed: it uses another by naming an exact version. Each use is a child Execution | later, with children; the file format leaves room for it in v1 |
+| Can a blueprint be kept as a file? | Yes: a readable file that a developer can keep in git, with `blueprint.export` and `blueprint.import` | v1 |
 | Does the spending of a child count toward its owner's cap? | Open | with children |
 | What does a copy bring of the blueprints it uses? | Open | with the gallery (S8) |
 
@@ -121,3 +121,4 @@ Ideas kept to be tested, each with the test that keeps or drops it.
 | --- | --- | --- |
 | Child supervision: detaching or handing off a child, replacement by policy, control when the parent closes | Once children exist, run S4 or S5 with and without it | It prevents a failure the smaller children goal cannot handle |
 | ArrokothI's own Agent and Workflow implementations, with stage barriers, joins, memory and context handling | Build one story both ways: on the imported framework and on the own implementation | The own implementation is clearly better on that story |
+| A wizard that works as a loop, not as one question at the start: the builder tries the agent, says what it should have done instead, and the assistant turns that into a change and a saved scenario, until the agent does what the builder meant (owner's idea, 2026-12-22) | People who have never built an agent build S2 twice, with `wizard.from_description` alone and with the loop. Both are tried on conversations the builder did not use while building | Agents built with the loop do what their builders wanted clearly more often |

@@ -63,9 +63,9 @@ A blueprint is the versioned description of an agent or workflow; a published bl
 | `blueprint.connect` | Connects workflow steps, with an optional condition. | linear order | CrewAI, Google ADK | later; v1 workflows are linear |
 | `blueprint.validate` | Reports what stops a draft from running. | — | S2 | v1 |
 | `blueprint.publish` | Freezes the draft as a new immutable version. Running Executions keep the version they started with. | — | S1; Agenerateor | v1 |
-| `blueprint.card` | Shows what a version or a draft may do, in plain words, and what changed since another version. | compared with the last published version | S2, S8; *ours* | v1, proposed |
+| `blueprint.card` | Shows what a version or a draft may do, in plain words, and what changed since another version. | compared with the last published version | S2, S8; *ours* | v1 |
 | `blueprint.versions` | Lists versions and shows the difference between two. | — | S2 | v1 |
-| `blueprint.export` / `blueprint.import` | Writes or reads a blueprint as a file. | — | Dify, n8n | later |
+| `blueprint.export` / `blueprint.import` | Writes or reads a blueprint as a readable file, which a developer can keep in git. The file holds no keys. | — | Dify, n8n | v1 |
 
 ## Factory: testing, delivering, observing
 
