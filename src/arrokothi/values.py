@@ -9,9 +9,11 @@ import hashlib
 import json
 import math
 import re
+from collections.abc import Mapping
 from typing import Any
 
 import rfc8785
+from jsonschema import Draft202012Validator
 
 from .errors import Refused
 
@@ -126,3 +128,9 @@ def equal(a: Any, b: Any) -> bool:
 
 def fingerprint(value: Any) -> str:
     return hashlib.sha256(canonical(value).encode("utf-8")).hexdigest()
+
+
+def misfit(schema: Mapping[str, Any], value: Any) -> str | None:
+    """The first way in which a value does not fit its schema, or None."""
+    error = next(iter(Draft202012Validator(schema).iter_errors(value)), None)
+    return None if error is None else f"{'.'.join(map(str, error.path)) or 'value'}: {error.message}"[:300]

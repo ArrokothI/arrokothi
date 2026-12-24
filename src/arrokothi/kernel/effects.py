@@ -16,7 +16,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
 from ..errors import Refused
-from ..values import accept, canonical, equal, fingerprint
+from ..values import accept, canonical, equal, fingerprint, misfit
 from . import consent
 from .consent import Policy
 from .store import Db, Row, as_id, check_key, lock, record, remember, stored_answer, value
@@ -63,11 +63,6 @@ def _check_schema(schema: Any, where: str) -> None:
         _check_schema(inner, f"{where}.{name}")
     if "items" in schema:
         _check_schema(schema["items"], f"{where}[]")
-
-
-def _misfit(schema: Mapping[str, Any], value: Any) -> str | None:
-    error = next(iter(Draft202012Validator(schema).iter_errors(value)), None)
-    return None if error is None else f"{'.'.join(map(str, error.path)) or 'value'}: {error.message}"[:300]
 
 
 async def _declare(db: Db, table: str, where: str, names: tuple[str, ...], content: str) -> None:
@@ -118,8 +113,8 @@ async def _examine(
     contract = json.loads(
         await value(db, "select contract from operation where name = $1 and version = $2", name, version)
     )
-    if misfit := _misfit(contract["input"], arguments):
-        raise Refused("invalid", f"the arguments do not fit: {misfit}")
+    if why := misfit(contract["input"], arguments):
+        raise Refused("invalid", f"the arguments do not fit: {why}")
     for key, fixed in use.get("fixed", {}).items():
         if not isinstance(arguments, dict) or key not in arguments or not equal(arguments[key], fixed):
             raise Refused("invalid", f"the blueprint fixes {key}, and the request changes it")
@@ -343,7 +338,7 @@ async def _accept_evidence(
         return action["certainty"]
     if certainty == "failure" and not contract["proves_failure"]:
         certainty, note = "unknown", f"{note or ''} (this service cannot prove a failure)".strip()
-    valid = _misfit(contract["output"], evidence.result) is None if certainty == "success" else None
+    valid = misfit(contract["output"], evidence.result) is None if certainty == "success" else None
     await db.execute(
         "insert into evidence (attempt, key, fingerprint, reporter, certainty, result, result_valid, note) "
         "values ($1, $2, $3, $4, $5, $6, $7, $8)",

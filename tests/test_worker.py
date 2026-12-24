@@ -7,8 +7,8 @@ from typing import Any
 import asyncpg
 from bench import CONTRACT, Bench, case
 
-import arrokothi.worker
 from arrokothi.agents.scripted import ScriptedLeadAgent
+from arrokothi.kernel import store
 from arrokothi.kernel.effects import Evidence, canonical
 from arrokothi.worker import Worker
 
@@ -287,7 +287,7 @@ async def test_a_slow_send_and_a_slow_agent_hold_up_nobody(b: Bench):
 @case
 async def test_a_full_database_does_not_lose_a_result(b: Bench):
     """Postgres refuses new connections for a while, just after the email went out."""
-    real, refusals = arrokothi.worker.connect, 0
+    real, refusals = store.connect, 0
     email = Email()
     made = await approved(b, email)
 
@@ -298,11 +298,11 @@ async def test_a_full_database_does_not_lose_a_result(b: Bench):
             raise asyncpg.TooManyConnectionsError("sorry, too many clients already")
         return await real(dsn)
 
-    arrokothi.worker.connect = connect
+    store.connect = connect
     try:
         await worker(b, ScriptedLeadAgent(), email).run(until_idle=True)
     finally:
-        arrokothi.worker.connect = real
+        store.connect = real
     record = await b.record(made)
     assert refusals == 3 and len(email.sent) == 1
     assert record["state"] == "COMPLETED" and record["actions"][0]["certainty"] == "success"

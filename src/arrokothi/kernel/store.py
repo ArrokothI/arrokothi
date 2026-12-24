@@ -6,8 +6,11 @@ there is always a first and a second, never a tie.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import uuid
+from collections.abc import Awaitable, Callable
 from importlib.resources import files
 from typing import Any
 
@@ -16,10 +19,24 @@ import asyncpg
 from ..errors import Refused
 from ..values import canonical, fingerprint
 
+log = logging.getLogger("arrokothi.store")
+
 type Db = asyncpg.Connection
 type Row = asyncpg.Record
 
 LIVE = ("READY", "RUNNING", "WAITING")
+
+LOST = (
+    asyncpg.PostgresConnectionError,
+    asyncpg.InterfaceError,
+    asyncpg.InternalClientError,  # what asyncpg often raises after Postgres ended an idle connection
+    asyncpg.exceptions.OperatorInterventionError,  # Postgres is stopping or starting
+    asyncpg.exceptions.IdleInTransactionSessionTimeoutError,
+    asyncpg.exceptions.InsufficientResourcesError,  # too many connections, no disk space
+    asyncpg.exceptions.TransactionRollbackError,  # Postgres undid the transaction, so nothing was decided
+    OSError,
+    TimeoutError,
+)
 
 # A frozen process must not hold a row lock without end, and a machine that vanished must lose its locks.
 _SETTINGS = {
@@ -33,6 +50,22 @@ _SETTINGS = {
 
 async def connect(dsn: str) -> Db:
     return await asyncpg.connect(dsn, server_settings=_SETTINGS, timeout=10)
+
+
+async def until_answered[T](dsn: str, decision: Callable[[Db], Awaitable[T]]) -> T:
+    """Submit the same thing until the database decides. Silence and a lost connection are not a decision."""
+    pause = 0.1
+    while True:
+        try:
+            db = await connect(dsn)
+            try:
+                return await decision(db)
+            finally:
+                db.terminate()
+        except LOST as error:
+            log.warning("no answer from the database, submitting again: %s", error)
+            await asyncio.sleep(pause)
+            pause = min(pause * 2, 5)
 
 
 async def create_tables(db: Db) -> None:

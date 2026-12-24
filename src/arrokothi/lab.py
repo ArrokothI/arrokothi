@@ -1,6 +1,7 @@
-"""Try the execution layer from a terminal: story S1 with a scripted agent.
+"""Try the execution layer from a terminal: story S1, with a scripted agent or a real model.
 
     arrokothi play                      play the visitor and the business owner yourself
+    arrokothi key                       store the key for a real model. It asks for it, and does not show it
 
 The other commands do one thing each and print JSON. Tests use them.
 
@@ -19,6 +20,11 @@ Settings: ARROKOTHI_DATABASE, ARROKOTHI_EMAIL_URL, ARROKOTHI_EMAIL_TIMEOUT, ARRO
 ARROKOTHI_SEND_WITHIN (seconds after its admission in which a send may start),
 and what the email service promises: ARROKOTHI_EMAIL_SAME_KEY_ONCE=1 (a repeat with the same key sends
 once), ARROKOTHI_EMAIL_CAN_LOOK_UP=1 (it can be asked what it sent).
+
+ARROKOTHI_MODEL=claude-opus-5-6 puts a real model in the scripted agent's place, and this costs money.
+Its key is in the file ARROKOTHI_MODEL_KEY_FILE (~/.config/arrokothi/anthropic.key), never in a setting.
+ARROKOTHI_SPENDING_CAP is the most that the model calls of one conversation may cost, in dollars (0.50).
+ARROKOTHI_MODEL_URL is where the provider answers.
 """
 
 from __future__ import annotations
@@ -26,6 +32,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import getpass
 import json
 import logging
 import os
@@ -44,12 +51,24 @@ import asyncpg
 from .adapters.email import EmailAdapter
 from .agents.scripted import ScriptedLeadAgent
 from .errors import Refused
+from .gateway import spending
 from .kernel import consent, effects, inspection, lifecycle, requests
 from .kernel.store import Db, connect, create_tables
-from .worker import Worker
+from .values import fingerprint
+from .worker import Program, Worker
 
 VISITOR, OWNER, SCOPE = "website", "business-owner", "leads"
 ACCOUNT, RECIPIENT = "leads-mailbox", "owner@example.test"
+INSTRUCTIONS = """You are the assistant on a small company's website. You talk with a visitor.
+
+Your job is to find out what the visitor needs, and to pass it on to the company, so that somebody calls them back. \
+For that you need a name, a phone number and one sentence about what they need. Ask for what is missing, in one short \
+question. As soon as you have all three, request one email to the company that contains them.
+
+You know nothing about the company, its prices or its opening hours. If the visitor asks, say so, and offer that \
+somebody calls them back.
+
+Write in the visitor's language. Write one to three short sentences, without headings or lists."""
 
 
 class Lab:
@@ -64,13 +83,14 @@ class Lab:
         self.send_within = float(env("ARROKOTHI_SEND_WITHIN", "60"))
         once = env("ARROKOTHI_EMAIL_SAME_KEY_ONCE", "0") == "1"
         look_up = env("ARROKOTHI_EMAIL_CAN_LOOK_UP", "0") == "1"
-        version = "1" + ("-once" if once else "") + ("-look-up" if look_up else "")
+        version = "2" + ("-once" if once else "") + ("-look-up" if look_up else "")
         text = {"type": "string"}
         self.operation = {
             "name": "send_email",
             "version": version,
             "input": {
                 "type": "object",
+                "description": "Send one email to the company.",
                 "properties": {"to": text, "subject": text, "body": text},
                 "required": ["to", "subject", "body"],
                 "additionalProperties": False,
@@ -83,10 +103,21 @@ class Lab:
             "same_key_once_for": 86400 if once else 0,
         }
         self.definition = f"lead-agent@{version}"
-        self.blueprint = {
+        self.blueprint: dict[str, Any] = {
             "runtime_contract": ScriptedLeadAgent.contract,
             "operations": [{"name": "send_email", "version": version, "fixed": {"to": RECIPIENT}, "approver": OWNER}],
         }
+        self.model = env("ARROKOTHI_MODEL")
+        self.model_url = env("ARROKOTHI_MODEL_URL", "https://api.anthropic.com")
+        self.key_file = Path(env("ARROKOTHI_MODEL_KEY_FILE", "~/.config/arrokothi/anthropic.key")).expanduser()
+        if self.model:
+            self.blueprint |= {
+                "runtime_contract": "agent/1",
+                "instructions": INSTRUCTIONS,
+                "model": {"name": self.model, "max_tokens": 4096, "effort": "low"},
+                "spending_cap_usd": env("ARROKOTHI_SPENDING_CAP", "0.50"),
+            }
+            self.definition = f"lead-chat@{fingerprint(self.blueprint)[:12]}"  # changed content is a new version
         self.policy = consent.Policy(
             name="lab/1",
             powers={
@@ -98,9 +129,28 @@ class Lab:
     def worker(self) -> Worker:
         adapter = EmailAdapter(self.email_url, ACCOUNT, timeout=self.timeout)
         return Worker(
-            self.dsn, self.policy, [ScriptedLeadAgent()], [adapter],
+            self.dsn, self.policy, self.programs(), [adapter],
             retry_pause=self.retry_pause, send_within=self.send_within,
         )  # fmt: skip
+
+    def programs(self) -> list[Program]:
+        if not self.model:
+            return [ScriptedLeadAgent()]
+        from .agents.loop import AgentLoop  # slow to import, so only where a model runs
+        from .gateway.anthropic import Gateway
+
+        gateway = Gateway(self.dsn, self.key_file, url=self.model_url)
+        return [ScriptedLeadAgent(), AgentLoop(gateway.model)]
+
+    def store_key(self, key: str) -> dict:
+        """Keep the model provider's key in a file that only this user can read."""
+        if not key.strip():
+            raise Refused("invalid", "no key was given, so nothing changed")
+        self.key_file.parent.mkdir(parents=True, exist_ok=True)
+        with open(os.open(self.key_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
+            os.fchmod(file.fileno(), 0o600)  # also when the file was there before
+            file.write(key.strip() + "\n")
+        return {"key_file": str(self.key_file)}
 
     async def setup(self) -> dict:
         server, _, name = self.dsn.rpartition("/")
@@ -113,6 +163,7 @@ class Lab:
         async with self.database() as db:
             if await db.fetchval("select to_regclass('execution')") is None:
                 await create_tables(db)
+            await spending.create_tables(db)
             await effects.declare_operation(db, self.operation)
             await effects.declare_definition(db, self.definition, self.blueprint)
         return {"definition": self.definition}
@@ -148,10 +199,14 @@ class Lab:
         return await lifecycle.cancel(db, self.policy, OWNER, execution, key=key)
 
     async def show(self, db: Db, execution: str) -> dict:
-        return await inspection.inspect(db, self.policy, OWNER, execution)
+        record = await inspection.inspect(db, self.policy, OWNER, execution)
+        return record | {"model": (await spending.report(db, [record["id"]])).get(record["id"])}
 
     async def list(self, db: Db) -> Any:
-        return await inspection.executions(db, self.policy, OWNER)
+        """The owner's conversations. One whose model does not answer says why."""
+        records = await inspection.executions(db, self.policy, OWNER)
+        model = await spending.report(db, [record["id"] for record in records])
+        return [record | {"model": model.get(record["id"])} for record in records]
 
 
 async def _command(lab: Lab, args: argparse.Namespace) -> Any:
@@ -186,7 +241,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     for name, fields in {
-        "play": [], "setup": [], "inbox": [], "list": [], "show": ["execution"], "work": [],
+        "play": [], "key": [], "setup": [], "inbox": [], "list": [], "show": ["execution"], "work": [],
         "new": ["key", "text"], "say": ["execution", "key", "text"], "cancel": ["execution", "key"],
         "decide": ["action", "key", "request_hash"], "resolve": ["action", "key"],
     }.items():  # fmt: skip
@@ -211,6 +266,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "play":
             asyncio.run(_play())
+        elif args.command == "key":
+            print(json.dumps(Lab().store_key(getpass.getpass("Paste the key and press Enter (it is not shown): "))))
         else:
             print(json.dumps(asyncio.run(_command(Lab(), args)), ensure_ascii=False))
     except Refused as refusal:
@@ -259,8 +316,11 @@ class _Play:
         with urllib.request.urlopen(request, timeout=5) as reply:
             return json.loads(reply.read())
 
+    def runs(self) -> bool:
+        return self.work is not None and self.work.poll() is None
+
     def start(self) -> str:
-        if self.work is not None and self.work.poll() is None:
+        if self.runs():
             return "The program is already running."
         self.work = subprocess.Popen([sys.executable, "-m", "arrokothi", "work"], stderr=subprocess.DEVNULL)
         return "The program runs."
@@ -273,7 +333,7 @@ class _Play:
         return "Killed. Nothing runs now. What was accepted is in the database."
 
     async def news(self, db: Db) -> None:
-        """Print what is new, until nothing has changed for a moment."""
+        """Print what is new, until nothing happens for a moment. A model that thinks is something happening."""
         quiet = 0
         while self.execution and quiet < 6:
             record = await self.lab.show(db, self.execution)
@@ -281,13 +341,21 @@ class _Play:
             for emission in new:
                 print(f"  agent: {emission['payload']['text']}")
                 self.seen = emission["position"]
-            last = record["actions"][-1] if record["actions"] else None
-            email = ""
-            if last:
+            told = record["state"]
+            thinks = told in ("READY", "RUNNING") and not record["held"] and self.runs()
+            if record["state"] == "FAILED":
+                told += f" ({record['result']['reason']})"
+            if record["actions"]:
+                last = record["actions"][-1]
                 tried = last["certainty"] != "no attempt"
-                email = f", email: {last['certainty'] if tried else last['disposition']}"
-            told = f"  [{record['state']}{email}{', HELD: ' + record['held'] if record['held'] else ''}]"
-            quiet = 0 if new or told != self.told else quiet + 1
+                told += f", email: {last['certainty'] if tried else last['disposition']}"
+            if model := record["model"]:
+                told += f", model calls: {model['calls']} for {model['charged']}"
+                if problem := model["no_answer"]:
+                    again = ", and is asked again" if self.runs() else ""
+                    told, thinks = f"{told}. The model does not answer{again}: {problem['reason']}", False
+            told = f"  [{told}{', HELD: ' + record['held'] if record['held'] else ''}]"
+            quiet = 0 if new or told != self.told or thinks else quiet + 1
             self.told = told
             await asyncio.sleep(0.15)
         if self.execution:

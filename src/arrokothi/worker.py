@@ -13,7 +13,7 @@ import hashlib
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Callable, Iterable
 from typing import Any, Protocol
 
 import asyncpg
@@ -23,21 +23,9 @@ from .kernel import effects, exchange, lifecycle, recovery
 from .kernel.consent import Policy
 from .kernel.effects import Evidence, Send
 from .kernel.exchange import Activation
-from .kernel.store import Db, connect, value
+from .kernel.store import LOST, Db, connect, until_answered, value
 
 log = logging.getLogger("arrokothi.worker")
-
-LOST = (
-    asyncpg.PostgresConnectionError,
-    asyncpg.InterfaceError,
-    asyncpg.InternalClientError,  # what asyncpg often raises after Postgres ended an idle connection
-    asyncpg.exceptions.OperatorInterventionError,  # Postgres is stopping or starting
-    asyncpg.exceptions.IdleInTransactionSessionTimeoutError,
-    asyncpg.exceptions.InsufficientResourcesError,  # too many connections, no disk space
-    asyncpg.exceptions.TransactionRollbackError,  # Postgres undid the transaction, so nothing was decided
-    OSError,
-    TimeoutError,
-)
 
 
 def _found(evidence: Evidence) -> str:
@@ -185,7 +173,7 @@ class Worker:
                 "base_progress_revision": activation.base_progress_revision,
                 **answer,
             }
-            await self._until_answered(lambda db: exchange.accept_outcome(db, self.policy, outcome, token))
+            await until_answered(self.dsn, lambda db: exchange.accept_outcome(db, self.policy, outcome, token))
         except Refused as refusal:
             if refusal.code == "invalid":
                 self.failures[here] = f"Its answer was refused: {refusal.message}"
@@ -201,21 +189,6 @@ class Worker:
                 "select id from activation where id = any($1) and state = 'cancelled'", list(self.running)
             ):
                 self.running[row["id"]].cancel()
-
-    async def _until_answered[T](self, decision: Callable[[Db], Awaitable[T]]) -> T:
-        """Submit the same thing until the Kernel decides. Silence and a lost connection are not a decision."""
-        pause = 0.1
-        while True:
-            try:
-                db = await connect(self.dsn)
-                try:
-                    return await decision(db)
-                finally:
-                    db.terminate()
-            except LOST as error:
-                log.warning("no answer from the database, submitting again: %s", error)
-                await asyncio.sleep(pause)
-                pause = min(pause * 2, 5)
 
     # -------------------------------------------------------------------- acting outside
 
@@ -248,14 +221,15 @@ class Worker:
 
     async def _report(self, attempt: uuid.UUID, adapter: Adapter, key: str, evidence: Evidence) -> None:
         try:
-            await self._until_answered(
+            await until_answered(
+                self.dsn,
                 lambda db: effects.settle(
                     db, attempt, key=key, adapter=adapter.name, account=adapter.account, evidence=evidence
-                )
+                ),
             )
         except Refused as refusal:
             log.error("evidence about %s refused (%s): %s", attempt, refusal.code, refusal.message)
-            await self._until_answered(lambda db: effects.lose(db, attempt))  # an unusable answer proves nothing
+            await until_answered(self.dsn, lambda db: effects.lose(db, attempt))  # an unusable answer proves nothing
 
     async def _reconcile(self, db: Db) -> bool:
         """Find out about attempts with no known result. It asks, and never sends again to find out."""
@@ -277,4 +251,4 @@ class Worker:
         if found is not None:
             await self._report(row["id"], adapter, _found(found), found)
         elif row["certainty"] == "may have run":
-            await self._until_answered(lambda db: effects.lose(db, row["id"]))
+            await until_answered(self.dsn, lambda db: effects.lose(db, row["id"]))

@@ -1,4 +1,4 @@
-"""How the Kernel says no."""
+"""How the Kernel says no, and how the model gateway does."""
 
 
 class Refused(Exception):
@@ -12,3 +12,7 @@ class Refused(Exception):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+class CallRefused(Exception):
+    """The model gateway's no to a call, or a failure of its own. Asking again would not help. The message says why."""

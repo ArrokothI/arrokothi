@@ -7,7 +7,7 @@ import json
 import secrets
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ..errors import Refused
@@ -31,6 +31,7 @@ class Activation:
     program: dict[str, Any]  # the Definition's content
     progress: Value
     events: tuple[dict[str, Any], ...]
+    inputs: dict[str, Any] = field(default_factory=dict)  # the input schema of each declared operation, by name@version
 
 
 def _hash(token: str) -> str:
@@ -64,7 +65,13 @@ async def hand_over(db: Db, execution: Row, activation: Row) -> Activation:
         }
         for row in rows
     )
-    program = await value(db, "select content from definition where id = $1", execution["definition"])
+    program = json.loads(await value(db, "select content from definition where id = $1", execution["definition"]))
+    inputs = {}
+    for use in program["operations"]:
+        contract = await value(
+            db, "select contract from operation where name = $1 and version = $2", use["name"], use["version"]
+        )
+        inputs[f"{use['name']}@{use['version']}"] = json.loads(contract)["input"]
     progress = execution["progress"]
     return Activation(
         execution_id=str(execution["id"]),
@@ -72,9 +79,10 @@ async def hand_over(db: Db, execution: Row, activation: Row) -> Activation:
         base_progress_revision=activation["base_revision"],
         runtime_contract=execution["runtime_contract"],
         definition=execution["definition"],
-        program=json.loads(program),
+        program=program,
         progress=None if progress is None else json.loads(progress),
         events=events,
+        inputs=inputs,
     )
 
 

@@ -1,0 +1,197 @@
+"""A stand-in for Anthropic's Messages API inside the test's own process, and a chat agent that talks to it."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import gzip
+import itertools
+import json
+import tempfile
+import threading
+import uuid
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+import httpx2
+from bench import Bench
+
+from arrokothi.agents.loop import AgentLoop
+from arrokothi.gateway.anthropic import Gateway
+from arrokothi.kernel import effects
+from arrokothi.values import canonical
+from arrokothi.worker import Worker
+
+KEY, URL = "sk-test-0123456789", "https://provider.test"
+MODEL = "claude-opus-5-6"
+_numbers = itertools.count(1)
+_files = tempfile.TemporaryDirectory()
+
+
+def say(text: str) -> dict:
+    return {"type": "text", "text": text}
+
+
+def call(name: str, **arguments: Any) -> dict:
+    return {"type": "tool_use", "id": f"toolu_{next(_numbers)}", "name": name, "input": arguments}
+
+
+def think() -> dict:
+    return {"type": "thinking", "thinking": "", "signature": f"signature-{next(_numbers)}"}
+
+
+def answer(*blocks: dict, stop: str | None = None, **usage: int) -> httpx2.Response:
+    stop = stop or ("tool_use" if any(block["type"] == "tool_use" for block in blocks) else "end_turn")
+    content = {
+        "id": f"msg_{next(_numbers)}", "type": "message", "role": "assistant", "model": MODEL,
+        "content": list(blocks), "stop_reason": stop, "stop_sequence": None,
+        "usage": {"input_tokens": 100, "output_tokens": 20} | usage,
+    }  # fmt: skip
+    return httpx2.Response(200, json=content)
+
+
+def error(status: int, kind: str, message: str, **headers: str) -> httpx2.Response:
+    names = {name.replace("_", "-"): value for name, value in headers.items()}
+    return httpx2.Response(status, json={"type": "error", "error": {"type": kind, "message": message}}, headers=names)
+
+
+class Provider(httpx2.AsyncBaseTransport):
+    """Answers from a list, remembers what it was sent, and refuses what the real one refuses.
+
+    An answer is a response, an exception, or an async function that gets the request's body and returns one.
+    """
+
+    def __init__(self, *answers: Any) -> None:
+        self.answers = list(answers)
+        self.seen: list[dict] = []
+        self.headers: list[httpx2.Headers] = []
+        self.times: list[Any] = []
+        self.wrote: dict[str, tuple[Any, str]] = {}  # by conversation: its answer, and the instructions it had
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(await request.aread())
+        self.seen.append(body)
+        self.headers.append(request.headers)
+        self.times.append(request.extensions.get("timeout"))
+        if request.headers.get("authorization") != f"Bearer {KEY}" or "x-api-key" in request.headers:
+            return error(401, "authentication_error", "invalid API key")
+        if wrong := self.wrong(body):
+            return error(400, "invalid_request_error", wrong)
+        binding = body.get("thinking", {}).get("block_binding", {}).get("prefix_mismatch_behavior")
+        if (stale := self.stale(body)) and binding != "drop_block":
+            return error(400, "invalid_request_error", f"{stale[0]}: The block is bound to a different conversation.")
+        if not self.answers:
+            return error(400, "invalid_request_error", "the test has no answer left")
+        given = self.answers.pop(0)
+        if callable(given):
+            given = await given(body)
+        if isinstance(given, Exception):
+            raise given
+        with contextlib.suppress(ValueError, KeyError, TypeError):  # an error, or an answer that makes no sense
+            self.wrote[canonical(body["messages"])] = json.loads(given.content)["content"], _frame(body)
+        if stale:
+            dropped = [{"type": "thinking_dropped", "path": p, "reason": "prefix_binding_mismatch"} for p in stale]
+            return httpx2.Response(200, json=json.loads(given.content) | {"input_transformations": dropped})
+        return given
+
+    def wrong(self, body: dict) -> str | None:
+        """What the model wrote comes back unchanged, after the same messages, and each call has one result."""
+        messages = body["messages"]
+        if messages[0]["role"] != "user":
+            return "the first message is not the user's"
+        for i, message in enumerate(messages):
+            if message["role"] != "assistant":
+                continue
+            if self.wrote.get(canonical(messages[:i]), [None])[0] != message["content"]:
+                return f"message {i} is not what the model wrote after the messages before it"
+            calls = [block["id"] for block in message["content"] if block["type"] == "tool_use"]
+            after = messages[i + 1]["content"] if i + 1 < len(messages) else []
+            results = [block["tool_use_id"] for block in after[: len(calls)] if block["type"] == "tool_result"]
+            if sorted(calls) != sorted(results):
+                return f"the calls {calls} got the results {results}"
+        return None
+
+    def stale(self, body: dict) -> list[str]:
+        """Thinking that the model did under other instructions or with other tools. The real one refuses it."""
+        messages = body["messages"]
+        return [
+            f"messages.{i}.content.{j}"
+            for i, message in enumerate(messages)
+            if message["role"] == "assistant" and self.wrote[canonical(messages[:i])][1] != _frame(body)
+            for j, block in enumerate(message["content"])
+            if block["type"] == "thinking"
+        ]
+
+    def last(self) -> list[Any]:
+        """What the model read in its latest call that it had not read before."""
+        messages = self.seen[-1]["messages"]
+        old = max((i for i, message in enumerate(messages) if message["role"] == "assistant"), default=-1)
+        return messages[old + 1 :]
+
+
+def _frame(body: dict) -> str:
+    return canonical([body.get("system"), body.get("tools")])
+
+
+@contextlib.contextmanager
+def served(provider: Provider) -> Iterator[str]:
+    """The stand-in behind a real port, for a worker in a process of its own."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            content = self.rfile.read(int(self.headers["content-length"]))
+            request = httpx2.Request("POST", URL + self.path, headers=dict(self.headers), content=content)
+            response = asyncio.run(provider.handle_async_request(request))
+            packed = gzip.compress(response.content)  # as a real service may do
+            with contextlib.suppress(ConnectionError):  # nobody waits for it any more
+                self.send_response(response.status_code)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-encoding", "gzip")
+                self.send_header("content-length", str(len(packed)))
+                self.end_headers()
+                self.wfile.write(packed)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def key_file(key: str | None = KEY) -> Path:
+    path = Path(_files.name) / uuid.uuid4().hex
+    if key is not None:
+        path.write_text(key + "\n")
+    return path
+
+
+def gateway(b: Bench, provider: Provider, keys: Path | None = None) -> Gateway:
+    return Gateway(b.dsn, keys or key_file(), url=URL, wire=provider)
+
+
+async def blueprint(
+    b: Bench, *, approver: str | None = "business-owner", cap: str | None = "0.50", **more: Any
+) -> None:
+    """From here on, the bench's new conversations have the agent that uses a model."""
+    use = {"name": "send_email", "version": b.operation["version"], "fixed": {"to": "owner@example.test"}}
+    content = {
+        "runtime_contract": AgentLoop.contract,
+        "instructions": "Collect a lead.",
+        "model": {"name": MODEL, "max_tokens": 1000, "effort": "low"},
+        "operations": [use | ({"approver": approver} if approver else {})],
+        "spending_cap_usd": cap,
+    } | more
+    b.definition = f"chat@{uuid.uuid4().hex}"
+    await effects.declare_definition(b.db, b.definition, {k: v for k, v in content.items() if v is not None})
+
+
+def chat_worker(b: Bench, provider: Provider, email: Any, *, keys: Path | None = None, pause: float = 0.01) -> Worker:
+    program = AgentLoop(gateway(b, provider, keys).model, first_pause=pause, longest_pause=2 * pause)
+    return Worker(b.dsn, b.policy, [program], [email], poll=0.02, retry_pause=0.01)
