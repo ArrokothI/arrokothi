@@ -18,7 +18,7 @@ python3.13 -m unittest -v test_fake_email.py
 
 ## HTTP API
 
-- **`POST /send`** — JSON `{"to", "subject", "body"}` (all strings), optional `Idempotency-Key` header. Returns `200 {"message_id"}` on success, `409` on honored-key content mismatch, `500` on injected failure, `400` on invalid payload.
+- **`POST /send`** — JSON `{"to", "subject", "body"}` (all strings), optional `Idempotency-Key` header. Returns `200 {"message_id"}` on success, `409` on honored-key content mismatch, `422` on explicit rejection, `500` on injected failure, `400` on invalid payload.
 - **`GET /sends/{key}`** — URL-decoded lookup of committed sends for `key`. Returns `200 {"status": "sent", "message_id": "..."}` (first committed send for `key`) or `200 {"status": "not_found"}`, or `503` when lookup unavailability is active.
 - **`POST /control`** — Test-only JSON to set behaviors below; returns `200` with active control state. Omitted settings remain unchanged.
 - **`GET /ledger`** — Test-only. Returns `200 {"sends": [...]}` in exact commit order (`seq`, `message_id`, `committed_at` UTC ISO-8601, `idempotency_key`, `to`, `subject`, `body`).
@@ -34,6 +34,7 @@ Each axis accepts an optional positive integer count (revert to default after `N
 | `mode` | `"commit_then_drop"` | Commit, then drop the connection with no HTTP response. |
 | `mode` | `"commit_then_delay"` (+ `delay` sec) | Commit immediately, wait `delay` seconds, then return `200 {"message_id"}`. |
 | `mode` | `"delay_then_commit"` (+ `delay` sec) | Answer nothing (hold silent until client disconnects or `delay` elapses, then close); commit after `delay` seconds in the background so intermediate `GET /sends/{key}` returns `"not_found"`. Still commits if the client disconnects. |
+| `mode` | `"reject"` | Refuse the request with `422` and commit nothing. |
 | `mode` | `"fail_500"` | Return `500` before committing. |
 | `idempotency` | `"honor"` *(default)* / `"ignore"` | `"honor"`: same key + exact same content returns the first `message_id` without committing; same key + different content returns `409` (concurrent identical sends commit once). `"ignore"`: every send commits a new row. |
 | `sends_unavailable` | `false` *(default)* / `true` | Return `503` on `GET /sends/{key}` (counts `GET /sends/{key}` calls when bounded by a count). |
