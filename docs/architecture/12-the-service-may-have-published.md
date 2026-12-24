@@ -19,7 +19,7 @@ A3's [Effect](04-publishing-the-report.md) asked for one action: publish draft 3
 
 ### Only evidence changes "unknown"
 
-Only trusted evidence about this action attempt can turn unknown into published or failed. A search that misses the page is not such evidence. Suppose someone searches the internal site at 09:05 and finds nothing. The page may simply not be listed yet, so the empty search proves nothing.
+Only trusted evidence about this action attempt can turn unknown into published or failed. The Kernel may have to ask for it, as above. Or the service's own answer to Wednesday's call arrives late, and the Kernel accepts it without asking. A search that misses the page is not such evidence. Suppose someone searches the internal site at 09:05 and finds nothing. The page may simply not be listed yet, so the empty search proves nothing.
 
 ### A retry needs the service's promise, or proof
 

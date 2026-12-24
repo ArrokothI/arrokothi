@@ -138,7 +138,7 @@ The rules that follow from it:
 - Supervision keeps choosing a policy apart from carrying it out. The application or Runtime chooses the policy; ancestry does not choose it for them.
 - The Kernel preserves the child links, the required-work accounting, accepted control decisions and their outstanding routing obligations.
 - The terminal transition does not depend on a final callback from the owner's Runtime. A policy stored only in the owner's live Runtime cannot discharge obligations after that Runtime stops.
-- The application owner may be an existing application service or an operator queue. It need not be another Execution or a new supervisor service.
+- The application owner may be an existing application service, or a list of open cases that an [operator](effects.md#terms) works through. It need not be another Execution or a new supervisor service.
 - Neither retaining nor requesting cancellation proves physical termination.
 - Closing the owner's wait, or abandoning its interest in a reply, cannot erase the child's independent lifetime, or the application's reconciliation responsibility.
 - Ancestry implies neither cascade cancellation nor immunity. It gives no permission to control a child or a sibling. A child's authority is fixed at its creation and keeps no link to its owner's ([delegating authority to a child](authority.md#delegating-authority-to-a-child)).

@@ -9,7 +9,7 @@ The names on this page fix what must be told apart, and on what basis. They neve
 | Term | Meaning |
 | --- | --- |
 | Trusted ingress | The authenticated entry path where the [Kernel](../01-starting-a-report.md) establishes who is calling. |
-| Request identity | Who sent a request, what it targets, and its [request key](../09-the-reply-is-lost.md). A request key alone never identifies a request. Other keys are always qualified, such as a Runtime's proposal key for an [Effect](effects.md#accepting-an-effect). |
+| Request identity | Who sent a request, what it targets, and its [request key](../09-the-reply-is-lost.md). A request key alone never identifies a request ([kinds of key](#kinds-of-key)). |
 | Fingerprint | A hash of a request's content, taken over its [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) canonical bytes. |
 | Stored answer | The answer the Kernel gave a request when it accepted it, including any revision or position that answer names. The Kernel keeps it with the request identity and the fingerprint. |
 | Authority scope | The authority a create request selects, such as `weekly-reports`. It is never the caller's whole list of permissions. |
@@ -22,6 +22,19 @@ The names on this page fix what must be told apart, and on what basis. They neve
 | Spending cap | A limit on what model calls may spend. Each Execution has one, and each publishable key has one for each day. |
 | Hard stop | A second limit on what one publishable key's Executions may spend in a day, never lower than the key's spending cap. |
 | Charge | The most a model call can cost, counted against a limit before the call is sent. |
+
+### Kinds of key
+
+A key names something only together with what it belongs to. Each kind of key has its own rule for that, and none of them stands in for another.
+
+| Key | Who chooses it | What it names | Unique within |
+| --- | --- | --- | --- |
+| Request key | The caller | One request that the caller sends to the Kernel | The caller and the target |
+| Proposal key | The Runtime | One [Effect](effects.md#terms) in an Outcome | The Activation |
+| Emission key | The Runtime | One [Emission](../06-the-team-follows-along.md) in an Outcome | The Activation |
+| Idempotency key | The application, or the outside service's own rules | One action that must not happen twice | What its rule names: the application's in [accepting an Effect](effects.md#accepting-an-effect), the service's in [retrying an action](effects.md#retrying-an-action) |
+
+A [publishable key](../19-using-and-improving-it.md) and a model provider's key are something else. They say who may come in, and name no request.
 
 ### Kinds of revision
 
@@ -86,7 +99,12 @@ The two revisions of [progress](../02-who-writes-the-report.md):
 
 The rules that follow from it:
 
-- An Execution never exists without an accepted answer to who may act for it and which code reads its progress. That is why these facts commit together.
+- These facts commit together because the Kernel could not run an Execution that lacks one of them:
+  - Without the authority binding, nobody could say on whose behalf the Execution acts, or what it may do, when it proposes its first action.
+  - Without the Definition version, nobody could say which program to run.
+  - Without the Runtime contract version, nobody could say how to read the progress that program saves.
+
+  So there is no moment, not even after a crash, at which an Execution exists and one of these is still missing.
 - Creation fixes the Runtime contract version although no progress exists yet. Every Activation pins the version its progress is read with, and nothing else accepted before the first dispatch could supply it without guessing. A change of progress format is a new Runtime contract version.
 - The Kernel holds the pinned Definition version and does not interpret it. The pin names one exact version, not a name that resolves to whatever it points at later.
 - For a [blueprint](../18-building-a-blueprint.md), the Definition version is a **blueprint version**: a published version, or the frozen copy of a blueprint draft that a preview runs. Both never change, and both fix the operations, their versions and the fixed arguments. So every rule about a blueprint version covers both. Only a published version can be deployed, or used by another blueprint.
@@ -98,7 +116,7 @@ The rules that follow from it:
 - The accepted Execution is [`READY`](../03-waiting-for-the-editor.md). There is no `CREATED` state, because nothing between "no Execution" and "complete Execution" is ever committed.
 - `READY` means eligible for the first [Activation](../02-who-writes-the-report.md). It does not mean an Activation has been sent. Scheduling capacity may delay one.
 - Creation guarantees one logical creation: one Execution, one creation decision. It guarantees nothing about native work.
-- Whether a native job is ever submitted twice is decided later, by [dispatch](exchange.md#sending-an-activation) and by the Driver.
+- Creating an Execution starts no native job. The Kernel hands work to the Driver only later, at [dispatch](exchange.md#sending-an-activation). A native job can be started twice only from there on: the first hand-off starts the job, its answer is lost, and the Kernel hands the work over again. Whether that second hand-off is safe depends on what the Driver guarantees ([deciding permission before replacing work](recovery.md#deciding-permission-before-replacing-work)).
 - A store that reuses row keys after a row is deleted must not use its row keys as Execution IDs. It needs a separate ID that is never reused. So every identifier on this page can assume that a destination names at most one piece of work, ever.
 - The authority scope is checked against the caller. The authority binding is recorded for the Execution. An Execution is not a principal; what it holds is an authority binding.
 

@@ -108,7 +108,7 @@ The rules that follow from it:
 
 **When it applies.** Anyone reads an Execution's output, including another Execution, such as a child's owner.
 
-**What the Kernel checks, in order.** Nothing beyond [answering a read of output](#answering-a-read-of-output).
+**What the Kernel checks.** Nothing beyond [answering a read of output](#answering-a-read-of-output).
 
 **What it commits.** Nothing. Reading a [child](../07-asking-others.md)'s output leaves the reader's mailbox, wait, progress and readiness exactly as they were.
 

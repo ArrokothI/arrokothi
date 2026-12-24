@@ -94,6 +94,8 @@ A rules page states the exact decisions behind one or two chapters: the order of
 - **Withdrawing a pattern does not withdraw its safety rules.** Before a section is dropped, ask of each rule in it: would this still matter to someone who never uses the pattern? If it would, the rule moves to a rules page. A cache design can go; "revoked content never enters a new request because it was cached" stays.
 - **An ordered procedure lists every outcome at its step.** A refusal, a conflict or an expired record that a reader following the steps would meet belongs in that step, not in a paragraph after the list.
 - **A limit names the check that applies it.** "When the cap is reached" is not a rule yet. Say which step checks the limit, what amount counts and from when, what is refused, and what happens to work already under way, waiting, or repeated after a crash.
+- **A list of what someone supplies says who makes each part true.** An operation's contract looked like five things the Kernel checks. Two of them rest on the developer alone.
+- **An *only* survives every other section.** "Only through reconciliation" was wrong, because another section of the same page accepts a late answer.
 - **A promise names what enforces it.** For each thing a card, a table or a chapter says that something *cannot* do, find the step that refuses it. If no step does, add one or take the promise back.
 - **A rule about a group uses a defined term.** "An agent built in the factory" left out workflows, and "a published version" left out previews. Define the group once, with what falls outside it, and use that term in every rule.
 - **A way in lists everything it allows.** For each kind of key or token, one list says which powers it gives, over what, and with which limits. Every function that uses this way in has its power on the list.
@@ -106,10 +108,10 @@ A rules page states the exact decisions behind one or two chapters: the order of
 A rules page is read to look something up, so every page has the same layout. It is organized by the decisions the Kernel makes, never as a list of concepts.
 
 1. **One opening sentence:** which chapters the page serves, and which decisions it covers.
-2. **Terms.** A short table of the words only the rules need, one line each. Nothing is defined in the middle of a procedure.
+2. **Terms.** A short table of the words only the rules need, one line each. Nothing is defined in the middle of a procedure. A new word inside a definition gets a row of its own. A word whose details are not decided yet says so in its row.
 3. **One section per decision,** such as creating an Execution, accepting input or accepting an Outcome, in the order the running example meets them. Each section has the same parts, in this order:
    - *When it applies:* one sentence.
-   - *What the Kernel checks, in order:* numbered steps, with every outcome at its step.
+   - *What the Kernel checks, in order:* numbered steps, with every outcome at its step. With one check or none, the heading is *What the Kernel checks* and there are no numbers, so nobody looks for a second step.
    - *What it commits:* the facts recorded together in that one decision.
    - *Cases:* a table of situation and answer, for the cases the steps do not make obvious.
    - *Open choices:* what this decision leaves to an implementation, in plain words. "None" if nothing is.

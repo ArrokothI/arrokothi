@@ -118,7 +118,7 @@ The rules that follow from it:
 
 **When it applies.** The Kernel accepted a cancellation before an Outcome for the same Execution.
 
-**What the Kernel checks, in order.** The Outcome meets the cancellation fence among the exchange checks of [accepting an Outcome](exchange.md#accepting-an-outcome), step 3, and is rejected in full.
+**What the Kernel checks.** The Outcome meets the cancellation fence among the exchange checks of [accepting an Outcome](exchange.md#accepting-an-outcome), step 3, and is rejected in full.
 
 **What it commits.** A record of the losing proposal, holding:
 
@@ -185,7 +185,7 @@ The rules that follow from it:
 
 **When it applies.** The Kernel accepts `fail`, or a cancellation, while external work is still unknown or required work is outstanding.
 
-**What the Kernel checks, in order.** Nothing beyond the ordinary checks for that Outcome or that cancellation. Failure and cancellation may go ahead while external work is still unknown.
+**What the Kernel checks.** Nothing beyond the ordinary checks for that Outcome or that cancellation. Failure and cancellation may go ahead while external work is still unknown.
 
 **What it commits.** The terminal state. The Kernel keeps that work's evidence, and keeps its owner in the application for reconciliation or [supervision](children.md#ending-an-owner-while-a-child-is-live).
 

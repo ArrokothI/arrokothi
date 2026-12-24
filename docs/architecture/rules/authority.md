@@ -9,6 +9,7 @@ This page states the exact decisions behind [chapter 5, The editor approves](../
 | Principal | An authenticated application identity: a user, a service, or an identity acting on behalf of another, with its tenant or application where that applies ([chapter 5](../05-the-editor-approves.md)). An Execution is not a principal ([creating an Execution](requests.md#creating-an-execution)). |
 | Authority | The upper bound of Kernel-mediated operations and resources available to an Execution ([chapter 1](../01-starting-a-report.md), [chapter 5](../05-the-editor-approves.md)). |
 | Policy | The current rules that decide whether one concrete request is permitted now ([chapter 5](../05-the-editor-approves.md)). It can only narrow authority. |
+| Concrete request | What one action would do exactly: the operation, its version, its arguments and its targets. It is not a request that a caller sends to the Kernel ([terms](requests.md#terms)). |
 | Grant | The record of authority and, when it applies, of the limits on passing it on. |
 | Power | One kind of permission. Sending, inspecting, cancelling, delegating, reading, writing and impersonating are separate powers. |
 | Exact consent | One person's yes to one unchangeable action ([chapter 5](../05-the-editor-approves.md)). |
@@ -79,10 +80,9 @@ The rules that follow from it:
 
 **When it applies.** An Execution creates a [child](../07-asking-others.md) ([creating a child](children.md#creating-a-child)).
 
-**What the Kernel checks, in order.**
+**What the Kernel checks.** That the child stays within its owner's authority. The Effect that creates the child names the authority the child gets. Admission refuses that Effect unless the owner's own authority includes all of it and current policy permits it now ([checking a concrete request](#checking-a-concrete-request)).
 
-1. **Within the owner's authority.** The Effect that creates the child names the authority the child gets. Admission refuses that Effect unless the owner's own authority includes all of it and current policy permits it now ([checking a concrete request](#checking-a-concrete-request)).
-   - A parent that may publish to one account cannot give a child the power to publish anywhere by asking for it. Admission refuses that child.
+- A parent that may publish to one account cannot give a child the power to publish anywhere by asking for it. Admission refuses that child.
 
 **What it commits.** The child's authority, fixed when the child is created, like any Execution's ([creating an Execution](requests.md#creating-an-execution)). It keeps no link to the owner's authority ([W6](../../plan/withdrawn.md#authority-machinery)). Taking access away is a policy change, and current policy applies at every admission, the child's included.
 
@@ -154,10 +154,10 @@ The rules that follow from it:
 2. **The first decision is final.** The first decision for one action under one contract stands.
    - A separate later approval returns the original decision.
    - A separate later contrary decision also returns the original decision. A denial cannot later become an approval.
-3. **The request is still open.** A first decision on a request that was withdrawn or has expired is refused, with that reason. It is not recorded as consent.
+3. **The action is still open.** A first decision on an action that was withdrawn or has expired is refused, with that reason. It is not recorded as consent.
    - An approval and a [withdrawal](effects.md#withdrawing-an-action) at the same moment are ordered. If the approval came first and nothing is admitted yet, the withdrawal still stops the action.
 
-**What it commits.** The decision. A yes lets [admission](effects.md#admitting-an-action-attempt) go on, and tells the Execution nothing yet: the action's result will. A no closes the request, and an Event tells the Execution.
+**What it commits.** The decision. A yes lets [admission](effects.md#admitting-an-action-attempt) go on, and tells the Execution nothing yet: the action's result will. A no closes the action, and an Event tells the Execution.
 
 The rules that follow from it:
 
@@ -171,11 +171,10 @@ The rules that follow from it:
 
 **When it applies.** A grant is revoked, consent is withdrawn or invalidated, or policy narrows, while a request may be in flight.
 
-**What the Kernel checks, in order.**
+**What the Kernel checks.** Which decision it accepted first. Admission records the final policy and consent decision and the action attempt atomically, under current action-dispatch ownership ([admitting an action attempt](effects.md#admitting-an-action-attempt)).
 
-1. **Which decision the Kernel accepted first.** Admission records the final policy and consent decision and the action attempt atomically, under current action-dispatch ownership ([admitting an action attempt](effects.md#admitting-an-action-attempt)).
-   - *Revocation first.* Admission is blocked.
-   - *Admission first.* The request may still execute after the revocation. Once it has left for a remote service, nothing the Kernel accepts afterward can reach it.
+- *Revocation first.* Admission is blocked.
+- *Admission first.* The action may still happen after the revocation. Once it has left for a remote service, nothing the Kernel accepts afterward can reach it.
 
 **What it commits.** The revocation, in its place in that order.
 
@@ -244,5 +243,5 @@ These rules bound what any claim of prevention may say. [What the Kernel checks]
 | Revocation accepted before admission | Admission blocked |
 | Admission accepted before revocation | The action may still execute |
 | Correction message | Ordinary input; retracts nothing by itself |
-| A yes for a request that was withdrawn or has expired | Refused |
+| A yes for an action that was withdrawn or has expired | Refused |
 | Exposure, telemetry, a model's refusal, retrieved text | Grant nothing, prevent nothing |

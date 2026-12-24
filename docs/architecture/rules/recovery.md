@@ -25,7 +25,7 @@ This page states the exact decisions behind [chapter 11, A machine restarts](../
 
 **When it applies.** The Kernel accepts progress in an Outcome, and hands it back in a later Activation.
 
-**What the Kernel checks, in order.** The steps of [accepting an Outcome](exchange.md#accepting-an-outcome) and of [sending an Activation](exchange.md#sending-an-activation). The Kernel never reads the progress itself.
+**What the Kernel checks.** The steps of [accepting an Outcome](exchange.md#accepting-an-outcome) and of [sending an Activation](exchange.md#sending-an-activation). The Kernel never reads the progress itself.
 
 **What it commits.** With the accepted Outcome:
 
@@ -59,7 +59,7 @@ The rules that follow from it:
 
 **When it applies.** The Kernel makes a decision or an observation about an Execution.
 
-**What the Kernel checks, in order.** Nothing beyond the decision being recorded.
+**What the Kernel checks.** Nothing beyond the decision being recorded.
 
 **What it commits.** In the History, with each decision:
 
@@ -93,7 +93,7 @@ The rules that follow from it:
 
 **When it applies.** An Outcome's progress names a checkpoint.
 
-**What the Kernel checks, in order.** The steps of [accepting an Outcome](exchange.md#accepting-an-outcome). The Kernel accepts only the reference. It never inspects what lies behind it.
+**What the Kernel checks.** The steps of [accepting an Outcome](exchange.md#accepting-an-outcome). The Kernel accepts only the reference. It never inspects what lies behind it.
 
 **What it commits.** On acceptance, the reference, as part of the accepted progress. Acceptance pins the checkpoint ([retaining records](evidence.md#retaining-records)). Rejection pins nothing.
 
@@ -238,7 +238,7 @@ What a claim shows:
 
 **When it applies.** Recovery is about to use state it reconstructed ([deciding permission before replacing work](#deciding-permission-before-replacing-work), step 2). Reconstructed state is not the same as state that can be used.
 
-**What the Kernel checks, in order.** Each binding below can survive a restart intact and still be wrong. Each has its own check.
+**What the Kernel checks.** Each binding below can survive a restart intact and still be wrong. Each has its own check.
 
 | Binding | Required check |
 | --- | --- |

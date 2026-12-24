@@ -136,7 +136,7 @@ It matches every Event that tells this Execution how the Effect ended, or what b
 
 | The Effect | Events that match | Steps that end no wait |
 | --- | --- | --- |
-| Names an operation | The request closed without an action attempt: refused at admission, turned down by the approver, expired or withdrawn. The result of an action attempt, "unknown" included. What [reconciliation](effects.md#reconciling-an-unknown-result) found later | The approver's yes. The admission |
+| Names an operation | The action closed without an action attempt: refused at admission, turned down by the approver, expired or withdrawn. The result of an action attempt, "unknown" included. What became known after an unknown, through [reconciliation](effects.md#reconciling-an-unknown-result) or a late answer | The approver's yes. The admission |
 | Asks a person | The answer. The request was refused before it opened, or it expired | The request opens, or is shown |
 | Creates a child | The child's terminal result. The creation was refused | The child is created |
 | Sends a message that asks for no reply | The destination's mailbox accepted it. The send was refused | |
@@ -269,7 +269,7 @@ Wait-ended readiness holds the retired selectors and, after an expiry, the timeo
 
 **When it applies.** The Kernel [accepts an Outcome](exchange.md#accepting-an-outcome). Nothing else acknowledges an Event.
 
-**What the Kernel checks, in order.** Nothing beyond the checks of that acceptance.
+**What the Kernel checks.** Nothing beyond the checks of that acceptance.
 
 **What it commits.** An acknowledgment for every Event of the reserved batch, not only for those the Runtime used.
 

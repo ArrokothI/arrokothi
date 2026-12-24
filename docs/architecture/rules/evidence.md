@@ -22,7 +22,7 @@ This page states the exact decisions behind [chapter 13, What the record proves]
 
 **When it applies.** The Kernel accepts any decision.
 
-**What the Kernel checks, in order.** Nothing beyond the decision itself.
+**What the Kernel checks.** Nothing beyond the decision itself.
 
 **What it commits.** With the decision, its useful causal links:
 
@@ -180,7 +180,7 @@ The rules that follow from it:
 
 ## Rules for drawing a claim from a record
 
-These are rules for anyone who draws a claim from a record, such as an auditor, an operator or a test.
+These are rules for anyone who draws a claim from a record, such as an auditor, an [operator](effects.md#terms) or a test.
 
 - A record is evidence of the decision it names, and nothing further.
 - The [Execution History](recovery.md#recording-the-execution-history) is the Kernel's evidence. Native traces, application state and host observations have their own owners.

@@ -4,28 +4,31 @@ This page states the exact decisions behind [chapter 4, Publishing the report](.
 
 ## Terms
 
-On this page, an *action* is Kernel-mediated work, unless a sentence calls it native.
+On this page, an *action* is Kernel-mediated work, unless a sentence calls it native. The *exact request* is what an action sends to the outside service: the operation, its version and its arguments. It is not a request that a caller sends to the Kernel, which [requests and identity](requests.md) covers.
 
 | Term | Meaning |
 | --- | --- |
 | Operation | A named, versioned, pre-declared contract for one kind of Kernel-mediated work, such as `publish_report` ([chapter 4](../04-publishing-the-report.md)). |
 | Effect | A proposal, carried in an [Outcome](../02-who-writes-the-report.md), for one Kernel-mediated action ([chapter 4](../04-publishing-the-report.md)). |
 | Proposal key | The Runtime's stable local name for one Effect within its Activation. |
-| Effect ID | The immutable identity of one logical request within its Execution. Acceptance binds it to the proposal key. It identifies no send. |
+| Effect ID | The immutable identity of one logical action within its Execution. Acceptance binds it to the proposal key. It identifies no send. |
 | Logical action | The immutable action record the Kernel creates when it accepts an Effect ([chapter 12](../12-the-service-may-have-published.md)). Its input never changes. |
 | Intent | A logical action's accepted obligation to perform or route the work later. It is not evidence that the work ran. |
 | Admission | The ordered decision that authorizes one concrete action attempt ([chapter 4](../04-publishing-the-report.md)). |
 | Action attempt | One invocation of a logical action through a trusted adapter ([chapter 4](../04-publishing-the-report.md)). A [Runtime attempt](../10-two-workers-one-question.md), an effort to answer an Activation, is a different thing. |
 | Trusted adapter | The deployment's code that holds the keys for an outside service and makes the calls the Kernel admitted ([chapter 4](../04-publishing-the-report.md)). |
-| Action-dispatch ownership | The right to admit and send actions in one dispatch domain. A domain has one owner at a time, and its *dispatch epoch* says which. |
+| Action-dispatch ownership | The right to admit and send actions. It matters once several processes could do this: for each group of actions, one of them holds the right at a time. [Admission](#admitting-an-action-attempt) checks it in step 4. |
+| Dispatch domain | One such group of actions, with one owner at a time. How a deployment divides its actions into groups is not decided yet. |
+| Dispatch epoch | The mark that changes each time another process takes the ownership over. It lets the Kernel recognize the previous owner and refuse it, as the [attempt token](exchange.md#rules-for-the-attempt-token) does for a Runtime attempt. What the mark looks like is not decided yet. |
 | Settlement | Accepting authenticated evidence about one action attempt, and recording its observation for the Runtime ([chapter 4](../04-publishing-the-report.md)). A refusal at [admission](#admitting-an-action-attempt) settles the intent itself, with no action attempt. |
 | Reconciliation | Querying or inspecting existing external work, through a trusted path, to resolve uncertainty ([chapter 12](../12-the-service-may-have-published.md)). |
 | Evidence revision | One accepted version of what is known about an action attempt ([kinds of revision](requests.md#kinds-of-revision)). |
-| Request disposition | The fate of the request itself: waiting for approval, denied, withdrawn, or no more action attempts. |
-| Certainty | What is known externally: no action attempt, may have run, observed success, definite failure, or unknown. |
+| Action disposition | What has been decided about the action: it waits for approval, was denied, was withdrawn, or gets no more action attempts. It says nothing about what the outside service did. |
+| Certainty | What is known about what happened outside: no action attempt, may have run, observed success, definite failure, or unknown. |
 | Result validity | Whether the returned value satisfies the operation's result contract, even if the action ran. |
 | Responsible owner | Who still owes settlement or a required result: this Execution, or another named durable owner that explicitly accepted it. An explicit policy decision can instead abandon it. Ending the Execution does neither. |
-| Withdrawal | An explicit control that prevents future admission of a named request. The application applies it, or an Outcome of the Execution that proposed the action ([chapter 12](../12-the-service-may-have-published.md)). |
+| Withdrawal | An explicit control that prevents future admission of a named action. The application applies it, or an Outcome of the Execution that proposed the action ([chapter 12](../12-the-service-may-have-published.md)). |
+| Operator | A person the deployment allows to look after its running work, for example to cancel an Execution, stop further attempts at an action, or report what an action really did. Each of these is a [power](authority.md#terms) of its own. The word has nothing to do with an *operation*. |
 | Compensation | A new authorized action intended to counter an earlier one ([chapter 12](../12-the-service-may-have-published.md)). |
 | Factory-run program | A program that the factory's own code runs from start to end: its agent loop, or its workflow steps. A program that contains a developer's code, even as a script inside a [Skill](../14-inside-a-runtime.md), is not one. |
 | Fixed argument | An operation argument that the [blueprint](../18-building-a-blueprint.md) sets. The agent fills in only the rest. |
@@ -52,14 +55,17 @@ These are rules for the deployment and the factory, not a decision the Kernel ma
 **What the Kernel checks, in order.**
 
 1. **The schema uses only enforced features.** Enforcement is a declared subset of the schema language. A schema may use only the features in that subset, plus annotations that constrain nothing. A schema that uses any other feature is refused when the operation is declared. It is never ignored or weakened.
+2. **The version is new.** A declared version never changes. The same name and version with a different contract is refused. A changed contract needs a new version.
 
-**What it commits.** The operation's contract, in five parts:
+**What it commits.** The operation's contract, as one record under its name and version. The developer who declares the operation writes all of it. The Kernel can enforce some parts. For the others it relies on the developer:
 
-1. **Identity.** The stable name across every version. `publish_report` stays `publish_report` when its schema moves to a new version. Admission, approval and evidence all point at this name plus a pinned operation version.
-2. **Input and output schema.** The shape of arguments and results. `publish_report` takes the draft to publish and returns the page's address.
-3. **Supported schema features.** Which parts of that shape are enforced, and how strictly.
-4. **Exact input meaning.** What a valid-looking argument truly asks for. The argument that names the draft must name the exact draft the editor reviewed, not any string of the right shape.
-5. **Result-certainty behavior.** What an action attempt can ever prove afterward: whether definite failure is reachable at all, or whether every failed action attempt stays unknown.
+| Part | What it says | Who makes it true |
+| --- | --- | --- |
+| Identity | The name, which stays the same across versions, and the version. `publish_report` stays `publish_report` when its schema changes | The Kernel. Admission, approval and evidence all point at this name and this version |
+| Input and output schema | The shape of the arguments and of the result. `publish_report` takes the draft to publish and returns the page's address | The Kernel. It checks the arguments at admission and the result at settlement |
+| Supported schema features | Which parts of that shape are enforced, and how strictly | The Kernel. Step 1 refuses a schema that uses anything else |
+| Exact input meaning | What a valid-looking argument truly asks for. The argument that names the draft must name the exact draft the editor reviewed, not any string of the right shape | The developer. The Kernel sees only that an argument has the right shape. It cannot tell what the argument means to the service |
+| Result certainty | What an action attempt can ever prove afterward: whether a definite failure is possible at all, or whether every failed action attempt stays unknown | The developer, who has to know the service. The Kernel relies on the declaration, and records no more certainty than it allows |
 
 The rules that follow from it:
 
@@ -86,7 +92,7 @@ The rules that follow from it:
 
 **When it applies.** An Outcome carries one or more Effects.
 
-**What the Kernel checks, in order.** The steps of [accepting an Outcome](exchange.md#accepting-an-outcome). They include the refusal of an Outcome that carries an Effect where the deployment supports none ([accepted intents are separate records](exchange.md#accepted-intents-are-separate-records)). Each Effect belongs to one of two families:
+**What the Kernel checks.** The steps of [accepting an Outcome](exchange.md#accepting-an-outcome). They include the refusal of an Outcome that carries an Effect where the deployment supports none ([accepted intents are separate records](exchange.md#accepted-intents-are-separate-records)). Each Effect belongs to one of two families:
 
 - An Effect that invokes a service or reads governed data names one operation's identity and pinned version. Its arguments are validated against that operation's schema. Each Effect names at most one operation.
 - An Effect that asks a person for input, creates a child or sends a message uses its own shape and names no operation. [Children and messages](children.md) and [human input requests](waits.md#opening-a-human-input-request) own those shapes.
@@ -102,10 +108,10 @@ Admission, consent and settlement resolve through both the Effect and the operat
 The rules that follow from it:
 
 - Until the Kernel accepts the Outcome, an Effect is only a proposal. It is not an obligation, a permission or a send.
-- An accepted intent is a request that exists. Whether it may run is a later, separate decision: [admission](#admitting-an-action-attempt).
-- When the Kernel closes a request without carrying it out, the same decision records an Event that tells the Execution, if it has not ended. That covers a refusal at admission, an approver's no, an expiry and a withdrawal. Otherwise a wait for the request could last without end.
-- A crash between acceptance and the first action attempt leaves a recorded obligation, not a lost request. The Kernel knows the action was asked for. It does not know whether it happened.
-- One Effect is one action. Effects in one Outcome are independent, unordered requests. They are not a transaction or a sequence, and no Effect implies a sibling. [Retrying an action](#retrying-an-action) says how a Runtime gets a real sequence.
+- An accepted intent means that the action was asked for. Whether it may run is a later, separate decision: [admission](#admitting-an-action-attempt).
+- When the Kernel closes an action without carrying it out, the same decision records an Event that tells the Execution, if it has not ended. That covers a refusal at admission, an approver's no, an expiry and a withdrawal. Otherwise a wait for the action could last without end.
+- A crash between acceptance and the first action attempt leaves a recorded obligation, not a lost action. The Kernel knows the action was asked for. It does not know whether it happened.
+- One Effect is one action. Effects in one Outcome are independent and have no order. They are not a transaction or a sequence, and no Effect implies a sibling. [Retrying an action](#retrying-an-action) says how a Runtime gets a real sequence.
 - Logical IDs stop a repeated acceptance of the same Outcome from creating another action.
 - An optional idempotency key chosen by the application can match proposals across Activations. It does so only under a declared principal, operation and resource, with immutable content and a declared expiry.
 - Equal payloads alone never match. Two intentional purchases can be identical.
@@ -134,12 +140,12 @@ The rules that follow from it:
    - An unknown operation, invalid input or an unsupported schema construct is refused before the trusted adapter is invoked.
    - An action that changes a fixed argument is refused ([decision of 2026-12-19](../../plan/roadmap.md#what-version-1-promises)).
    - A refusal here settles this one intent and discards no other ([accepted intents are separate records](exchange.md#accepted-intents-are-separate-records)).
-   - A request refused here makes no action attempt, and never will.
-3. **Authority, policy and consent.** The request must lie within the Execution's [authority](../05-the-editor-approves.md), be permitted by current policy, and carry exact consent where current policy or the Execution's Definition requires it. [Checking a concrete request](authority.md#checking-a-concrete-request) and [binding exact consent](authority.md#binding-exact-consent) own these checks and their refusals.
-   - A request waiting for a person's yes has made no action attempt, and costs none while it waits. Its case is open, not closed.
+   - An action refused here makes no action attempt, and never will.
+3. **Authority, policy and consent.** The action must lie within the Execution's [authority](../05-the-editor-approves.md), be permitted by current policy, and carry exact consent where current policy or the Execution's Definition requires it. [Checking a concrete request](authority.md#checking-a-concrete-request) and [binding exact consent](authority.md#binding-exact-consent) own these checks and their refusals.
+   - An action waiting for a person's yes has made no action attempt, and costs none while it waits. Its case is open, not closed.
    - When the yes arrives, admission carries on from this step.
 4. **Commit before sending.** The Kernel records the final policy and consent decision and the action attempt atomically, under current action-dispatch ownership ([ordering a revocation against admission](authority.md#ordering-a-revocation-against-admission)).
-   - If the Kernel accepted a withdrawal or a revocation first, or the request expired first, nothing is admitted ([withdrawing an action](#withdrawing-an-action)).
+   - If the Kernel accepted a withdrawal or a revocation first, or the action expired first, nothing is admitted ([withdrawing an action](#withdrawing-an-action)).
    - If the Kernel accepted a cancellation of the Execution first, nothing is admitted ([cancelling an Execution](lifecycle.md#cancelling-an-execution)).
    - An admission tried under a superseded dispatch epoch records nothing and sends nothing.
 5. **Send.** The trusted adapter sends the exact request that the admission recorded.
@@ -154,7 +160,7 @@ The rules that follow from it:
 - The record is written before the send. A crash between the two still leaves evidence that something may be running in the world.
 - A recorded action attempt does not mean the request reached the service. Admission cannot prove that the far end received it.
 - Admitted work whose send or result was lost may have executed. A missing response is evidence the Kernel did not get, never evidence that the service did not act. It is never turned into definite failure.
-- Admission decides whether this request may run now. An Execution allowed in general to publish is not thereby allowed to publish this draft to this account under today's policy.
+- Admission decides whether this action may run now. An Execution allowed in general to publish is not thereby allowed to publish this draft to this account under today's policy.
 - A person's standing willingness to approve publications is not a yes to this one.
 - Action-dispatch ownership is fenced independently of the attempt token. The Runtime attempt that proposed the action and the action dispatch that performs it are two efforts, with two fences.
 - Only an explicit takeover of dispatch advances the dispatch epoch. Time, an adapter's report and an admission's answer never do.
@@ -165,12 +171,12 @@ The rules that follow from it:
 
 | Situation | Answer |
 | --- | --- |
-| A3's Effect proposes `publish_report` with draft 3, and policy requires the editor's exact consent | No action attempt yet. The request waits, costs nothing, and continues when the yes arrives |
+| A3's Effect proposes `publish_report` with draft 3, and policy requires the editor's exact consent | No action attempt yet. The action waits, costs nothing, and continues when the yes arrives |
 | Wednesday 09:00: the editor approves draft 3, to the internal site, under `publish_report` version 2 | Admission passes. The Kernel records the action attempt, and then the trusted adapter calls the publication service |
 | The blueprint requires a yes for an action, and policy does not | Held until the yes arrives. Policy can ask for more than the blueprint does, never for less |
 | An Effect changes an argument the blueprint fixed | Refused at step 2. No action attempt is made |
 | An Effect names an operation the Execution's blueprint version does not declare | Refused at step 2, even if the deployment knows the operation and authority covers it |
-| The Execution fails while a request of it still waits for a yes | The request stays open, and a later yes can still lead to its admission, under the policy of that moment. A Runtime that does not want this withdraws the action in the Outcome that proposes `fail`. A cancellation admits nothing more |
+| The Execution fails while one of its actions still waits for a yes | The action stays open, and a later yes can still lead to its admission, under the policy of that moment. A Runtime that does not want this withdraws the action in the Outcome that proposes `fail`. A cancellation admits nothing more |
 | The service refuses the request after the send | An observation the Runtime can handle, not necessarily the Execution's failure |
 | The process dies between the record and the send | The record remains. The action may be running |
 
@@ -200,14 +206,14 @@ The rules that follow from it:
 The rules that follow from it:
 
 - Admission is the last point at which the Kernel controls anything about the action. From settlement on, the Kernel records what can be established, including that nothing can.
-- Settlement keeps four dimensions apart: request disposition, certainty, result validity and responsible owner.
+- Settlement keeps four dimensions apart: action disposition, certainty, result validity and responsible owner.
 - An implementation need not store a cell for every combination. It must never collapse two of them into one field that cannot tell them apart.
 - On the certainty axis, unknown is an answer. It is not a failure, and not a gap to fill with a guess.
 - Until something proves otherwise, a lost admitted action attempt may have executed. Waiting longer does not settle that.
 - An agent's confident summary of what happened is text the Runtime produced, not evidence from the service.
 - Work that was admitted and never confirmed either way is unknown.
 - A denial with no action attempt is not evidence of external failure.
-- Stopping further action attempts moves the request disposition and leaves certainty where it was. An operator's "stop trying" says what this Execution does next, not what the service did.
+- Stopping further action attempts changes the action disposition and leaves certainty where it was. An [operator](#terms)'s "stop trying" says what this Execution does next, not what the service did.
 - Acknowledging an unknown observation changes neither certainty nor the responsible owner. The work is still owed ([accepting completion](lifecycle.md#accepting-completion)).
 - A malformed result can coexist with proven external success when the adapter tells them apart. Otherwise the uncertainty stays.
 - Raw evidence is kept apart from what the model is shown.
@@ -219,6 +225,7 @@ The rules that follow from it:
 | --- | --- |
 | Wednesday 09:00: the publication service returns the page's address | The Kernel settles the action attempt as published, and records the result as an Event for week 37 |
 | The service confirmed the action ran, and the value it returned is unusable | Observed success with an invalid result. Neither fact justifies a blind new action attempt |
+| The attempt was settled as unknown, and the service's own answer arrives late | It is settled like any other evidence: a new evidence revision, and an Event for the Execution. The earlier unknown stays in the record. No reconciliation was needed |
 | Nobody can tell whether the action ran | Unknown. That does not justify a blind new action attempt either |
 | Evidence arrives after the Execution failed or was cancelled | It updates the original action record and its responsible owner. The Execution does not reopen, and its terminal result stays |
 
@@ -242,7 +249,7 @@ The rules that follow from it:
 
 The rules that follow from it:
 
-- Unknown can later become observed success or definite failure only through authorized reconciliation.
+- Only trusted evidence can turn unknown into observed success or definite failure. It arrives in one of two ways: reconciliation finds it, or the original action attempt's own answer arrives late and is [settled](#settling-an-action-attempt).
 - Elapsed time, an agent's prose or absence in a weakly consistent read cannot establish success or failure.
 
 **Cases.**
@@ -286,9 +293,9 @@ The rules that follow from it:
 
 ## Withdrawing an action
 
-**When it applies.** A named request is to be stopped, in one of two ways:
+**When it applies.** A named action is to be stopped, in one of two ways:
 
-- **The application** applies an explicit control: it withdraws the request, or invalidates the consent or the resource it rests on.
+- **The application** applies an explicit control: it withdraws the action, or invalidates the consent or the resource it rests on.
 - **The Execution's own Outcome** carries a withdrawal of an action it proposed earlier ([decision of 2026-12-22](../../plan/roadmap.md#what-version-1-promises)).
 
 **What the Kernel checks, in order.**
@@ -299,19 +306,19 @@ The rules that follow from it:
 
    Any other name refuses the whole Outcome.
 2. **Which decision the Kernel accepted first,** the withdrawal or an admission ([ordering a revocation against admission](authority.md#ordering-a-revocation-against-admission)).
-   - *The withdrawal.* It atomically prevents every admission and records the refusal. The request never runs. A yes that was already given no longer counts, and [a later one is refused](authority.md#recording-an-approvers-decision).
-   - *An admission.* The request may still execute. Nothing the Kernel accepts afterward can catch a request already on its way to a remote service. The application's withdrawal stops every further action attempt. The Kernel cancels the one under way only where the provider supports it, and still treats the action as possibly executed. An Outcome's withdrawal changes nothing about the action.
+   - *The withdrawal.* It atomically prevents every admission and records the refusal. The action never runs. A yes that was already given no longer counts, and [a later one is refused](authority.md#recording-an-approvers-decision).
+   - *An admission.* The action may still happen. Nothing the Kernel accepts afterward can catch a request already on its way to a remote service. The application's withdrawal stops every further action attempt. The Kernel cancels the one under way only where the provider supports it, and still treats the action as possibly executed. An Outcome's withdrawal changes nothing about the action.
 
-**What it commits.** If the withdrawal came first: the withdrawal, the refusal, and the Event that tells the Execution. An Outcome's withdrawal commits these with the rest of that Outcome. If an admission came first: for the application's withdrawal, no further admission of the request; for an Outcome's, only the answer that it came too late. Such an Outcome is still accepted, with everything else in it. The evidence of an existing action attempt always stays.
+**What it commits.** If the withdrawal came first: the withdrawal, the refusal, and the Event that tells the Execution. An Outcome's withdrawal commits these with the rest of that Outcome. If an admission came first: for the application's withdrawal, no further admission of the action; for an Outcome's, only the answer that it came too late. Such an Outcome is still accepted, with everything else in it. The evidence of an existing action attempt always stays.
 
 The rules that follow from it:
 
 - **The Execution is told either way, by an Event about the action.** It says that the action was withdrawn, or it is the action's own result, "unknown" included. A Runtime that has to know names the action in its next [wait](waits.md#waiting-for-an-effect).
 - **One Outcome can withdraw an action and propose another in its place.** The two stay independent. The new action has its own admission, and needs its own yes where one is required. It is accepted even if the withdrawal came too late, so both actions may happen. A Runtime that must not risk that withdraws first, waits for the answer, and only then proposes the new action.
 - Only an explicit control can promise retraction. An ordinary correction is input. It cannot retract an action, invalidate consent, or count as a second person's yes. Whether a message is a correction is for the Runtime to judge. The Kernel never withdraws an action because of a message.
-- An expiry of the request before admission closes the request. An expiry after the send does not prove the action did not run.
+- An action that expires before admission is closed. An expiry after the send does not prove the action did not run.
 - A wait deadline is a separate clock, and says nothing about either ([the three clocks](waits.md#rules-for-the-three-clocks)).
-- Stopping a request leaves the original action attempt's evidence in the record. Evidence that arrives later updates that record without reopening the Execution.
+- Stopping an action leaves the original action attempt's evidence in the record. Evidence that arrives later updates that record without reopening the Execution.
 - Compensation is not a rollback of external history. A retraction notice is a second publication, not the unpublishing of the first.
 - Compensation goes through admission like any other action, and can fail like any other action.
 - Application or [Workflow](../14-inside-a-runtime.md) saga policy decides whether to compensate. The Kernel never invents a compensating Effect because the original one settled badly.
@@ -342,7 +349,7 @@ The rules that follow from it:
 
 The rules that follow from it:
 
-- An operator's "stop trying" changes the request disposition or the responsible owner. It does not change external truth.
+- An operator's "stop trying" changes the action disposition or the responsible owner. It does not change external truth.
 - Acknowledged unknown evidence cannot satisfy [completion](lifecycle.md#accepting-completion).
 - After failure or cancellation, the Kernel keeps the work's evidence and its owner in the application ([ending with work outstanding](lifecycle.md#ending-with-work-outstanding)).
 - An implementation may refuse arbitrary [detachment](children.md#detaching-a-child). Failures still need an application reconciliation owner.
@@ -360,27 +367,27 @@ The rules that follow from it:
 | Situation | The Kernel's answer |
 | --- | --- |
 | A call with no operation contract | Never admitted, never shown for approval, its evidence never interpreted |
-| A schema that uses an unenforced feature | Refused when the operation is declared |
+| A schema that uses an unenforced feature, or a declared version with a different contract | Refused when the operation is declared |
 | An Outcome proposes an Effect | A proposal only. Accepting the Outcome creates a logical action and its intent, with the progress |
-| Several Effects in one Outcome | Independent, unordered requests |
+| Several Effects in one Outcome | Independent actions, in no order |
 | Unknown operation, invalid input or unsupported schema construct | Refused before the adapter is invoked; no action attempt, ever |
 | An action changes a fixed argument | Refused at admission |
 | An action names an operation its blueprint version does not declare | Refused at admission |
 | Outside authority or current policy | Refused at admission ([authority and consent](authority.md)) |
-| Consent required and not yet given | The request waits; no action attempt, no cost |
+| Consent required and not yet given | The action waits; no action attempt, no cost |
 | Admission passes | The decision and the action attempt record commit, then the adapter sends |
 | Admission under a superseded dispatch epoch | Records nothing, sends nothing |
 | Withdrawal, revocation, expiry or cancellation accepted before admission | Nothing admitted |
 | Send or result lost | Unknown: it may have executed. Never relabeled as failure |
 | Exact repeat of evidence | [Answering a repeated request](requests.md#answering-a-repeated-request) |
 | Contradictory trusted reports | All kept; reconciliation flagged |
-| Reconciliation finds the answer | A new evidence revision and action observation; nothing edited |
+| Reconciliation finds the answer, or the service's own answer arrives late | A new evidence revision and action observation; nothing edited |
 | No reliable query | Stays unknown; escalated to the application |
 | A further action attempt after an uncertain one | Only with provider idempotency for its deduplication scope and window, or proof the earlier one did not run. Every further action attempt needs fresh admission with valid consent |
 | Changed arguments, or compensation | A new action |
 | An Outcome withdraws an action it proposed earlier, before any admission | The action never runs. A replacement in the same Outcome is a new action, with its own yes |
 | The application withdraws an action after admission | The action may still execute; no further action attempt; the one under way is cancelled only where the provider supports it |
 | An Outcome withdraws an action after admission | Too late: nothing changes, and the action's result still comes |
-| A request closes without an action attempt | An Event tells the Execution |
+| An action closes without an action attempt | An Event tells the Execution |
 | Late evidence after failure or cancellation | Updates the action record and its owner; the Execution stays ended |
 | An operator says "stop trying" | The disposition or owner changes; certainty does not |
