@@ -287,6 +287,7 @@ Sometimes only a person can find out, by looking in the service's own records. A
 
 1. **Retry of uncertain work is safe.** When an earlier action attempt's result is not known, a retry needs either provider-enforced idempotency valid for both this request's provider deduplication scope and its window, or reliable proof that the earlier action attempt did not run and no longer can ([which worker admits and sends](#which-worker-admits-and-sends)). Otherwise there is no retry.
    - A key in the Kernel's own database is not provider deduplication. It can stop this Kernel from sending twice. It cannot stop the provider from acting twice on two requests that both arrived.
+   - The provider's promise covers a send only if the send arrives within the window. That goes for the retry, and for every earlier action attempt that can still arrive. Admission cannot prove it, because a worker can freeze before it sends, and a send can be slow on its way. So in rare cases the provider can still act twice ([what version 1 accepts](../../plan/roadmap.md#what-version-1-promises)).
 2. **Same arguments.** A retry keeps the logical action's identity. Changed arguments make a new action.
 3. **Fresh admission.** Every further action attempt goes through [admission](#admitting-an-action-attempt) again, with valid consent ([ordering a revocation against admission](authority.md#ordering-a-revocation-against-admission)).
 
@@ -295,6 +296,7 @@ Sometimes only a person can find out, by looking in the service's own records. A
 The rules that follow from it:
 
 - Retrying a local computation is free. Retrying an action may do an external thing twice, and no Kernel bookkeeping can undo the second one.
+- A deployment can make a late send rarer in two ways: admit no retry close to the end of the provider's window, and have the trusted adapter refuse to start a send long after its admission. Neither rules it out.
 - For "reserve, then charge, then publish", the Runtime proposes the charge only after the reservation's result, and the publication only after the charge's result.
 - The failure of a second action cannot roll back the first. Recovering from it is compensation, and nothing here performs one on its own.
 
@@ -303,6 +305,8 @@ The rules that follow from it:
 | Situation | Answer |
 | --- | --- |
 | The editor's approval has expired by the time a retry is allowed | Admission checks current consent. The expired approval does not cover the retry |
+| The first email went out and its answer was lost. A retry with the same key is admitted within the provider's window, but arrives after it | The provider no longer knows the key, and can send a second email. The Kernel cannot take it back |
+| A worker freezes between recording an action attempt and sending it. The next worker's retry sends the email, and the first worker wakes after the provider's window has ended | The first worker's send can produce a second email, for the same reason |
 | A retry with changed arguments | A new action, with its own admission and consent |
 | Compensation for an action that happened | A new authorized action ([withdrawing an action](#withdrawing-an-action)) |
 
@@ -402,7 +406,7 @@ The rules that follow from it:
 | Reconciliation finds the answer, or the service's own answer arrives late | A new evidence revision and action observation; nothing edited |
 | No reliable query | Stays unknown; escalated to the application |
 | A person reports on an unknown result | It happened, the service rejected it, or nobody can tell. Not finding the action proves nothing |
-| A further action attempt after an uncertain one | Only with provider idempotency for its deduplication scope and window, or proof the earlier one did not run and no longer can. Every further action attempt needs fresh admission with valid consent |
+| A further action attempt after an uncertain one | Only with provider idempotency for its deduplication scope and window, or proof the earlier one did not run and no longer can. A send that arrives after the window is not covered. Every further action attempt needs fresh admission with valid consent |
 | Changed arguments, or compensation | A new action |
 | An Outcome withdraws an action it proposed earlier, before any admission | The action never runs. A replacement in the same Outcome is a new action, with its own yes |
 | The application withdraws an action after admission | The action may still execute; no further action attempt; the one under way is cancelled only where the provider supports it |

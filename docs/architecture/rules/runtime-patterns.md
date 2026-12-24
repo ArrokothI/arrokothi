@@ -64,16 +64,17 @@ This page states the rules behind [chapter 14, Inside a Runtime](../14-inside-a-
 - Shortening a saved conversation keeps every call that still has no result, with what is needed to read its answer, and any state that recovery depends on. A request still waiting for its answer is not a cache, and is never dropped to save space.
 - Leaving something out of one call does not change the saved conversation. Shortening the saved conversation does, so it follows the [rules for publishing a checkpoint](recovery.md#rules-for-publishing-a-checkpoint).
 
-## Rules for a model provider that is down
+## Rules for a failing model call
 
 These are rules for the factory's own code ([decision of 2026-12-24](../../plan/roadmap.md#what-version-1-promises)). A Runtime written by hand decides for itself.
 
-- When the model provider gives no answer, or answers that it is unavailable or overloaded, a [factory-run program](effects.md#terms) does not propose `fail`. It makes the call again within the same [Activation](../02-who-writes-the-report.md), with pauses that grow up to a limit.
+- When the model provider gives no answer, or an answer that means the call may work later, such as "unavailable", "overloaded" or "too many requests", a [factory-run program](effects.md#terms) does not propose `fail`. It makes the call again within the same [Activation](../02-who-writes-the-report.md), with pauses that grow up to a limit.
 - It goes on until a call succeeds, a [spending limit](requests.md#rules-for-spending-caps) refuses one, or the Execution is [cancelled](lifecycle.md#cancelling-an-execution). An [Execution deadline](waits.md#execution-deadline) that passes also cancels it.
 - Meanwhile the Execution stays `RUNNING`. New input waits in the mailbox for a later Activation. An action accepted earlier is not affected: a person can still approve it, and it can still be sent.
-- Each repeat is a new call with a charge of its own. If the provider never reports what a call cost, its full charge stays. So a long outage without answers can use up a spending limit, and the program then ends as that limit's rules state.
+- Each repeat is a new call with a charge of its own. An error answer is free only where the provider's terms say so, and a call without an answer keeps its full charge ([what the gateway does](requests.md#rules-for-spending-caps)). So a long outage can still use up a spending limit, and the program then ends as that limit's rules state.
 - A repeated call is not a re-execution of the Activation, and does not count toward [the limit on those](recovery.md#deciding-permission-before-replacing-work).
-- What the program does about an error that repeating cannot fix, such as a request the provider calls invalid, is not decided.
+- When the answer names something a person can fix, such as an expired key or an empty account, the program goes on repeating the call, at its longest pause. The deployment shows the reason to its [operators](effects.md#terms) where they look after their agents, and not only in a log.
+- When the same call would fail every time, such as a request the provider calls invalid, the program proposes `fail` with the reason. It does the same when it cannot tell what kind of error it got.
 
 ## Rules for what the work keeps
 
@@ -114,6 +115,8 @@ These are rules for the factory's own code ([decision of 2026-12-24](../../plan/
 | Something already sent to a provider | Cannot be taken back |
 | A model request is sent again | The same request, if a repeat is safe and the content may still be disclosed. Otherwise it is a new request |
 | The model provider is down | A factory-run program repeats the call with growing pauses, until a call succeeds, a spending limit refuses one or the Execution is cancelled |
+| The model provider refuses a call for a reason a person can fix | A factory-run program goes on repeating it at its longest pause, and the deployment shows the reason to its operators |
+| A model call would fail every time, or its error is unclear | A factory-run program ends as `FAILED`, with the reason |
 | A shortened, missing or inferred item in a context | Shown as shortened, unavailable or inferred |
 | A tool name whose operation has a newer version | Means the version the blueprint version pins |
 | A claim that is well formed, or read often | Still a claim until an application with the authority validates and asserts it |

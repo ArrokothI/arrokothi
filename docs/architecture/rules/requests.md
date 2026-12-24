@@ -297,7 +297,9 @@ An Execution created without a publishable key has only the first.
 1. **Work out the most the call can cost,** from its input, its output limit and the deployment's price list. A call without an output limit is refused.
 2. **Check that this amount fits** in what is left of the Execution's cap and, if it was created through a publishable key, of the key's hard stop. If it does not fit, the gateway refuses the call and charges nothing.
 3. **Charge the amount, then send.** The check and the charge are one step, so two calls at the same moment cannot both use the same money.
-4. **Correct the charge** to the real cost once the provider reports it. If no report ever arrives, for example after a crash, the full charge stays.
+4. **Correct the charge** to the real cost once the provider reports it.
+   - An error answer that reports no cost is free only if the provider's terms say that such an answer is not billed. The deployment records this next to its price list ([decision of 2026-12-24](../../plan/roadmap.md#what-version-1-promises)).
+   - Otherwise the full charge stays, also when no answer arrives, when an answer breaks off, or after a crash.
 
 The rules that follow from it:
 
