@@ -51,6 +51,14 @@ uv run pytest
 
 Each test gets a database of its own on the Postgres above. `ARROKOTHI_TEST_SERVER` names another server.
 
+The [kill tests](../../tests/kill/README.md) end the program at every step of story S1, about 2,000 points, and check what is left. They take about seven minutes, and one of them starts a Postgres container of its own:
+
+```bash
+uv run pytest tests/kill
+```
+
+A [model](../../tests/model/README.md) checks the design of the effect chain apart from the code.
+
 ## Known limits
 
 - Callers are plain names that this process trusts. Signing in comes with the HTTP service.

@@ -52,9 +52,9 @@ def instrument(pipe, target):
 
     send = EmailAdapter._send
 
-    def counted_send(self, payload, key):
+    def counted_send(self, payload, key, in_time):
         point("before _send")
-        result = send(self, payload, key)
+        result = send(self, payload, key, in_time)
         point(f"after _send ({result.certainty})")
         return result
 

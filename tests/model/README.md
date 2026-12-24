@@ -6,6 +6,8 @@
 
 The three service promises passed all six checks within the bounds below. A finite key lifetime allows a duplicate even when the Kernel admits the retry in time. The deliberate unsafe retry provides a control.
 
+The model describes the design as it was before two checks were added on 2026-12-24: a [time limit on starting a send](../../docs/architecture/rules/effects.md#which-worker-admits-and-sends), and no retry near the end of the service's window. They prevent the *frozen* case below, which [test_late.py](../test_late.py) shows with a real worker. A send that starts in time and arrives late remains.
+
 | Service and rule | Generated | Distinct | Depth | Result |
 | --- | ---: | ---: | ---: | --- |
 | No promise | 6,251,435 | 782,370 | 28 | Pass |
@@ -55,7 +57,7 @@ check_effects unsafe none   TRUE  FALSE
 - The model starts just before the [acceptance of Outcomes](../../docs/architecture/rules/exchange.md#accepting-an-outcome). It omits Runtime computation, tokens, repeated client requests and storage failures. Proposal and withdrawal represent accepted decisions. Withdrawing and replacing in one Outcome can be represented by adjacent steps. Other orders are allowed too.
 - Workers A and B share one admission lock. A starts with it. Either worker may freeze, wake or crash. A dead worker never returns. A surviving worker can take over when the holder is frozen or dead. An armed attempt belongs to its original worker. A request on the wire and the service's answer can each be delayed independently.
 - A timeout or [takeover](../../docs/architecture/rules/recovery.md#reconstructing-what-a-crash-interrupted) can leave an unknown result. The service may act or reject the attempt. Either answer can be lost. A negative lookup changes nothing. A trusted answer can arrive independently of the sending worker. A person may confirm a recorded send, confirm rejection only if every attempt was refused, or give up without claiming certainty. Reports are truthful. Contradictory reports, result schemas, compensation and transfer to another owner are outside the model.
-- In `once` the service remembers a key forever. In `window`, `Forget` represents time passing after the first email. It ends both retention and retry eligibility. It cannot recall admitted requests. There is no upper bound on delay. `FrozenOnly` restricts forgetting to the case in [question 4](../../src/arrokothi/QUESTIONS.md#4-can-a-frozen-worker-outlive-the-services-promise). `UnsafeRetry` deliberately permits a fresh admission under uncertainty without provider protection.
+- In `once` the service remembers a key forever. In `window`, `Forget` represents time passing after the first email. It ends both retention and retry eligibility. It cannot recall admitted requests. There is no upper bound on delay. `FrozenOnly` restricts forgetting to the case in [a frozen first worker](../../docs/architecture/rules/effects.md#retrying-an-action). `UnsafeRetry` deliberately permits a fresh admission under uncertainty without provider protection.
 
 ## What TLC checks
 

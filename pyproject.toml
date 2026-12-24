@@ -37,4 +37,4 @@ venvPath = "."
 venv = ".venv"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests/test_*.py", "tests/fakes"]  # tests/kill takes minutes, so it runs only when named
