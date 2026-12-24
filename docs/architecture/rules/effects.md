@@ -164,6 +164,7 @@ The rules that follow from it:
 ### Which worker admits and sends
 
 - One worker at a time admits actions. The database ensures it, for example with a lock that ends when the worker's connection ends. An admission commits only while its worker holds that lock.
+- This limits who admits, not how much runs at once. An admission is one short database transaction. After it, the admitting worker can have many sends under way at the same time. How many Runtimes work at the same time does not depend on it either.
 - Only the worker that admitted an action attempt sends it, and it sends it once. Sending again is another action attempt, with an admission of its own ([retrying an action](#retrying-an-action)).
 - The next admitting worker may find an action attempt with no recorded result. It treats the result as unknown and [reconciles](#reconciling-an-unknown-result) it. It never sends that action attempt.
 - The lock cannot stop a send. A worker can freeze after the admission, lose the lock, wake up and still send. So a service that has no record of the action does not prove that the action will not happen. It is proof only when the earlier send can no longer arrive.
