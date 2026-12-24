@@ -476,6 +476,14 @@ class FakeEmailServiceTests(unittest.TestCase):
         time.sleep(0.4)
         self.assertEqual(len(self.service.ledger()), 2)
 
+    def test_reject_does_not_commit_or_reserve_the_key(self) -> None:
+        self.service.control({"mode": "reject", "count": 1})
+        self.assertEqual(self.service.send(key="refused")[0], 422)
+        self.assertEqual(self.service.ledger(), [])
+        self.assertEqual(self.service.lookup("refused"), (200, {"status": "not_found"}))
+        self.assertEqual(self.service.send(key="refused", body="Changed")[0], 200)
+        self.assertEqual(len(self.service.ledger()), 1)
+
     def test_fail_500_before_committing(self) -> None:
         self.service.control({"mode": "fail_500", "count": 2})
 

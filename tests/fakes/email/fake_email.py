@@ -27,6 +27,7 @@ VALID_MODES = frozenset({
     "commit_then_delay",
     "delay_then_commit",
     "fail_500",
+    "reject",
 })
 DELAY_MODES = frozenset({"commit_then_delay", "delay_then_commit"})
 VALID_IDEMPOTENCY = frozenset({"honor", "ignore"})
@@ -683,6 +684,10 @@ class FakeEmailHandler(BaseHTTPRequestHandler):
             key = None
 
         mode, delay, honor_idempotency, epoch = self.server.state.consume_send_behavior()
+
+        if mode == "reject":
+            self._send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": "rejected"})
+            return
 
         if mode == "fail_500":
             self._send_json(
