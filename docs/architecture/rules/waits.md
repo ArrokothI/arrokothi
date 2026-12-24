@@ -355,6 +355,8 @@ The rules that follow from it:
 | The wait times out first | That alone does not close the request. A later accepted response can end a later wait that names the request. It cannot revive the old generation |
 | A person sends a second, different answer | Refused. The first answer closed the request |
 | A conversation produces output and waits many times | One Execution can do that. An application may instead create one Execution for each turn, and group them into a session outside the Kernel. Neither choice silently renews authority or spending limits |
+| An application wants a session to go on after its Execution has ended, or with another blueprint version, such as one with a newer model | It creates a new Execution and gives it what it chooses from the old one, such as the earlier messages and which actions were carried out. When to do that, and with which version, is the application's choice. The old Execution keeps the version it was created with. As in [restarting from input](recovery.md#restarting-from-input), none of its grants, consent or action idempotency keys come along |
+| The old Execution of that session is still open, and its email waits for a person's yes | The email belongs to the old Execution, and can still be decided there. An agent in the new Execution cannot [withdraw](effects.md#withdrawing-an-action) it. An application that wants to avoid this goes on in the old Execution until the email is decided or withdrawn |
 
 **Open choices.** None.
 

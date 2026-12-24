@@ -252,7 +252,7 @@ Because these facts commit together, a restart finds the Event and its readiness
    - A new create request is refused, and nothing is created, once the key's spending cap for the day is reached. This check comes after the lookup for a repeat, so a repeat of an accepted request still gets its stored answer.
    - Every visitor of one site arrives under the same publishable key, so the key cannot tell visitors apart when the Kernel [answers a repeated request](#answering-a-repeated-request). The request key does.
    - So a create request's key is a secret, like the visitor token its stored answer contains. Anyone who presents the exact request with that key gets that token back. The widget generates each key at random, keeps it in the visitor's browser, and sends it only to the execution layer.
-4. **A request with a visitor token** reaches only the Execution whose creation returned the token, and only together with the publishable key that Execution was created through. With any other Execution or key, the answer is the same as for an Execution that does not exist. The token gives four powers over its Execution, and no others:
+4. **A request with a visitor token** reaches only the Execution whose creation returned the token, and only together with the publishable key that Execution was created through. With any other Execution or key, the answer is the same as for an Execution that does not exist. The token gives five powers over its Execution, and no others:
 
    | Power | Limits |
    | --- | --- |
@@ -260,6 +260,7 @@ Because these facts commit together, a restart finds the Event and its readiness
    | Inspect it | Shows its state, what it waits for from the visitor, and that it failed. Never shows an internal reason |
    | Read its output | Follows [answering a read of output](output.md#answering-a-read-of-output) |
    | Decide an action whose approver is the visitor | Only where the blueprint names the visitor as the approver and policy allows it. The widget shows the exact request, and the decision follows [recording an approver's decision](authority.md#recording-an-approvers-decision) |
+   | Continue its conversation in a new Execution | The request counts as a create request in steps 2 and 3, and gets a visitor token of its own. What comes along is read from the Kernel's record of the old Execution, as far as it is still kept, and never taken from the browser. No consent comes along ([restarting from input](recovery.md#restarting-from-input)) |
 
 **What it commits.** What [creating an Execution](#creating-an-execution), [sending input](#sending-input-to-an-execution) or [recording a decision](authority.md#recording-an-approvers-decision) commits. Nothing a visitor sends can widen what the key allows.
 
@@ -273,6 +274,7 @@ Because these facts commit together, a restart finds the Event and its readiness
 | A visitor uses its token for another visitor's Execution | The same answer as for an Execution that does not exist |
 | Someone presents another visitor's exact create request, with its request key, while its stored answer is kept | Gets that visitor's token, as anyone holding the token could. Keeping the key secret is what keeps visitors apart. Random keys cannot be guessed |
 | A visitor types "yes, send it" in the chat | Input, which the agent interprets. It approves nothing ([binding exact consent](authority.md#binding-exact-consent)) |
+| A visitor continues an old conversation, and the browser sends its own copy of the old messages, with a discount added that the agent never promised | The copy does not count as the old conversation. The new Execution gets the earlier messages from the Kernel's record, where the promise does not appear |
 | The business replaces its publishable key | Requests with the old key are refused, those of open conversations included. Their Executions stay as they are |
 | The key's spending cap for the day is reached | New conversations are refused until the next day. Open ones go on, up to the hard stop ([rules for spending caps](#rules-for-spending-caps)) |
 
@@ -347,4 +349,5 @@ The rules that follow from it:
 | A model call does not fit in what is left of the Execution's cap, or of the key's hard stop for the day | The gateway refuses it; a factory-run program then ends as `FAILED`, with the reason |
 | Create request through a publishable key | An Execution of the key's one published blueprint, and a visitor token that reaches only that Execution |
 | Visitor token used for another Execution, or with another publishable key | The same answer as for an Execution that does not exist |
+| Request through a visitor token to continue its conversation in a new Execution | Every rule for a create request applies. The earlier messages come from the Kernel's record, never from the browser |
 | Decision on an action through a visitor token | Accepted only where the blueprint names the visitor as the approver and policy allows it |
