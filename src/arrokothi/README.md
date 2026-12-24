@@ -55,7 +55,8 @@ Each test gets a database of its own on the Postgres above. `ARROKOTHI_TEST_SERV
 
 - Callers are plain names that this process trusts. Signing in comes with the HTTP service.
 - The worker that sends and the Kernel share one process and one database user.
-- Some services treat repeats with the same key as one request, but only for a time. If one of two sends arrives after that time, a second email can go out. A slow network or a frozen worker can cause it. The owner accepted this for version 1 (2026-12-24).
+- Some services treat repeats with the same key as one request, but only for a time. A send may start at most 60 seconds after its admission (`ARROKOTHI_SEND_WITHIN`), and no retry is admitted when less than that plus the email timeout is left. One case remains, and the owner accepted it on 2026-12-24: a send that starts in time and still arrives too late can become a second email.
+- A send that did not start in time goes again by itself, under the same yes, because nothing was sent.
 - An Execution whose program this worker does not have goes no further until a worker has it. If it was `RUNNING`, it is held with that reason. If it is `READY` or `WAITING`, only the worker's log says so.
 - One worker runs at most 16 Activations and 64 calls to the email service at the same time. Further ones wait their turn.
 - The mailbox holds 100 inputs, an Activation gets at most 16 Events, and one JSON value may take 256 KiB (4 MiB for progress). These numbers are first choices.

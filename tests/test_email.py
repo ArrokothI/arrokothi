@@ -34,7 +34,7 @@ def test_slow_sends_do_not_queue_behind_each_other():
     async def send_all() -> float:
         adapter = EmailAdapter(f"http://127.0.0.1:{server.server_address[1]}", "leads-mailbox")
         start = time.monotonic()
-        answers = await asyncio.gather(*(adapter.send("{}", str(i)) for i in range(40)))
+        answers = await asyncio.gather(*(adapter.send("{}", str(i), lambda: True) for i in range(40)))
         assert [answer.result for answer in answers] == [{"message_id": str(i)} for i in range(40)]
         return time.monotonic() - start
 

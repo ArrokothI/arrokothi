@@ -18,7 +18,7 @@ SENT = Evidence("success", {"message_id": "m-1"})
 class Email:
     """Answers from a list, and remembers what reached it."""
 
-    name, account = "email", "leads-mailbox"
+    name, account, timeout = "email", "leads-mailbox", 1.0
 
     def __init__(self, *answers: Any, found: Evidence | None = None) -> None:
         self.answers, self.found = list(answers), found
@@ -27,7 +27,7 @@ class Email:
         self.gate = asyncio.Event()
         self.gate.set()
 
-    async def send(self, payload: str, key: str) -> Evidence:
+    async def send(self, payload: str, key: str, in_time: Any) -> Evidence:
         self.sent.append((key, payload))
         await self.gate.wait()
         answer = self.answers.pop(0) if self.answers else SENT
@@ -147,7 +147,7 @@ async def test_a_lost_answer_is_not_sent_again(b: Bench):
 
 @case
 async def test_the_services_promise_makes_a_repeat_safe(b: Bench):
-    await promise(b, same_key_once_for=60)
+    await promise(b, same_key_once_for=3600)
     email = Email(Evidence("unknown"), Evidence("unknown"))
     made = await approved(b, email)
     work = asyncio.create_task(worker(b, ScriptedLeadAgent(), email).run())
@@ -246,7 +246,7 @@ async def test_a_slow_send_and_a_slow_agent_hold_up_nobody(b: Bench):
     gate = asyncio.Event()
 
     class SlowFirst(Email):
-        async def send(self, payload: str, key: str) -> Evidence:
+        async def send(self, payload: str, key: str, in_time: Any) -> Evidence:
             self.sent.append((key, payload))
             if len(self.sent) == 1:
                 await gate.wait()

@@ -66,9 +66,9 @@ class Bench(Lab):
         shown = {item["request"]["action_id"]: item["request_hash"] for item in await self.inbox(self.db)}
         return await self.decide(self.db, action, key, shown.get(action, "gone"), yes)
 
-    async def admit(self) -> Any:
+    async def admit(self, margin: float = 0) -> Any:
         await effects.take_admission_lock(self.db)
-        return await effects.admit(self.db, self.policy, self.worker().id, ["email:leads-mailbox"], 0)
+        return await effects.admit(self.db, self.policy, self.worker().id, ["email:leads-mailbox"], 0, margin=margin)
 
     async def settle(self, attempt: Any, certainty: str, key: str = "reply", **more: Any) -> str:
         result = {"message_id": "m-1"} if certainty == "success" else None

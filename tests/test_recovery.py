@@ -20,13 +20,13 @@ SENT = Evidence("success", {"message_id": "m-1"})
 class ChangingLookupEmail:
     """First lookup returns an inconclusive failure (downgraded to unknown); second returns success."""
 
-    name, account = "email", "leads-mailbox"
+    name, account, timeout = "email", "leads-mailbox", 1.0
 
     def __init__(self) -> None:
         self.sent: list[tuple[str, str]] = []
         self.lookups = 0
 
-    async def send(self, payload: str, key: str) -> Evidence:
+    async def send(self, payload: str, key: str, in_time: Any) -> Evidence:
         self.sent.append((key, payload))
         return Evidence("unknown", note="timeout")
 

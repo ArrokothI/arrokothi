@@ -42,7 +42,7 @@ async def test_admit_does_not_retry_action_disputed_before_lock(b: Bench):
             # Hold the execution row lock so c_admit executes _DUE first, then blocks on lock(execution).
             await lock(c_settle, uuid.UUID(made))
             admit_task = asyncio.create_task(
-                effects.admit(c_admit, b.policy, b.worker().id, ["email:leads-mailbox"], 0)
+                effects.admit(c_admit, b.policy, b.worker().id, ["email:leads-mailbox"], 0, margin=0)
             )
             async with asyncio.timeout(5):
                 while True:

@@ -7,10 +7,11 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from ..kernel.effects import Evidence
+from ..kernel.effects import NOT_STARTED, Evidence
 
 # The service read the request and refused it, so it sent nothing and never will.
 _REFUSED = {400, 401, 403, 422}
@@ -38,7 +39,9 @@ class EmailAdapter:
         with _opener.open(request, timeout=self.timeout) as reply:
             return json.loads(reply.read(65536))
 
-    def _send(self, payload: str, key: str) -> Evidence:
+    def _send(self, payload: str, key: str, in_time: Callable[[], bool]) -> Evidence:
+        if not in_time():
+            return NOT_STARTED
         try:
             reply = self._call("/send", payload.encode("utf-8"), key)
             return Evidence("success", {"message_id": str(reply["message_id"])})
@@ -58,8 +61,8 @@ class EmailAdapter:
             pass
         return None  # "not found" proves nothing: the first request may still be on its way
 
-    async def send(self, payload: str, key: str) -> Evidence:
-        return await asyncio.get_running_loop().run_in_executor(self.threads, self._send, payload, key)
+    async def send(self, payload: str, key: str, in_time: Callable[[], bool]) -> Evidence:
+        return await asyncio.get_running_loop().run_in_executor(self.threads, self._send, payload, key, in_time)
 
     async def look_up(self, payload: str, key: str) -> Evidence | None:
         return await asyncio.get_running_loop().run_in_executor(self.threads, self._look_up, key)

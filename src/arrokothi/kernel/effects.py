@@ -26,7 +26,7 @@ ADMISSION_LOCK = (0x41524B, 1)  # one worker at a time holds it, for as long as 
 MAX_RETRY_PAUSE = 300  # seconds
 
 CLOSED = ("refused", "denied", "withdrawn", "cancelled")  # closed with no action attempt, ever
-_CERTAINTIES = ("success", "failure", "unknown")
+_CERTAINTIES = ("success", "failure", "unknown", "not started")
 
 # ------------------------------------------------------------- declaring an operation
 
@@ -198,33 +198,36 @@ async def _holds_lock(db: Db) -> bool:
     )
 
 
-# A first attempt, or a retry that the service itself promises to treat as the same request.
+# A first attempt, another one if no earlier one was ever started, or a retry that the service itself promises
+# to treat as the same request. $4 is how much of that promise's time must be left for the retry to arrive.
 _DUE = (
     "select a.id, a.execution from action a join operation o on o.name = a.operation and o.version = a.version "
     "left join lateral (select count(*) n, min(admitted_at) first, max(admitted_at) last, "
     "  bool_or(certainty = 'may have run') busy from action_attempt t where t.action = a.id) t on true "
     "where a.disposition = 'open' and not a.disputed and (a.certainty = 'no attempt' or ("
     "  a.certainty = 'unknown' and not t.busy "
-    "  and now() < t.first + make_interval(secs => (o.contract::json ->> 'same_key_once_for')::int) "
-    "  and now() >= t.last + make_interval(secs => least($1 * 2 ^ (t.n - 1), $2)))) "
+    "  and now() < t.first + make_interval(secs => (o.contract::json ->> 'same_key_once_for')::int - $4::float8))) "
+    "and (t.n = 0 or now() >= t.last + make_interval(secs => least($1 * 2 ^ (t.n - 1), $2))) "
     "and (o.contract::json ->> 'adapter') || ':' || (o.contract::json ->> 'account') = any($3) "
     "order by a.position limit 1"
 )
 
 
 async def admit(
-    db: Db, policy: Policy, worker: uuid.UUID, adapters: Collection[str], retry_pause: float = 1.0
+    db: Db, policy: Policy, worker: uuid.UUID, adapters: Collection[str], retry_pause: float = 1.0, *, margin: float
 ) -> Send | str | None:
     """Admit one due action, on the connection that holds the admission lock.
 
     `adapters` are the ones this worker can use, as "adapter:account". Other actions stay open.
+    `margin` is the longest a send may take to start and to be answered, in seconds. A service that treats
+    repeats as one request does so only for a time, and no retry is admitted with less than this left of it.
 
     Returns what to send, "closed" or "held" if the action may not go, or None if nothing is due.
     """
     async with db.transaction():
         if not await _holds_lock(db):
             raise Refused("not_allowed", "only the worker that holds the admission lock admits actions")
-        due = await db.fetchrow(_DUE, retry_pause, MAX_RETRY_PAUSE, list(adapters))
+        due = await db.fetchrow(_DUE, retry_pause, MAX_RETRY_PAUSE, list(adapters), margin)
         if due is None:
             return None
         execution = await lock(db, due["execution"])
@@ -292,15 +295,29 @@ async def _stop(db: Db, execution: Row, action: uuid.UUID, reason: str) -> None:
 
 @dataclass(frozen=True)
 class Evidence:
-    """What a trusted reporter established about one attempt. Silence is `unknown`, never `failure`."""
+    """What a trusted reporter established about one attempt. Silence is `unknown`, never `failure`.
 
-    certainty: str  # success, failure or unknown
+    `not started` is the adapter's own knowledge: it never sent this attempt, and never will.
+    """
+
+    certainty: str  # success, failure, unknown or not started
     result: Any = None
     note: str | None = None
 
 
+NOT_STARTED = Evidence("not started", note="the time to start this send had passed, so nothing was sent")
+
+
 def _learn(before: str, disputed: bool, report: str) -> tuple[str, bool]:
-    """What is known about one attempt after one more report. The last report does not win."""
+    """What is known about one attempt after one more report. The last report does not win.
+
+    A service knows the key, not the attempt. So it can confirm the email for an attempt that never started,
+    because another attempt sent it. That is no disagreement.
+    """
+    if report == "not started":
+        return (before if before in ("success", "failure") else report), disputed
+    if before == "not started":
+        return (report if report == "success" else before), disputed
     if disputed or report == "unknown":
         return ("unknown" if before == "may have run" else before), disputed
     if before in ("may have run", "unknown", report):
@@ -335,24 +352,26 @@ async def _accept_evidence(
     known, disputed = _learn(attempt["certainty"], action["disputed"], certainty)
     await db.execute("update action_attempt set certainty = $2 where id = $1", attempt["id"], known)
     others = await db.fetch("select certainty from action_attempt where action = $1", action["id"])
-    every = {row["certainty"] for row in others}
+    every = {row["certainty"] for row in others} - {"not started"}
     if disputed:
         now = "unknown"
     elif "success" in every:
         now = "success"
+    elif not every:  # nothing ran: it can go again under the same yes, unless somebody stopped it
+        now = "no attempt" if action["disposition"] in ("open", "waiting for approval") else "failure"
     else:
         now = "failure" if every == {"failure"} else "unknown"
     # An attempt that waited for a yes is not needed any more once the result is known or disputed.
     await db.execute(
         "update action set certainty = $2, disputed = $3, disposition = case "
         "when disposition = 'waiting for approval' and $4 then 'open' else disposition end where id = $1",
-        action["id"], now, disputed, disputed or now != "unknown",
+        action["id"], now, disputed, disputed or now in ("success", "failure"),
     )  # fmt: skip
     await record(
         db, execution["id"], "evidence", action=str(action["id"]), attempt=str(attempt["id"]),
         reporter=reporter, certainty=certainty, known=now,
     )  # fmt: skip
-    if now != action["certainty"] or disputed != action["disputed"]:
+    if now != "no attempt" and (now != action["certainty"] or disputed != action["disputed"]):
         payload = {"certainty": now, "disputed": disputed, "note": note}
         if now == "success":
             payload |= {"result": evidence.result, "result_valid": valid}

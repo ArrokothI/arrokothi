@@ -97,7 +97,7 @@ create table action (               -- one logical action; its id is the Effect 
   disposition text not null check (disposition in
     ('waiting for approval', 'open', 'refused', 'denied', 'withdrawn', 'cancelled', 'stopped')),
   reason text,
-  certainty text not null default 'no attempt' check (certainty in
+  certainty text not null default 'no attempt' check (certainty in  -- no attempt: none that may have run
     ('no attempt', 'may have run', 'success', 'failure', 'unknown')),
   disputed boolean not null default false,
   responsible text not null default 'execution' check (responsible in ('execution', 'abandoned')),
@@ -127,7 +127,7 @@ create table action_attempt (       -- recorded before anything is sent
   payload text not null,
   permitted_by text not null,       -- the policy and consent decision
   certainty text not null default 'may have run' check (certainty in
-    ('may have run', 'success', 'failure', 'unknown')),
+    ('may have run', 'not started', 'success', 'failure', 'unknown')),
   admitted_at timestamptz not null default now()
 );
 create index action_attempt_action on action_attempt (action);

@@ -85,7 +85,7 @@ class _Turn:
         else:
             email["status"] = "failed"
             again = len(self.emails) < _MAX_TRIES
-            self.say("The email service refused the email." + (" I wrote it again, for a new yes." if again else ""))
+            self.say("The email was not sent." + (" I wrote it again, for a new yes." if again else ""))
             if again:
                 self.propose(email["phone"])
 

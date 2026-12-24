@@ -213,11 +213,11 @@ async def test_only_the_worker_with_the_lock_admits(b: Bench):
     _, _, [action] = await b.propose()
     await b.yes(action)
     async with refused("not_allowed"):
-        await effects.admit(b.db, b.policy, b.worker().id, ["email:leads-mailbox"])
+        await effects.admit(b.db, b.policy, b.worker().id, ["email:leads-mailbox"], margin=0)
     other = await connect(b.dsn)
     await effects.take_admission_lock(other)
     async with refused("not_allowed"):
-        await effects.admit(b.db, b.policy, b.worker().id, ["email:leads-mailbox"])
+        await effects.admit(b.db, b.policy, b.worker().id, ["email:leads-mailbox"], margin=0)
     waiting = asyncio.create_task(effects.take_admission_lock(b.db))
     await asyncio.sleep(0.1)
     assert not waiting.done()
@@ -271,6 +271,66 @@ async def test_a_lost_answer_is_never_sent_again_without_the_services_promise(b:
     await effects.lose(b.db, again.attempt)
     await b.db.execute("update action_attempt set admitted_at = now() - interval '2 minutes'")
     assert await b.admit() is None  # the promise has run out
+
+
+@case
+async def test_a_send_that_never_started_goes_again_under_the_same_yes(b: Bench):
+    contract = {**b.operation, "proves_failure": False}  # that limits what the service can prove, not the adapter
+    await b.db.execute("update operation set contract = $1", effects.canonical(contract))
+    made, _, [action] = await b.propose()
+    await b.yes(action)
+    first = await b.admit()
+    await effects.lose(b.db, first.attempt)  # another worker gave up on it before its own worker woke up
+    assert await b.settle(first.attempt, "not started") == "no attempt"
+    second = await b.admit()
+    assert isinstance(second, Send) and second.attempt != first.attempt
+    assert await b.settle(second.attempt, "success") == "success"
+    record = await b.record(made)
+    assert [a["certainty"] for a in record["actions"][0]["attempts"]] == ["not started", "success"]
+    assert [e["payload"].get("certainty") for e in record["events"] if e["action"]] == ["unknown", "success"]
+
+
+@case
+async def test_a_send_that_never_started_proves_nothing_about_another(b: Bench):
+    await b.db.execute(
+        "update operation set contract = $1", effects.canonical({**b.operation, "same_key_once_for": 60})
+    )
+    for second, known in (("unknown", "unknown"), ("success", "success")):
+        made, _, [action] = await b.propose(text=second)
+        await b.yes(action, key=second)
+        first = await b.admit()
+        await effects.lose(b.db, first.attempt)
+        again = await b.admit()
+        assert isinstance(again, Send)
+        await b.settle(again.attempt, second)
+        assert await b.settle(first.attempt, "not started") == known
+        action = (await b.record(made))["actions"][0]
+        assert action["certainty"] == known and not action["disputed"]
+        await b.cancel(b.db, made, "c")
+
+
+@case
+async def test_a_send_that_never_started_after_a_cancellation(b: Bench):
+    made, _, [action] = await b.propose()
+    await b.yes(action)
+    send = await b.admit()
+    await b.cancel(b.db, made, "c")
+    assert await b.settle(send.attempt, "not started") == "failure"  # it did not happen, and will not
+    assert await b.admit() is None
+
+
+@case
+async def test_no_retry_near_the_end_of_the_services_promise(b: Bench):
+    await b.db.execute(
+        "update operation set contract = $1", effects.canonical({**b.operation, "same_key_once_for": 60})
+    )
+    _, _, [action] = await b.propose()
+    await b.yes(action)
+    send = await b.admit()
+    await effects.lose(b.db, send.attempt)
+    await b.db.execute("update action_attempt set admitted_at = now() - interval '30 seconds'")
+    assert await b.admit(margin=31) is None  # it could arrive after the service forgot the key
+    assert isinstance(await b.admit(margin=20), Send)
 
 
 @case

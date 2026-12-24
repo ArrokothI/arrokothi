@@ -16,6 +16,7 @@ The other commands do one thing each and print JSON. Tests use them.
     arrokothi work [--until-idle]       run the one worker
 
 Settings: ARROKOTHI_DATABASE, ARROKOTHI_EMAIL_URL, ARROKOTHI_EMAIL_TIMEOUT, ARROKOTHI_RETRY_PAUSE,
+ARROKOTHI_SEND_WITHIN (seconds after its admission in which a send may start),
 and what the email service promises: ARROKOTHI_EMAIL_SAME_KEY_ONCE=1 (a repeat with the same key sends
 once), ARROKOTHI_EMAIL_CAN_LOOK_UP=1 (it can be asked what it sent).
 """
@@ -60,6 +61,7 @@ class Lab:
         self.email_url = env("ARROKOTHI_EMAIL_URL", "http://127.0.0.1:8025")
         self.timeout = float(env("ARROKOTHI_EMAIL_TIMEOUT", "10"))
         self.retry_pause = float(env("ARROKOTHI_RETRY_PAUSE", "1"))
+        self.send_within = float(env("ARROKOTHI_SEND_WITHIN", "60"))
         once = env("ARROKOTHI_EMAIL_SAME_KEY_ONCE", "0") == "1"
         look_up = env("ARROKOTHI_EMAIL_CAN_LOOK_UP", "0") == "1"
         version = "1" + ("-once" if once else "") + ("-look-up" if look_up else "")
@@ -95,7 +97,10 @@ class Lab:
 
     def worker(self) -> Worker:
         adapter = EmailAdapter(self.email_url, ACCOUNT, timeout=self.timeout)
-        return Worker(self.dsn, self.policy, [ScriptedLeadAgent()], [adapter], retry_pause=self.retry_pause)
+        return Worker(
+            self.dsn, self.policy, [ScriptedLeadAgent()], [adapter],
+            retry_pause=self.retry_pause, send_within=self.send_within,
+        )  # fmt: skip
 
     async def setup(self) -> dict:
         server, _, name = self.dsn.rpartition("/")

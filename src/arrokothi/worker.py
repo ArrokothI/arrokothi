@@ -46,6 +46,18 @@ def _found(evidence: Evidence) -> str:
     return "lookup:" + hashlib.sha256(finding.encode("utf-8", "backslashreplace")).hexdigest()
 
 
+def _clocks() -> tuple[float, float]:
+    """Two clocks that go on while the machine sleeps. `time.monotonic()` stops then on macOS and on Linux.
+
+    The first can be set back by hand, the second can miss the pause of a virtual machine.
+    """
+    return time.time(), time.clock_gettime(getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC))
+
+
+def _passed(since: tuple[float, float]) -> float:
+    return max(now - then for now, then in zip(_clocks(), since, strict=True))
+
+
 class Program(Protocol):
     """A Runtime: it computes an Outcome and touches nothing outside."""
 
@@ -62,8 +74,11 @@ class Adapter(Protocol):
 
     name: str
     account: str
+    timeout: float  # the longest it waits for an answer, in seconds
 
-    async def send(self, payload: str, key: str) -> Evidence: ...
+    async def send(self, payload: str, key: str, in_time: Callable[[], bool]) -> Evidence:
+        """Send once. Ask `in_time` right before, and if it is too late send nothing: `NOT_STARTED`."""
+        ...
 
     async def look_up(self, payload: str, key: str) -> Evidence | None:
         """Ask about an earlier request. None if the answer proves nothing. It never sends."""
@@ -73,13 +88,18 @@ class Adapter(Protocol):
 class Worker:
     def __init__(
         self, dsn: str, policy: Policy, programs: Iterable[Program], adapters: Iterable[Adapter], *,
-        poll: float = 0.2, retry_pause: float = 1.0, max_running: int = 16,
+        poll: float = 0.2, retry_pause: float = 1.0, max_running: int = 16, send_within: float = 60.0,
     ) -> None:  # fmt: skip
+        """`send_within` is how long after its admission a send may still start, in seconds."""
+        if send_within <= 0:
+            raise ValueError("a send needs time to start")
         self.id = uuid.uuid4()
         self.dsn, self.policy = dsn, policy
         self.programs = {program.contract: program for program in programs}
         self.adapters = {f"{adapter.name}:{adapter.account}": adapter for adapter in adapters}
         self.poll, self.retry_pause, self.max_running = poll, retry_pause, max_running
+        self.send_within = send_within
+        self.margin = send_within + max((adapter.timeout for adapter in self.adapters.values()), default=0.0)
         self.running: dict[uuid.UUID, asyncio.Task[None]] = {}  # by Activation
         self.sending: dict[uuid.UUID, asyncio.Task[None]] = {}  # by action attempt; also questions about one
         self.failures: dict[uuid.UUID, str] = {}  # why a run gave no answer
@@ -119,10 +139,16 @@ class Worker:
                 if handed is None:
                     break
                 self._start(*handed)
-            while (send := await effects.admit(db, self.policy, self.id, self.adapters, self.retry_pause)) is not None:
+            while True:
+                asked = _clocks()  # before the admission, so its own time counts too
+                send = await effects.admit(
+                    db, self.policy, self.id, self.adapters, self.retry_pause, margin=self.margin
+                )  # fmt: skip
+                if send is None:
+                    break
                 busy = True
                 if isinstance(send, Send):
-                    self.sending[send.attempt] = asyncio.create_task(self._deliver(send))
+                    self.sending[send.attempt] = asyncio.create_task(self._deliver(send, asked))
             busy = await self._reconcile(db) or busy
             await self._interrupt(db)
             tasks = [*self.running.values(), *self.sending.values()]
@@ -193,11 +219,13 @@ class Worker:
 
     # -------------------------------------------------------------------- acting outside
 
-    async def _deliver(self, send: Send) -> None:
+    async def _deliver(self, send: Send, asked: tuple[float, float]) -> None:
         """Send one attempt that this worker admitted, once, and report what came back."""
         adapter = self.adapters[f"{send.adapter}:{send.account}"]
         try:
-            evidence = await adapter.send(send.payload, str(send.action))
+            evidence = await adapter.send(
+                send.payload, str(send.action), lambda: _passed(asked) <= self.send_within
+            )  # fmt: skip
         except Exception as error:
             log.exception("the adapter failed; the action may have run")
             evidence = Evidence("unknown", note=f"the adapter failed: {type(error).__name__}")
