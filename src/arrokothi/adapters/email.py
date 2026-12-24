@@ -7,12 +7,14 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from ..kernel.effects import Evidence
 
 # The service read the request and refused it, so it sent nothing and never will.
 _REFUSED = {400, 401, 403, 422}
+_AT_ONCE = 64  # calls under way at the same time; Python's shared pool would allow about a dozen
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -28,6 +30,7 @@ class EmailAdapter:
 
     def __init__(self, url: str, account: str, *, timeout: float = 10) -> None:
         self.url, self.account, self.timeout = url.rstrip("/"), account, timeout
+        self.threads = ThreadPoolExecutor(_AT_ONCE, "email")
 
     def _call(self, path: str, data: bytes | None = None, key: str | None = None) -> Any:
         headers = {"Content-Type": "application/json"} | ({"Idempotency-Key": key} if key else {})
@@ -56,7 +59,7 @@ class EmailAdapter:
         return None  # "not found" proves nothing: the first request may still be on its way
 
     async def send(self, payload: str, key: str) -> Evidence:
-        return await asyncio.to_thread(self._send, payload, key)
+        return await asyncio.get_running_loop().run_in_executor(self.threads, self._send, payload, key)
 
     async def look_up(self, payload: str, key: str) -> Evidence | None:
-        return await asyncio.to_thread(self._look_up, key)
+        return await asyncio.get_running_loop().run_in_executor(self.threads, self._look_up, key)

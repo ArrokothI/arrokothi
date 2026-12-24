@@ -32,6 +32,8 @@ LOST = (
     asyncpg.InternalClientError,  # what asyncpg often raises after Postgres ended an idle connection
     asyncpg.exceptions.OperatorInterventionError,  # Postgres is stopping or starting
     asyncpg.exceptions.IdleInTransactionSessionTimeoutError,
+    asyncpg.exceptions.InsufficientResourcesError,  # too many connections, no disk space
+    asyncpg.exceptions.TransactionRollbackError,  # Postgres undid the transaction, so nothing was decided
     OSError,
     TimeoutError,
 )

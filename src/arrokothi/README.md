@@ -41,7 +41,7 @@ Things worth trying:
 | [agents/scripted.py](agents/scripted.py) | The lead agent, with fixed rules instead of a model |
 | [lab.py](lab.py) | The terminal demo |
 
-Every decision is one transaction that locks its Execution's row first. One worker holds a Postgres advisory lock on the connection it dispatches and admits with, so a worker that lost its place can admit nothing.
+Every decision is one transaction that locks its Execution's row first. One worker holds a Postgres advisory lock on the connection it dispatches and admits with, so a worker that lost its place can admit nothing. Only admission goes one after another: agents and sends of different Executions run at the same time.
 
 ## Tests
 
@@ -56,6 +56,7 @@ Each test gets a database of its own on the Postgres above. `ARROKOTHI_TEST_SERV
 - Callers are plain names that this process trusts. Signing in comes with the HTTP service.
 - The worker that sends and the Kernel share one process and one database user.
 - When the email service promises that a repeat with the same key sends once, that promise ends after some time. A worker that froze right before a send and woke up after that time could still send a second email ([question 4](QUESTIONS.md)).
+- One worker runs at most 16 Activations and 64 calls to the email service at the same time. Further ones wait their turn.
 - The mailbox holds 100 inputs, an Activation gets at most 16 Events, and one JSON value may take 256 KiB (4 MiB for progress). These numbers are first choices.
 
 ## Third-party software

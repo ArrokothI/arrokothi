@@ -4,8 +4,10 @@ import asyncio
 import json
 from typing import Any
 
+import asyncpg
 from bench import CONTRACT, Bench, case
 
+import arrokothi.worker
 from arrokothi.agents.scripted import ScriptedLeadAgent
 from arrokothi.kernel.effects import Evidence, canonical
 from arrokothi.worker import Worker
@@ -233,3 +235,71 @@ async def test_connections_that_keep_breaking(b: Bench):
     assert not work.done()
     work.cancel()
     assert len(email.sent) == 1 and len(record["actions"]) == 1
+
+
+@case
+async def test_a_slow_send_and_a_slow_agent_hold_up_nobody(b: Bench):
+    """One worker admits, and many sends and agents run at once (effects.md, "Which worker admits and sends")."""
+    gate = asyncio.Event()
+
+    class SlowFirst(Email):
+        async def send(self, payload: str, key: str) -> Evidence:
+            self.sent.append((key, payload))
+            if len(self.sent) == 1:
+                await gate.wait()
+            return SENT
+
+    async def act(activation: Any) -> dict:
+        if any(event["payload"].get("text") == "slow agent" for event in activation.events):
+            await gate.wait()
+        return await ScriptedLeadAgent().run(activation)
+
+    async def lead(key: str, phone: str) -> str:
+        made = (await b.new(b.db, key, phone))["execution_id"]
+        record = await until(b, made, lambda r: r["actions"])
+        await b.yes(record["actions"][0]["id"], key=key)
+        return made
+
+    email = SlowFirst()
+    work = asyncio.create_task(worker(b, Scripted(act), email).run())
+    thinking = (await b.new(b.db, "slow", "slow agent"))["execution_id"]
+    first = await lead("first", "555-0100")
+    await until(b, first, lambda r: r["actions"][0]["certainty"] == "may have run")
+    second = await lead("second", "555-0101")
+    await until(b, second, lambda r: r["state"] == "COMPLETED")
+
+    # The first send is still under way, so it is not an unknown result, and nobody asked or sent again.
+    record = await b.record(first)
+    assert (record["state"], record["actions"][0]["certainty"]) == ("WAITING", "may have run")
+    assert record["actions"][0]["evidence"] == [] and len(email.sent) == 2
+    assert (await b.record(thinking))["activation"]["runs"] == 1
+
+    gate.set()
+    await until(b, first, lambda r: r["state"] == "COMPLETED")
+    await until(b, thinking, lambda r: r["state"] == "WAITING")
+    work.cancel()
+    assert len(email.sent) == 2
+
+
+@case
+async def test_a_full_database_does_not_lose_a_result(b: Bench):
+    """Postgres refuses new connections for a while, just after the email went out."""
+    real, refusals = arrokothi.worker.connect, 0
+    email = Email()
+    made = await approved(b, email)
+
+    async def connect(dsn: str) -> Any:
+        nonlocal refusals
+        if email.sent and refusals < 3:
+            refusals += 1
+            raise asyncpg.TooManyConnectionsError("sorry, too many clients already")
+        return await real(dsn)
+
+    arrokothi.worker.connect = connect
+    try:
+        await worker(b, ScriptedLeadAgent(), email).run(until_idle=True)
+    finally:
+        arrokothi.worker.connect = real
+    record = await b.record(made)
+    assert refusals == 3 and len(email.sent) == 1
+    assert record["state"] == "COMPLETED" and record["actions"][0]["certainty"] == "success"
