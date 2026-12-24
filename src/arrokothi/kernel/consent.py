@@ -1,0 +1,163 @@
+"""Who may do what: powers, current policy and exact consent. The only place that decides it.
+
+Rules: docs/architecture/rules/authority.md. The owner is still reading that page, so nothing
+outside this file repeats a rule from it.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..errors import Refused
+from .store import Db, Row, as_id, check_key, lock, record, remember, stored_answer
+from .waits import add_event
+
+POWERS = ("create", "input", "inspect", "cancel", "decide", "resolve")
+
+
+@dataclass(frozen=True)
+class Policy:
+    """The deployment's current rules, as plain data. It is read again at every decision."""
+
+    name: str
+    powers: Mapping[str, Mapping[str, Collection[str]]]  # scope -> caller -> powers
+    operations: Mapping[str, Collection[str]]  # scope -> the operations it may use now, "name@version"
+    approvers: Mapping[str, str] = field(default_factory=dict)  # "name@version" -> whose yes policy requires
+
+
+# ------------------------------------------------------------------ who is asking
+
+
+def check_scope(policy: Policy, caller: str, scope: str, power: str) -> None:
+    if power not in policy.powers.get(scope, {}).get(caller, ()):
+        raise Refused("not_allowed", f"{caller} may not {power} here")
+
+
+def reach(policy: Policy, caller: str, execution: Row | None, power: str) -> Row:
+    """The Execution, if this caller may do this to it. A hidden one looks like one that does not exist."""
+    if execution is None or not policy.powers.get(execution["scope"], {}).get(caller):
+        raise Refused("not_found", "no such Execution")
+    check_scope(policy, caller, execution["scope"], power)
+    return execution
+
+
+# ------------------------------------------------------------ one concrete request
+
+
+def whose_yes(policy: Policy, scope: str, operation: str, wanted: str | None) -> str | None:
+    """Check one operation against current policy. Returns whose yes it needs, or None.
+
+    `wanted` is the approver the blueprint names. Policy can ask for more, never for less.
+    """
+    if operation not in policy.operations.get(scope, ()):
+        raise Refused("not_allowed", f"current policy does not allow {operation}")
+    required = policy.approvers.get(operation)
+    if required and wanted and required != wanted:
+        raise Refused("not_allowed", f"{operation} needs a yes from two people, which is not supported")
+    return required or wanted
+
+
+def exact_request(execution: Row, action: uuid.UUID, contract: Mapping[str, Any], arguments: Any) -> dict:
+    """Everything a yes binds to, and everything the approver is shown."""
+    return {
+        "execution_id": str(execution["id"]),
+        "principal": execution["principal"],
+        "action_id": str(action),
+        "operation": contract["name"],
+        "version": contract["version"],
+        "account": contract["account"],
+        "arguments": arguments,
+    }
+
+
+async def given(db: Db, action: Row, approver: str | None) -> uuid.UUID | None:
+    """The yes that covers this action now, or None if it needs none or has none yet."""
+    row = await db.fetchrow("select * from consent where action = $1", action["id"])
+    if row is None:
+        return None
+    covers = row["approved"] and row["request_hash"] == action["request_hash"]
+    if approver is not None and not (covers and row["approver"] == approver):
+        raise Refused("not_allowed", "the yes that was given no longer satisfies current policy")
+    return row["id"]
+
+
+async def waiting(db: Db, policy: Policy, caller: str) -> list[dict]:
+    """The actions that wait for this caller's decision, each with its exact request."""
+    rows = await db.fetch(
+        "select a.*, e.scope, e.principal, o.contract, d.content from action a "
+        "join execution e on e.id = a.execution join definition d on d.id = e.definition "
+        "join operation o on o.name = a.operation and o.version = a.version "
+        "where a.disposition = 'waiting for approval' and a.approver = $1 order by a.position",
+        caller,
+    )
+    result = []
+    for row in rows:
+        if "decide" not in policy.powers.get(row["scope"], {}).get(caller, ()):
+            continue
+        fixed = next(
+            use.get("fixed", {})
+            for use in json.loads(row["content"])["operations"]
+            if (use["name"], use["version"]) == (row["operation"], row["version"])
+        )
+        execution = {"id": row["execution"], "principal": row["principal"]}
+        contract, arguments = json.loads(row["contract"]), json.loads(row["arguments"])
+        result.append(
+            {
+                "request": exact_request(execution, row["id"], contract, arguments),  # type: ignore[arg-type]
+                "request_hash": row["request_hash"],
+                "fixed_arguments": sorted(fixed),
+                "asked_at": row["created_at"].isoformat(),
+            }
+        )
+    return result
+
+
+async def decide(
+    db: Db, policy: Policy, caller: str, action_id: str, *, key: str, request_hash: str, approve: bool
+) -> dict:
+    """Record an approver's yes or no to one exact request."""
+    check_key(key)
+    content = {"decide": action_id, "request_hash": request_hash, "approve": approve}
+    async with db.transaction():
+        found = await db.fetchval("select execution from action where id = $1", as_id(action_id))
+        execution = reach(policy, caller, await lock(db, found), "decide")
+        if (answer := await stored_answer(db, caller, action_id, key, content)) is not None:
+            return answer
+        action = await db.fetchrow("select * from action where id = $1", as_id(action_id))
+        assert action is not None
+        if action["approver"] is None and action["disposition"] == "refused":  # nobody was ever asked
+            raise Refused("ended", f"this action was refused: {action['reason']}")
+        if action["approver"] != caller:
+            raise Refused("not_allowed", "this action is not yours to decide")
+        first = await db.fetchrow("select * from consent where action = $1", action["id"])
+        if first is None:
+            if action["disposition"] != "waiting for approval":
+                why = action["reason"] or action["disposition"]
+                raise Refused("ended", f"this action no longer waits for a decision: {why}")
+            if request_hash != action["request_hash"]:
+                raise Refused("conflict", "this is not the exact request that waits for a decision")
+            decision = uuid.uuid4()
+            await db.execute(
+                "insert into consent (id, action, approver, approved, request_hash, policy) "
+                "values ($1, $2, $3, $4, $5, $6)",
+                decision, action["id"], caller, approve, request_hash, policy.name,
+            )  # fmt: skip
+            await db.execute(
+                "update action set disposition = $2, reason = $3 where id = $1",
+                action["id"], "open" if approve else "denied", None if approve else f"{caller} said no",
+            )  # fmt: skip
+            await record(db, execution["id"], "decided", action=action_id, approver=caller, approved=approve)
+            if not approve:
+                await add_event(
+                    db, execution, source="kernel", kind="action.closed", provenance="consent",
+                    payload={"disposition": "denied", "reason": f"{caller} said no"}, action=action["id"],
+                )  # fmt: skip
+            answer = {"action_id": action_id, "approved": approve, "decision_id": str(decision)}
+        else:  # the first decision is final
+            answer = {"action_id": action_id, "approved": first["approved"], "decision_id": str(first["id"])}
+        await remember(db, caller, action_id, key, content, answer)
+        return answer

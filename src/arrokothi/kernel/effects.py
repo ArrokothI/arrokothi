@@ -1,0 +1,464 @@
+"""Acting on the outside world (docs/architecture/rules/effects.md).
+
+declare -> propose (in an accepted Outcome) -> a person's yes -> admit -> send -> settle.
+Nothing here sends anything. `admit` returns a send only to the worker that recorded it.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
+
+from ..errors import Refused
+from ..values import accept, canonical, equal, fingerprint
+from . import consent
+from .consent import Policy
+from .store import Db, Row, as_id, check_key, lock, record, remember, stored_answer, value
+from .waits import add_event
+
+ADMISSION_LOCK = (0x41524B, 1)  # one worker at a time holds it, for as long as its connection lives
+MAX_RETRY_PAUSE = 300  # seconds
+
+CLOSED = ("refused", "denied", "withdrawn", "cancelled")  # closed with no action attempt, ever
+_CERTAINTIES = ("success", "failure", "unknown")
+
+# ------------------------------------------------------------- declaring an operation
+
+_ANNOTATIONS = {"title", "description"}
+_ENFORCED = {
+    "type", "properties", "required", "additionalProperties", "items", "enum", "const",
+    "minLength", "maxLength", "minimum", "maximum", "minItems", "maxItems",
+}  # fmt: skip
+_CONTRACT = {
+    "name": str,  # stays the same across versions
+    "version": str,
+    "input": dict,  # JSON Schema, only the features above
+    "output": dict,
+    "adapter": str,  # the trusted adapter that sends it
+    "account": str,  # the account it acts from
+    "proves_failure": bool,  # can the service ever prove that it did not act?
+    "can_look_up": bool,  # can the service be asked about an earlier request?
+    "same_key_once_for": int,  # seconds for which a repeat with the same key acts once; 0 if never
+}
+
+
+def _check_schema(schema: Any, where: str) -> None:
+    try:
+        Draft202012Validator.check_schema(schema)
+    except SchemaError as error:
+        raise Refused("invalid", f"{where} is not a valid schema: {error.message}"[:300]) from None
+    if not isinstance(schema, dict):
+        raise Refused("invalid", f"{where} is not an object")
+    if unknown := set(schema) - _ENFORCED - _ANNOTATIONS:
+        raise Refused("invalid", f"{where} uses {sorted(unknown)}, which is not enforced")
+    if not isinstance(schema.get("additionalProperties", False), bool):
+        raise Refused("invalid", f"{where}: additionalProperties must be true or false")
+    for name, inner in schema.get("properties", {}).items():
+        _check_schema(inner, f"{where}.{name}")
+    if "items" in schema:
+        _check_schema(schema["items"], f"{where}[]")
+
+
+def _misfit(schema: Mapping[str, Any], value: Any) -> str | None:
+    error = next(iter(Draft202012Validator(schema).iter_errors(value)), None)
+    return None if error is None else f"{'.'.join(map(str, error.path)) or 'value'}: {error.message}"[:300]
+
+
+async def _declare(db: Db, table: str, where: str, names: tuple[str, ...], content: str) -> None:
+    columns = "name, version, contract" if table == "operation" else "id, content"
+    marks = ", ".join(f"${i + 1}" for i in range(len(names) + 1))
+    await db.execute(f"insert into {table} ({columns}) values ({marks}) on conflict do nothing", *names, content)
+    column = columns.rsplit(", ", 1)[1]
+    if await db.fetchval(f"select {column} from {table} where {where}", *names) != content:
+        raise Refused("conflict", f"{'@'.join(names)} is already declared with different content")
+
+
+async def declare_operation(db: Db, contract: Mapping[str, Any]) -> None:
+    contract = accept(dict(contract))  # type: ignore[assignment]
+    if set(contract) != set(_CONTRACT) or any(type(contract[k]) is not t for k, t in _CONTRACT.items()):
+        raise Refused("invalid", f"a contract has exactly these fields: {', '.join(_CONTRACT)}")
+    _check_schema(contract["input"], "input")
+    _check_schema(contract["output"], "output")
+    names = (contract["name"], contract["version"])
+    await _declare(db, "operation", "name = $1 and version = $2", names, canonical(contract))
+
+
+async def declare_definition(db: Db, name: str, content: Mapping[str, Any]) -> None:
+    """Store one blueprint version: its program, and the operations with their fixed arguments and approvers."""
+    content = accept(dict(content))  # type: ignore[assignment]
+    if not isinstance(content.get("runtime_contract"), str) or not isinstance(content.get("operations"), list):
+        raise Refused("invalid", "a Definition names its runtime_contract and its operations")
+    for use in content["operations"]:
+        if not {"name", "version"} <= set(use) <= {"name", "version", "fixed", "approver"}:
+            raise Refused("invalid", "an operation is given by name, version, fixed and approver")
+        if not await db.fetchval(
+            "select true from operation where name = $1 and version = $2", use["name"], use["version"]
+        ):
+            raise Refused("invalid", f"no operation {use['name']}@{use['version']}")
+    await _declare(db, "definition", "id = $1", (name,), canonical(content))
+
+
+# ------------------------------------------------------------------ checking a request
+
+
+async def _examine(
+    db: Db, policy: Policy, execution: Row, name: str, version: str, arguments: Any
+) -> tuple[dict, str | None]:
+    """The checks of admission that need no person. Returns the contract and whose yes it needs."""
+    content = json.loads(await value(db, "select content from definition where id = $1", execution["definition"]))
+    use = next((u for u in content["operations"] if (u["name"], u["version"]) == (name, version)), None)
+    if use is None:
+        raise Refused("invalid", f"the blueprint does not declare {name}@{version}")
+    contract = json.loads(
+        await value(db, "select contract from operation where name = $1 and version = $2", name, version)
+    )
+    if misfit := _misfit(contract["input"], arguments):
+        raise Refused("invalid", f"the arguments do not fit: {misfit}")
+    for key, fixed in use.get("fixed", {}).items():
+        if not isinstance(arguments, dict) or key not in arguments or not equal(arguments[key], fixed):
+            raise Refused("invalid", f"the blueprint fixes {key}, and the request changes it")
+    approver = consent.whose_yes(policy, execution["scope"], f"{name}@{version}", use.get("approver"))
+    return contract, approver
+
+
+async def _close(db: Db, execution: Row, action: uuid.UUID, disposition: str, reason: str) -> None:
+    """Close an action that made no attempt, and tell the Execution."""
+    await db.execute("update action set disposition = $2, reason = $3 where id = $1", action, disposition, reason)
+    await record(db, execution["id"], f"action {disposition}", action=str(action), reason=reason)
+    await add_event(
+        db, execution, source="kernel", kind="action.closed", provenance="kernel",
+        payload={"disposition": disposition, "reason": reason}, action=action,
+    )  # fmt: skip
+
+
+async def propose(db: Db, policy: Policy, execution: Row, activation: uuid.UUID, effect: Mapping) -> uuid.UUID:
+    """Record one accepted Effect as an action. An Effect that cannot be admitted is refused by itself."""
+    action, name, version = uuid.uuid4(), effect["operation"], effect["version"]
+    approver, refusal, request_hash = None, None, ""
+    try:
+        contract, approver = await _examine(db, policy, execution, name, version, effect["arguments"])
+        request_hash = fingerprint(consent.exact_request(execution, action, contract, effect["arguments"]))
+    except Refused as error:
+        refusal = error.message
+    await db.execute(
+        "insert into action (id, execution, activation, proposal_key, operation, version, arguments, "
+        "request_hash, approver, disposition) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        action, execution["id"], activation, effect["key"], name, version, canonical(effect["arguments"]),
+        request_hash, approver, "waiting for approval" if approver else "open",
+    )  # fmt: skip
+    await record(db, execution["id"], "action accepted", action=str(action), operation=f"{name}@{version}")
+    if refusal is not None:
+        await _close(db, execution, action, "refused", refusal)
+    return action
+
+
+async def withdraw(db: Db, execution: Row, action: Row) -> str:
+    """Take back an action, for an Outcome of its own Execution. Says which decision came first."""
+    if action["disposition"] in CLOSED:
+        return "already closed"
+    if action["certainty"] != "no attempt":
+        return "too late"
+    await _close(db, execution, action["id"], "withdrawn", "the agent took it back")
+    return "withdrawn"
+
+
+# ------------------------------------------------------------------------- admission
+
+
+@dataclass(frozen=True)
+class Send:
+    """One recorded attempt. Only the worker that got this from `admit` may send it, once."""
+
+    attempt: uuid.UUID
+    action: uuid.UUID  # also the idempotency key at the service
+    adapter: str
+    account: str
+    payload: str
+    can_look_up: bool
+
+
+async def take_admission_lock(db: Db) -> None:
+    """Become the admitting worker. Waits until the last one's connection has ended."""
+    await db.execute("select pg_advisory_lock($1, $2)", *ADMISSION_LOCK)
+
+
+async def _holds_lock(db: Db) -> bool:
+    return await value(
+        db,
+        "select exists (select 1 from pg_locks where locktype = 'advisory' and granted and objsubid = 2 "
+        "and pid = pg_backend_pid() and classid = $1::int8::oid and objid = $2::int8::oid "
+        "and database = (select oid from pg_database where datname = current_database()))",
+        *ADMISSION_LOCK,
+    )
+
+
+# A first attempt, or a retry that the service itself promises to treat as the same request.
+_DUE = (
+    "select a.id, a.execution from action a join operation o on o.name = a.operation and o.version = a.version "
+    "left join lateral (select count(*) n, min(admitted_at) first, max(admitted_at) last, "
+    "  bool_or(certainty = 'may have run') busy from action_attempt t where t.action = a.id) t on true "
+    "where a.disposition = 'open' and not a.disputed and (a.certainty = 'no attempt' or ("
+    "  a.certainty = 'unknown' and not t.busy "
+    "  and now() < t.first + make_interval(secs => (o.contract::json ->> 'same_key_once_for')::int) "
+    "  and now() >= t.last + make_interval(secs => least($1 * 2 ^ (t.n - 1), $2)))) "
+    "and (o.contract::json ->> 'adapter') || ':' || (o.contract::json ->> 'account') = any($3) "
+    "order by a.position limit 1"
+)
+
+
+async def admit(
+    db: Db, policy: Policy, worker: uuid.UUID, adapters: Collection[str], retry_pause: float = 1.0
+) -> Send | str | None:
+    """Admit one due action, on the connection that holds the admission lock.
+
+    `adapters` are the ones this worker can use, as "adapter:account". Other actions stay open.
+
+    Returns what to send, "closed" or "held" if the action may not go, or None if nothing is due.
+    """
+    async with db.transaction():
+        if not await _holds_lock(db):
+            raise Refused("not_allowed", "only the worker that holds the admission lock admits actions")
+        due = await db.fetchrow(_DUE, retry_pause, MAX_RETRY_PAUSE, list(adapters))
+        if due is None:
+            return None
+        execution = await lock(db, due["execution"])
+        assert execution is not None
+        # Something may have closed the action, or taken it back, before we had the lock.
+        action = await db.fetchrow(
+            "select * from action where id = $1 and disposition = 'open' and certainty in ('no attempt', 'unknown')",
+            due["id"],
+        )
+        if action is None:
+            return "closed"
+        if execution["state"] == "CANCELLED":  # its cancellation already closed the action
+            return "closed"
+        arguments = json.loads(action["arguments"])
+        try:
+            contract, approver = await _examine(
+                db, policy, execution, action["operation"], action["version"], arguments
+            )
+            request = consent.exact_request(execution, action["id"], contract, arguments)
+            if fingerprint(request) != action["request_hash"]:
+                raise Refused("conflict", "the request changed after it was accepted")
+            decision = await consent.given(db, action, approver)
+        except Refused as error:
+            if action["certainty"] == "no attempt":
+                await _close(db, execution, action["id"], "refused", error.message)
+            else:
+                await _stop(db, execution, action["id"], error.message)
+            return "closed"
+        if approver is not None and decision is None:  # policy now asks for a yes that it did not before
+            await db.execute(
+                "update action set disposition = 'waiting for approval', approver = $2 where id = $1",
+                action["id"], approver,
+            )  # fmt: skip
+            return "held"
+        attempt = uuid.uuid4()
+        await db.execute(
+            "insert into action_attempt (id, action, worker, adapter, account, payload, permitted_by) "
+            "values ($1, $2, $3, $4, $5, $6, $7)",
+            attempt, action["id"], worker, contract["adapter"], contract["account"], action["arguments"],
+            canonical({"policy": policy.name, "consent": str(decision) if decision else None}),
+        )  # fmt: skip
+        await db.execute(
+            "update action set certainty = 'may have run' where id = $1 and certainty = 'no attempt'", action["id"]
+        )
+        await record(db, execution["id"], "attempt admitted", action=str(action["id"]), attempt=str(attempt))
+        return Send(
+            attempt,
+            action["id"],
+            contract["adapter"],
+            contract["account"],
+            action["arguments"],
+            contract["can_look_up"],
+        )
+
+
+async def _stop(db: Db, execution: Row, action: uuid.UUID, reason: str) -> None:
+    """No further attempt at an action that already made one. What is known about it stays."""
+    await db.execute("update action set disposition = 'stopped', reason = $2 where id = $1", action, reason)
+    await record(db, execution["id"], "action stopped", action=str(action), reason=reason)
+
+
+# ------------------------------------------------------------ settling and reconciling
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """What a trusted reporter established about one attempt. Silence is `unknown`, never `failure`."""
+
+    certainty: str  # success, failure or unknown
+    result: Any = None
+    note: str | None = None
+
+
+def _learn(before: str, disputed: bool, report: str) -> tuple[str, bool]:
+    """What is known about one attempt after one more report. The last report does not win."""
+    if disputed or report == "unknown":
+        return ("unknown" if before == "may have run" else before), disputed
+    if before in ("may have run", "unknown", report):
+        return report, False
+    return "unknown", True
+
+
+async def _accept_evidence(
+    db: Db, execution: Row, attempt: Row, contract: Mapping, *, key: str, reporter: str, evidence: Evidence
+) -> str:
+    """Store one report, work out what is known now, and tell the Execution if that changed."""
+    action = await db.fetchrow("select * from action where id = $1", attempt["action"])
+    assert action is not None
+    certainty, note = evidence.certainty, evidence.note
+    if certainty not in _CERTAINTIES:
+        raise Refused("invalid", f"{certainty} is not a certainty")
+    content = canonical({"certainty": certainty, "result": evidence.result, "note": note, "reporter": reporter})
+    mark = fingerprint(json.loads(content))
+    old = await db.fetchrow("select fingerprint from evidence where attempt = $1 and key = $2", attempt["id"], key)
+    if old is not None:
+        if old["fingerprint"] != mark:
+            raise Refused("conflict", "this report was already made with different content")
+        return action["certainty"]
+    if certainty == "failure" and not contract["proves_failure"]:
+        certainty, note = "unknown", f"{note or ''} (this service cannot prove a failure)".strip()
+    valid = _misfit(contract["output"], evidence.result) is None if certainty == "success" else None
+    await db.execute(
+        "insert into evidence (attempt, key, fingerprint, reporter, certainty, result, result_valid, note) "
+        "values ($1, $2, $3, $4, $5, $6, $7, $8)",
+        attempt["id"], key, mark, reporter, certainty, canonical(evidence.result), valid, note,
+    )  # fmt: skip
+    known, disputed = _learn(attempt["certainty"], action["disputed"], certainty)
+    await db.execute("update action_attempt set certainty = $2 where id = $1", attempt["id"], known)
+    others = await db.fetch("select certainty from action_attempt where action = $1", action["id"])
+    every = {row["certainty"] for row in others}
+    if disputed:
+        now = "unknown"
+    elif "success" in every:
+        now = "success"
+    else:
+        now = "failure" if every == {"failure"} else "unknown"
+    await db.execute("update action set certainty = $2, disputed = $3 where id = $1", action["id"], now, disputed)
+    await record(
+        db, execution["id"], "evidence", action=str(action["id"]), attempt=str(attempt["id"]),
+        reporter=reporter, certainty=certainty, known=now,
+    )  # fmt: skip
+    if now != action["certainty"] or disputed != action["disputed"]:
+        payload = {"certainty": now, "disputed": disputed, "note": note}
+        if now == "success":
+            payload |= {"result": evidence.result, "result_valid": valid}
+        await add_event(
+            db, execution, source="kernel", kind="action.result", provenance=reporter, payload=payload,
+            action=action["id"],
+        )  # fmt: skip
+    return now
+
+
+async def _attempt(db: Db, attempt: uuid.UUID) -> tuple[Row, Row, dict]:
+    """Lock the attempt's Execution, then read the attempt and its contract."""
+    execution = await lock(
+        db,
+        await db.fetchval(
+            "select a.execution from action a join action_attempt t on t.action = a.id where t.id = $1", attempt
+        ),
+    )
+    row = await db.fetchrow("select * from action_attempt where id = $1", attempt)
+    if execution is None or row is None:
+        raise Refused("not_found", "no such action attempt")
+    contract = await value(
+        db,
+        "select o.contract from operation o join action a on a.operation = o.name and a.version = o.version "
+        "where a.id = $1",
+        row["action"],
+    )
+    return execution, row, json.loads(contract)
+
+
+async def settle(db: Db, attempt: uuid.UUID, *, key: str, adapter: str, account: str, evidence: Evidence) -> str:
+    """Accept a trusted adapter's report. Also after the Execution ended. Returns what is known now."""
+    async with db.transaction():
+        execution, row, contract = await _attempt(db, attempt)
+        if (row["adapter"], row["account"]) != (adapter, account):
+            raise Refused("not_allowed", "this adapter did not make that attempt")
+        return await _accept_evidence(
+            db, execution, row, contract, key=key, reporter=f"adapter:{adapter}:{account}", evidence=evidence
+        )
+
+
+async def lose(db: Db, attempt: uuid.UUID) -> str:
+    """No report will come: the worker that admitted this attempt is gone, and nobody could be asked."""
+    async with db.transaction():
+        execution, row, contract = await _attempt(db, attempt)
+        if row["certainty"] != "may have run":
+            return row["certainty"]
+        evidence = Evidence("unknown", note="the answer was lost")
+        return await _accept_evidence(db, execution, row, contract, key="lost", reporter="kernel", evidence=evidence)
+
+
+async def uncertain(db: Db) -> list[Row]:
+    """Attempts whose result is not known and still matters, for reconciliation. It asks, it never sends."""
+    return await db.fetch(
+        "select t.id, t.certainty, t.adapter, t.account, t.payload, t.action, "
+        "(o.contract::json ->> 'can_look_up')::boolean can_look_up "
+        "from action_attempt t join action a on a.id = t.action "
+        "join operation o on o.name = a.operation and o.version = a.version "
+        "where t.certainty in ('may have run', 'unknown') and a.certainty in ('may have run', 'unknown') "
+        "and not a.disputed and (a.responsible = 'execution' or t.certainty = 'may have run') order by t.position"
+    )
+
+
+# What a person can report, and the certainty it stands for (effects.md, "What a person can report").
+ANSWERS = {"it happened": "success", "the service rejected it": "failure", "nobody can tell": "unknown"}
+
+
+async def resolve(
+    db: Db, policy: Policy, caller: str, action_id: str, *, key: str, answer: str, looked_at: str, result: Any = None
+) -> dict:  # fmt: skip
+    """Record what a person found out about an unknown action. No answer sends anything.
+
+    Not finding the action is "nobody can tell": it stays unknown, and the Execution stops answering for it.
+    """
+    check_key(key)
+    if answer not in ANSWERS or not isinstance(looked_at, str) or not looked_at.strip():
+        raise Refused("invalid", f"say one of {list(ANSWERS)}, and what you looked at")
+    content = {"resolve": action_id, "answer": answer, "looked_at": looked_at, "result": accept(result)}
+    async with db.transaction():
+        found = await db.fetchval("select execution from action where id = $1", as_id(action_id))
+        execution = consent.reach(policy, caller, await lock(db, found), "resolve")
+        if (stored := await stored_answer(db, caller, action_id, key, content)) is not None:
+            return stored
+        action = await db.fetchrow("select * from action where id = $1", as_id(action_id))
+        assert action is not None
+        if action["certainty"] != "unknown" or action["responsible"] != "execution":
+            raise Refused("ended", "this action's result is not an open question")
+        certainty, by = ANSWERS[answer], f"person:{caller}"
+        if action["disputed"] and certainty != "unknown":
+            raise Refused("ended", "trusted reports disagree about this action; only nobody can tell is left")
+        attempts = await db.fetch(
+            "select id from action_attempt where action = $1 and certainty = 'unknown' order by position desc",
+            action["id"],
+        )
+        for row in attempts if certainty == "failure" else attempts[:1]:
+            _, attempt, contract = await _attempt(db, row["id"])
+            evidence = Evidence(certainty, result, looked_at)
+            await _accept_evidence(db, execution, attempt, contract, key=f"{by}:{key}", reporter=by, evidence=evidence)
+        if certainty == "unknown":
+            await db.execute(
+                "update action set responsible = 'abandoned', disposition = 'stopped', reason = $2 where id = $1",
+                action["id"], f"{caller}: nobody can tell",
+            )  # fmt: skip
+            await record(db, execution["id"], "abandoned", action=action_id, by=caller, looked_at=looked_at)
+        now = await db.fetchrow("select certainty, responsible from action where id = $1", action["id"])
+        assert now is not None
+        if now["certainty"] == "unknown":  # nothing new is known, and the Execution still hears of the answer
+            kind = "action.abandoned" if certainty == "unknown" else "action.result"
+            payload = {"certainty": "unknown", "disputed": action["disputed"], "note": looked_at}
+            await add_event(
+                db, execution, source="kernel", kind=kind, provenance=by, payload=payload, action=action["id"]
+            )
+        reply = {"action_id": action_id, "certainty": now["certainty"], "responsible": now["responsible"]}
+        await remember(db, caller, action_id, key, content, reply)
+        return reply

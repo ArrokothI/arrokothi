@@ -1,0 +1,81 @@
+"""Creating an Execution and sending it input (docs/architecture/rules/requests.md)."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from ..errors import Refused
+from ..values import accept
+from .consent import Policy, check_scope, reach
+from .store import LIVE, Db, as_id, check_key, lock, record, remember, stored_answer
+from .waits import add_event, is_full
+
+
+def _kind(kind: Any) -> str:
+    if not isinstance(kind, str) or not 0 < len(kind) <= 100:
+        raise Refused("invalid", "a kind is a text of 1 to 100 characters")
+    return kind
+
+
+async def create(
+    db: Db, policy: Policy, caller: str, *, key: str, scope: str, definition: str, payload: Any,
+    kind: str = "message", principal: str | None = None, deadline: datetime | None = None,
+) -> dict:  # fmt: skip
+    """Create one Execution. The same request under the same key returns the same one."""
+    check_scope(policy, caller, scope, "create")
+    check_key(key)
+    content: dict[str, Any] = {"definition": definition, "kind": _kind(kind), "payload": accept(payload)}
+    if principal is not None:
+        content["principal"] = principal
+    if deadline is not None:
+        if deadline.tzinfo is None:
+            raise Refused("invalid", "a deadline needs a time zone")
+        content["deadline"] = deadline.astimezone(UTC).isoformat()
+    target = f"create:{scope}"
+    async with db.transaction():
+        if (answer := await stored_answer(db, caller, target, key, content)) is not None:
+            return answer
+        new = uuid.uuid4()
+        answer = {"execution_id": str(new)}
+        # Two equal requests at the same moment: the second waits here for the first, then finds its answer.
+        if not await remember(db, caller, target, key, content, answer):
+            return await stored_answer(db, caller, target, key, content)  # type: ignore[return-value]
+        program = await db.fetchval("select content from definition where id = $1", definition)
+        if program is None:
+            raise Refused("invalid", f"no Definition {definition}")
+        execution = await db.fetchrow(
+            "insert into execution (id, scope, principal, definition, runtime_contract, state, deadline_at) "
+            "values ($1, $2, $3, $4, $5, 'READY', $6) returning *",
+            new, scope, principal or caller, definition, json.loads(program)["runtime_contract"], deadline,
+        )  # fmt: skip
+        assert execution is not None
+        await add_event(db, execution, source="input", kind=kind, payload=payload, provenance="creation")
+        await record(db, new, "created", caller=caller, definition=definition)
+        return answer
+
+
+async def send_input(
+    db: Db, policy: Policy, caller: str, execution_id: str, *, key: str, payload: Any, kind: str = "message"
+) -> dict:
+    """Add one input to a live Execution."""
+    check_key(key)
+    content = {"input": _kind(kind), "payload": accept(payload)}
+    async with db.transaction():
+        execution = reach(policy, caller, await lock(db, as_id(execution_id)), "input")
+        answer = await stored_answer(db, caller, execution_id, key, content)
+        if answer is None:
+            if execution["state"] not in LIVE:
+                raise Refused("ended", f"this Execution has ended: {execution['state']}")
+            if await is_full(db, execution["id"]):
+                raise Refused("full", "this Execution has too much unhandled input")
+            event = await add_event(
+                db, execution, source="input", kind=kind, payload=payload, provenance=f"input:{caller}"
+            )
+            answer = {"event_id": event}
+            await remember(db, caller, execution_id, key, content, answer)
+            await record(db, execution["id"], "input accepted", event=event, caller=caller, kind=kind)
+        disposition = await db.fetchval("select disposition from event where position = $1", answer["event_id"])
+        return {**answer, "disposition": disposition}

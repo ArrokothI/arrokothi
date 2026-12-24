@@ -1,0 +1,361 @@
+"""Try the execution layer from a terminal: story S1 with a scripted agent.
+
+    arrokothi play                      play the visitor and the business owner yourself
+
+The other commands do one thing each and print JSON. Tests use them.
+
+    arrokothi setup                     create the database and the lead agent's blueprint
+    arrokothi new KEY TEXT [--deadline SECONDS]
+    arrokothi say EXECUTION KEY TEXT
+    arrokothi inbox                     the emails that wait for a yes, each exactly as it would be sent
+    arrokothi decide ACTION KEY REQUEST_HASH yes|no
+    arrokothi resolve ACTION KEY "it happened"|"the service rejected it"|"nobody can tell" WHAT_YOU_LOOKED_AT
+    arrokothi cancel EXECUTION KEY
+    arrokothi show EXECUTION
+    arrokothi list
+    arrokothi work [--until-idle]       run the one worker
+
+Settings: ARROKOTHI_DATABASE, ARROKOTHI_EMAIL_URL, ARROKOTHI_EMAIL_TIMEOUT, ARROKOTHI_RETRY_PAUSE,
+and what the email service promises: ARROKOTHI_EMAIL_SAME_KEY_ONCE=1 (a repeat with the same key sends
+once), ARROKOTHI_EMAIL_CAN_LOOK_UP=1 (it can be asked what it sent).
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import contextlib
+import json
+import logging
+import os
+import signal
+import socket
+import subprocess
+import sys
+import urllib.request
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import asyncpg
+
+from .adapters.email import EmailAdapter
+from .agents.scripted import ScriptedLeadAgent
+from .errors import Refused
+from .kernel import consent, effects, inspection, lifecycle, requests
+from .kernel.store import Db, connect, create_tables
+from .worker import Worker
+
+VISITOR, OWNER, SCOPE = "website", "business-owner", "leads"
+ACCOUNT, RECIPIENT = "leads-mailbox", "owner@example.test"
+
+
+class Lab:
+    """One deployment: one blueprint, one operation, two callers."""
+
+    def __init__(self) -> None:
+        env = os.environ.get
+        self.dsn = env("ARROKOTHI_DATABASE", "postgresql://postgres:dev@127.0.0.1:54330/arrokothi")
+        self.email_url = env("ARROKOTHI_EMAIL_URL", "http://127.0.0.1:8025")
+        self.timeout = float(env("ARROKOTHI_EMAIL_TIMEOUT", "10"))
+        self.retry_pause = float(env("ARROKOTHI_RETRY_PAUSE", "1"))
+        once = env("ARROKOTHI_EMAIL_SAME_KEY_ONCE", "0") == "1"
+        look_up = env("ARROKOTHI_EMAIL_CAN_LOOK_UP", "0") == "1"
+        version = "1" + ("-once" if once else "") + ("-look-up" if look_up else "")
+        text = {"type": "string"}
+        self.operation = {
+            "name": "send_email",
+            "version": version,
+            "input": {
+                "type": "object",
+                "properties": {"to": text, "subject": text, "body": text},
+                "required": ["to", "subject", "body"],
+                "additionalProperties": False,
+            },
+            "output": {"type": "object", "properties": {"message_id": text}, "required": ["message_id"]},
+            "adapter": "email",
+            "account": ACCOUNT,
+            "proves_failure": True,
+            "can_look_up": look_up,
+            "same_key_once_for": 86400 if once else 0,
+        }
+        self.definition = f"lead-agent@{version}"
+        self.blueprint = {
+            "runtime_contract": ScriptedLeadAgent.contract,
+            "operations": [{"name": "send_email", "version": version, "fixed": {"to": RECIPIENT}, "approver": OWNER}],
+        }
+        self.policy = consent.Policy(
+            name="lab/1",
+            powers={
+                SCOPE: {VISITOR: {"create", "input", "inspect"}, OWNER: {"inspect", "cancel", "decide", "resolve"}}
+            },
+            operations={SCOPE: {f"send_email@{version}"}},
+        )
+
+    def worker(self) -> Worker:
+        adapter = EmailAdapter(self.email_url, ACCOUNT, timeout=self.timeout)
+        return Worker(self.dsn, self.policy, [ScriptedLeadAgent()], [adapter], retry_pause=self.retry_pause)
+
+    async def setup(self) -> dict:
+        server, _, name = self.dsn.rpartition("/")
+        admin = await asyncpg.connect(f"{server}/postgres")
+        try:
+            if not await admin.fetchval("select true from pg_database where datname = $1", name):
+                await admin.execute(f'create database "{name}"')
+        finally:
+            await admin.close()
+        async with self.database() as db:
+            if await db.fetchval("select to_regclass('execution')") is None:
+                await create_tables(db)
+            await effects.declare_operation(db, self.operation)
+            await effects.declare_definition(db, self.definition, self.blueprint)
+        return {"definition": self.definition}
+
+    @contextlib.asynccontextmanager
+    async def database(self):
+        db = await connect(self.dsn)
+        try:
+            yield db
+        finally:
+            await db.close()
+
+    async def new(self, db: Db, key: str, text: str, deadline: float | None = None) -> dict:
+        until = None if deadline is None else datetime.now(UTC) + timedelta(seconds=deadline)
+        return await requests.create(
+            db, self.policy, VISITOR, key=key, scope=SCOPE, definition=self.definition,
+            payload={"text": text}, deadline=until,
+        )  # fmt: skip
+
+    async def say(self, db: Db, execution: str, key: str, text: str) -> dict:
+        return await requests.send_input(db, self.policy, VISITOR, execution, key=key, payload={"text": text})
+
+    async def inbox(self, db: Db) -> list[dict]:
+        return await consent.waiting(db, self.policy, OWNER)
+
+    async def decide(self, db: Db, action: str, key: str, request_hash: str, yes: bool) -> dict:
+        return await consent.decide(db, self.policy, OWNER, action, key=key, request_hash=request_hash, approve=yes)
+
+    async def resolve(self, db: Db, action: str, key: str, answer: str, looked_at: str) -> dict:
+        return await effects.resolve(db, self.policy, OWNER, action, key=key, answer=answer, looked_at=looked_at)
+
+    async def cancel(self, db: Db, execution: str, key: str) -> dict:
+        return await lifecycle.cancel(db, self.policy, OWNER, execution, key=key)
+
+    async def show(self, db: Db, execution: str) -> dict:
+        return await inspection.inspect(db, self.policy, OWNER, execution)
+
+    async def list(self, db: Db) -> Any:
+        return await inspection.executions(db, self.policy, OWNER)
+
+
+async def _command(lab: Lab, args: argparse.Namespace) -> Any:
+    if args.command == "setup":
+        return await lab.setup()
+    if args.command == "work":
+        await lab.worker().run(until_idle=args.until_idle)
+        return {"idle": True}
+    async with lab.database() as db:
+        match args.command:
+            case "new":
+                return await lab.new(db, args.key, args.text, args.deadline)
+            case "say":
+                return await lab.say(db, args.execution, args.key, args.text)
+            case "inbox":
+                return await lab.inbox(db)
+            case "decide":
+                return await lab.decide(db, args.action, args.key, args.request_hash, args.answer == "yes")
+            case "resolve":
+                return await lab.resolve(db, args.action, args.key, args.answer, args.looked_at)
+            case "cancel":
+                return await lab.cancel(db, args.execution, args.key)
+            case "show":
+                return await lab.show(db, args.execution)
+            case _:
+                return await lab.list(db)
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="arrokothi", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name, fields in {
+        "play": [], "setup": [], "inbox": [], "list": [], "show": ["execution"], "work": [],
+        "new": ["key", "text"], "say": ["execution", "key", "text"], "cancel": ["execution", "key"],
+        "decide": ["action", "key", "request_hash"], "resolve": ["action", "key"],
+    }.items():  # fmt: skip
+        command = commands.add_parser(name)
+        for field in fields:
+            command.add_argument(field)
+        if name == "new":
+            command.add_argument("--deadline", type=float)
+        if name == "work":
+            command.add_argument("--until-idle", action="store_true")
+        if name == "decide":
+            command.add_argument("answer", choices=["yes", "no"])
+        if name == "resolve":
+            command.add_argument("answer", choices=list(effects.ANSWERS))
+            command.add_argument("looked_at")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s", stream=sys.stderr)
+    try:
+        if args.command == "play":
+            asyncio.run(_play())
+        else:
+            print(json.dumps(asyncio.run(_command(Lab(), args)), ensure_ascii=False))
+    except Refused as refusal:
+        print(json.dumps({"refused": refusal.code, "why": refusal.message}, ensure_ascii=False))
+        return 2
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+# --------------------------------------------------------------------------- playing
+
+_HELP = """You are the visitor: type a message, for example "I am Zoe, call me on 555-0100".
+You are also the business owner, and you can break things:
+  /inbox   the email that waits, exactly as it would be sent
+  /yes     approve it          /no      refuse it
+  /kill    kill the program    /start   start it again
+  /sent    what the email service really sent
+  /lose    let the service send the next email but lose its answer
+  /resolve it happened | the service rejected it | nobody can tell
+  /show    the whole record    /cancel  end the conversation
+  /new     a new conversation  /help    this text        /quit"""
+
+
+class _Play:
+    def __init__(self) -> None:
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        os.environ["ARROKOTHI_EMAIL_URL"] = f"http://127.0.0.1:{port}"
+        os.environ.setdefault("ARROKOTHI_EMAIL_TIMEOUT", "2")
+        os.environ.setdefault("ARROKOTHI_DATABASE", "postgresql://postgres:dev@127.0.0.1:54330/arrokothi_play")
+        fake = Path(__file__).parents[2] / "tests/fakes/email/fake_email.py"
+        self.email = subprocess.Popen(
+            [sys.executable, str(fake), "--port", str(port), "--db", ":memory:", "--quiet"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )  # fmt: skip
+        self.lab = Lab()
+        self.work: subprocess.Popen[bytes] | None = None
+        self.execution: str | None = None
+        self.seen, self.told = 0, ""
+
+    def service(self, path: str, body: Any = None) -> Any:
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(self.lab.email_url + path, data, {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=5) as reply:
+            return json.loads(reply.read())
+
+    def start(self) -> str:
+        if self.work is not None and self.work.poll() is None:
+            return "The program is already running."
+        self.work = subprocess.Popen([sys.executable, "-m", "arrokothi", "work"], stderr=subprocess.DEVNULL)
+        return "The program runs."
+
+    def kill(self) -> str:
+        if self.work is None or self.work.poll() is not None:
+            return "The program is not running."
+        self.work.send_signal(signal.SIGKILL)
+        self.work.wait()
+        return "Killed. Nothing runs now. What was accepted is in the database."
+
+    async def news(self, db: Db) -> None:
+        """Print what is new, until nothing has changed for a moment."""
+        quiet = 0
+        while self.execution and quiet < 6:
+            record = await self.lab.show(db, self.execution)
+            new = [m for m in record["emissions"] if m["position"] > self.seen]
+            for emission in new:
+                print(f"  agent: {emission['payload']['text']}")
+                self.seen = emission["position"]
+            last = record["actions"][-1] if record["actions"] else None
+            email = ""
+            if last:
+                tried = last["certainty"] != "no attempt"
+                email = f", email: {last['certainty'] if tried else last['disposition']}"
+            told = f"  [{record['state']}{email}{', HELD: ' + record['held'] if record['held'] else ''}]"
+            quiet = 0 if new or told != self.told else quiet + 1
+            self.told = told
+            await asyncio.sleep(0.15)
+        if self.execution:
+            print(self.told)
+
+    async def do(self, db: Db, line: str) -> str:
+        command, _, rest = line.partition(" ")
+        key = str(uuid.uuid4())
+        if not line.startswith("/"):
+            if self.execution is None:
+                self.execution, self.seen = (await self.lab.new(db, key, line))["execution_id"], 0
+            else:
+                await self.lab.say(db, self.execution, key, line)
+            return ""
+        if command in ("/yes", "/no"):
+            waiting = [i["request"] | {"hash": i["request_hash"]} for i in await self.lab.inbox(db)]
+            mine = [request for request in waiting if request["execution_id"] == self.execution]
+            if not mine:
+                return "No email waits for a yes."
+            await self.lab.decide(db, mine[-1]["action_id"], key, mine[-1]["hash"], command == "/yes")
+            return "Recorded."
+        if command == "/resolve":
+            record = await self.lab.show(db, self.execution or "")
+            unknown = [a["id"] for a in record["actions"] if a["certainty"] == "unknown"]
+            if not unknown:
+                return "Nothing is unknown."
+            await self.lab.resolve(db, unknown[-1], key, rest, "looked at the service's own list")
+            return "Recorded."
+        match command:
+            case "/inbox":
+                return json.dumps(await self.lab.inbox(db), indent=2, ensure_ascii=False)
+            case "/show":
+                return json.dumps(await self.lab.show(db, self.execution or ""), indent=2, ensure_ascii=False)
+            case "/sent":
+                return json.dumps(self.service("/ledger")["sends"], indent=2, ensure_ascii=False)
+            case "/lose":
+                self.service("/control", {"mode": "commit_then_drop", "count": 1})
+                return "The next email goes out, and its answer gets lost."
+            case "/kill":
+                return self.kill()
+            case "/start":
+                return self.start()
+            case "/cancel":
+                return json.dumps(await self.lab.cancel(db, self.execution or "", key))
+            case "/new":
+                self.execution, self.told = None, ""
+                return "Type the visitor's first message."
+            case _:
+                return _HELP
+
+
+async def _play() -> None:
+    play = _Play()
+    try:
+        await play.lab.setup()
+        print(_HELP)
+        print(play.start())
+        async with play.lab.database() as db:
+            while True:
+                try:
+                    line = (await asyncio.to_thread(input, "> ")).strip()
+                except EOFError:
+                    break
+                if line == "/quit":
+                    break
+                if line:
+                    try:
+                        if answer := await play.do(db, line):
+                            print(answer)
+                    except Refused as refusal:
+                        print(f"Refused: {refusal.message}")
+                    await play.news(db)
+    finally:
+        if play.work is not None:
+            play.work.kill()
+        play.email.kill()

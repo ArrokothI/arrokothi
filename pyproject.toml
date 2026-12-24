@@ -1,0 +1,40 @@
+[project]
+name = "arrokothi"
+version = "0.1.0"
+description = "A thin execution layer for agents and workflows"
+readme = "src/arrokothi/README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = [
+  "asyncpg==0.32.0",
+  "jsonschema==4.26.0",
+  "rfc8785==0.1.4",
+]
+
+[project.scripts]
+arrokothi = "arrokothi.lab:main"
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.8", "pyright==1.1.414"]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["spikes", "tests/fakes"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC"]
+per-file-ignores = { "tests/*" = ["ASYNC110"] }  # the tests wait for changes in the database
+
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.13"
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
