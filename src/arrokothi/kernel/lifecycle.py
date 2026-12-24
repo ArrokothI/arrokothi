@@ -48,7 +48,7 @@ async def _cancel(db: Db, execution: Row, reason: str) -> None:
     await db.execute(
         "update activation set state = 'cancelled' where execution = $1 and state = 'open'", execution["id"]
     )
-    # QUESTIONS.md 1: an action that nobody can send any more does not stay in the inbox.
+    # An action that nobody can send any more does not stay in the inbox (owner, 2026-12-24).
     await db.execute(
         "update action set reason = $2, disposition = case certainty when 'no attempt' then 'cancelled' "
         "else 'stopped' end where execution = $1 and disposition in ('waiting for approval', 'open')",

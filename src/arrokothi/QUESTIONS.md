@@ -1,14 +1,6 @@
 # Questions about the rules, from the code
 
-For the docs planner and the owner to decide. Until then the code follows the recommendation. Questions that were answered are now in the rules.
-
-## 1. When does a chat end?
-
-Needed for the agent with a real model.
-
-Case: the email was sent, the agent said so, and the visitor writes "thanks" an hour later. If the agent completed, that message is refused. If it never completes, every good conversation ends as `CANCELLED` at its deadline. The scripted agent completes as soon as the email is sent.
-
-Recommendation: it completes after a quiet period with nothing outstanding. That needs a wait deadline, which the roadmap puts under "Later". Its rules are already in [waits.md](../../docs/architecture/rules/waits.md).
+For the docs planner and the owner to decide. Until then the code follows the recommendation. Questions that were answered are now in the rules, and their numbers are not used again.
 
 ## 2. What does the agent loop do while the model provider is down?
 
