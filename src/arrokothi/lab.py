@@ -34,7 +34,7 @@ import subprocess
 import sys
 import urllib.request
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -121,7 +121,7 @@ class Lab:
             await db.close()
 
     async def new(self, db: Db, key: str, text: str, deadline: float | None = None) -> dict:
-        until = None if deadline is None else datetime.now(UTC) + timedelta(seconds=deadline)
+        until = None if deadline is None else timedelta(seconds=deadline)
         return await requests.create(
             db, self.policy, VISITOR, key=key, scope=SCOPE, definition=self.definition,
             payload={"text": text}, deadline=until,

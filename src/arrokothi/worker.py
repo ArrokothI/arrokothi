@@ -9,6 +9,7 @@ protect them, and they must still arrive after the worker lost its place.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import time
 import uuid
@@ -37,6 +38,12 @@ LOST = (
     OSError,
     TimeoutError,
 )
+
+
+def _found(evidence: Evidence) -> str:
+    """The identity of what a question found: the same finding is a repeat, another one is new evidence."""
+    finding = repr((evidence.certainty, evidence.result, evidence.note))
+    return "lookup:" + hashlib.sha256(finding.encode("utf-8", "backslashreplace")).hexdigest()
 
 
 class Program(Protocol):
@@ -97,6 +104,8 @@ class Worker:
 
     async def _serve(self, db: Db, until_idle: bool) -> None:
         contracts = list(self.programs)
+        if missing := await recovery.hold_unknown(db, contracts):
+            log.warning("%s open Executions need a program that this worker does not have", missing)
         while True:
             for tasks in (self.running, self.sending):
                 for key in [key for key, task in tasks.items() if task.done()]:
@@ -187,7 +196,6 @@ class Worker:
     async def _deliver(self, send: Send) -> None:
         """Send one attempt that this worker admitted, once, and report what came back."""
         adapter = self.adapters[f"{send.adapter}:{send.account}"]
-        key = "reply"
         try:
             evidence = await adapter.send(send.payload, str(send.action))
         except Exception as error:
@@ -196,8 +204,8 @@ class Worker:
         if evidence.certainty == "unknown" and send.can_look_up:
             found = await self._ask(adapter, send.attempt, send.payload, str(send.action))
             if found is not None:
-                key, evidence = "lookup", found
-        await self._report(send.attempt, adapter, key, evidence)
+                return await self._report(send.attempt, adapter, _found(found), found)
+        await self._report(send.attempt, adapter, "reply", evidence)
 
     async def _ask(self, adapter: Adapter, attempt: uuid.UUID, payload: str, key: str) -> Evidence | None:
         count = self.asked.get(attempt, (0, 0.0))[0]
@@ -219,6 +227,7 @@ class Worker:
             )
         except Refused as refusal:
             log.error("evidence about %s refused (%s): %s", attempt, refusal.code, refusal.message)
+            await self._until_answered(lambda db: effects.lose(db, attempt))  # an unusable answer proves nothing
 
     async def _reconcile(self, db: Db) -> bool:
         """Find out about attempts with no known result. It asks, and never sends again to find out."""
@@ -238,6 +247,6 @@ class Worker:
     async def _look_again(self, row: asyncpg.Record, adapter: Adapter) -> None:
         found = await self._ask(adapter, row["id"], row["payload"], str(row["action"]))
         if found is not None:
-            await self._report(row["id"], adapter, "lookup", found)
+            await self._report(row["id"], adapter, _found(found), found)
         elif row["certainty"] == "may have run":
             await self._until_answered(lambda db: effects.lose(db, row["id"]))

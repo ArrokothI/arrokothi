@@ -238,9 +238,10 @@ async def _apply(db: Db, policy: Policy, execution: Row, activation: Row, outcom
 async def _judge(db: Db, policy: Policy, execution: Row, activation: Row | None, outcome: Any, token: str) -> dict:
     """The checks before the content, in their order: the exchange, then the token."""
     given = outcome if isinstance(outcome, dict) else {}
-    if activation is not None and activation["state"] == "cancelled":
-        raise Refused("cancelled", "cancellation accepted before Outcome acceptance")
-    current = await db.fetchrow("select * from activation where execution = $1 and state = 'open'", execution["id"])
+    lost = activation is not None and activation["state"] == "cancelled"
+    current = activation if lost else await db.fetchrow(
+        "select * from activation where execution = $1 and state = 'open'", execution["id"]
+    )  # fmt: skip
     base = given.get("base_progress_revision")
     if (
         current is None
@@ -249,6 +250,8 @@ async def _judge(db: Db, policy: Policy, execution: Row, activation: Row | None,
         or (type(base) is int and base != current["base_revision"])
     ):
         raise Refused("stale", "this exchange is over")
+    if lost:
+        raise Refused("cancelled", "cancellation accepted before Outcome acceptance")
     hashes = await db.fetch(
         "select token_hash from runtime_attempt where activation = $1 order by number desc", current["id"]
     )
@@ -299,13 +302,16 @@ async def _keep_refusal(
 ) -> None:
     new = True
     number = await db.fetchval(
-        "select number from runtime_attempt where activation = $1 and token_hash = $2", activation["id"], _hash(token)
-    )
+        "select number from runtime_attempt where activation = $1 and token_hash = $2",
+        activation["id"], _hash(token) if isinstance(token, str) else "",
+    )  # fmt: skip
+    if number is None:  # not from any attempt at this Activation
+        return
     if mark is not None:  # otherwise it holds something that is not a JSON value, and cannot be kept
         new = await db.fetchval(
             "insert into refused_outcome (activation, fingerprint, code, reason, runtime_attempt, content) "
             "values ($1, $2, $3, $4, $5, $6) on conflict do nothing returning true",
-            activation["id"], mark, refusal.code, refusal.message, number or 0, canonical(outcome),
+            activation["id"], mark, refusal.code, refusal.message, number, canonical(outcome),
         )  # fmt: skip
     if new:
         await record(

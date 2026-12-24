@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ..errors import Refused
@@ -22,15 +22,21 @@ def _kind(kind: Any) -> str:
 
 async def create(
     db: Db, policy: Policy, caller: str, *, key: str, scope: str, definition: str, payload: Any,
-    kind: str = "message", principal: str | None = None, deadline: datetime | None = None,
+    kind: str = "message", principal: str | None = None, deadline: datetime | timedelta | None = None,
 ) -> dict:  # fmt: skip
-    """Create one Execution. The same request under the same key returns the same one."""
+    """Create one Execution. The same request under the same key returns the same one.
+
+    A deadline is a point in time, or a time counted from now. A repeat does not start the count again.
+    """
     check_scope(policy, caller, scope, "create")
     check_key(key)
     content: dict[str, Any] = {"definition": definition, "kind": _kind(kind), "payload": accept(payload)}
     if principal is not None:
         content["principal"] = principal
-    if deadline is not None:
+    if isinstance(deadline, timedelta):
+        content["deadline_after"] = deadline.total_seconds()
+        deadline = datetime.now(UTC) + deadline
+    elif deadline is not None:
         if deadline.tzinfo is None:
             raise Refused("invalid", "a deadline needs a time zone")
         content["deadline"] = deadline.astimezone(UTC).isoformat()

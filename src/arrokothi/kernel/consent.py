@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..errors import Refused
-from .store import Db, Row, as_id, check_key, lock, record, remember, stored_answer
+from .store import Db, Row, as_id, check_key, lock, record, remember, stored_answer, value
 from .waits import add_event
 
 POWERS = ("create", "input", "inspect", "cancel", "decide", "resolve")
@@ -61,6 +61,24 @@ def whose_yes(policy: Policy, scope: str, operation: str, wanted: str | None) ->
     return required or wanted
 
 
+def used(program: str, operation: str, version: str) -> dict[str, Any] | None:
+    """What a Definition says about one operation it declares."""
+    uses = json.loads(program)["operations"]
+    return next((use for use in uses if (use["name"], use["version"]) == (operation, version)), None)
+
+
+def whose_turn(policy: Policy, scope: str, program: str, action: Row) -> str | None:
+    """Who decides this action now. While it waits, that follows current policy, which may have changed."""
+    if action["disposition"] == "waiting for approval":
+        use = used(program, action["operation"], action["version"]) or {}
+        try:
+            now = whose_yes(policy, scope, f"{action['operation']}@{action['version']}", use.get("approver"))
+        except Refused:
+            now = None  # admission will say why it may not go
+        return now or action["approver"]
+    return action["approver"]
+
+
 def exact_request(execution: Row, action: uuid.UUID, contract: Mapping[str, Any], arguments: Any) -> dict:
     """Everything a yes binds to, and everything the approver is shown."""
     return {
@@ -74,35 +92,33 @@ def exact_request(execution: Row, action: uuid.UUID, contract: Mapping[str, Any]
     }
 
 
-async def given(db: Db, action: Row, approver: str | None) -> uuid.UUID | None:
+async def given(db: Db, policy: Policy, scope: str, action: Row, approver: str | None) -> uuid.UUID | None:
     """The yes that covers this action now, or None if it needs none or has none yet."""
     row = await db.fetchrow("select * from consent where action = $1", action["id"])
     if row is None:
         return None
     covers = row["approved"] and row["request_hash"] == action["request_hash"]
-    if approver is not None and not (covers and row["approver"] == approver):
+    still = "decide" in policy.powers.get(scope, {}).get(row["approver"], ())
+    if approver is not None and not (covers and still and row["approver"] == approver):
         raise Refused("not_allowed", "the yes that was given no longer satisfies current policy")
     return row["id"]
 
 
 async def waiting(db: Db, policy: Policy, caller: str) -> list[dict]:
     """The actions that wait for this caller's decision, each with its exact request."""
+    scopes = [scope for scope, powers in policy.powers.items() if "decide" in powers.get(caller, ())]
     rows = await db.fetch(
         "select a.*, e.scope, e.principal, o.contract, d.content from action a "
         "join execution e on e.id = a.execution join definition d on d.id = e.definition "
         "join operation o on o.name = a.operation and o.version = a.version "
-        "where a.disposition = 'waiting for approval' and a.approver = $1 order by a.position",
-        caller,
+        "where a.disposition = 'waiting for approval' and e.scope = any($1) order by a.position",
+        scopes,
     )
     result = []
     for row in rows:
-        if "decide" not in policy.powers.get(row["scope"], {}).get(caller, ()):
+        if whose_turn(policy, row["scope"], row["content"], row) != caller:
             continue
-        fixed = next(
-            use.get("fixed", {})
-            for use in json.loads(row["content"])["operations"]
-            if (use["name"], use["version"]) == (row["operation"], row["version"])
-        )
+        fixed = (used(row["content"], row["operation"], row["version"]) or {}).get("fixed", {})
         execution = {"id": row["execution"], "principal": row["principal"]}
         contract, arguments = json.loads(row["contract"]), json.loads(row["arguments"])
         result.append(
@@ -131,12 +147,13 @@ async def decide(
         assert action is not None
         if action["approver"] is None and action["disposition"] == "refused":  # nobody was ever asked
             raise Refused("ended", f"this action was refused: {action['reason']}")
-        if action["approver"] != caller:
+        program = await value(db, "select content from definition where id = $1", execution["definition"])
+        if whose_turn(policy, execution["scope"], program, action) != caller:
             raise Refused("not_allowed", "this action is not yours to decide")
         first = await db.fetchrow("select * from consent where action = $1", action["id"])
         if first is None:
             if action["disposition"] != "waiting for approval":
-                why = action["reason"] or action["disposition"]
+                why = action["reason"] or f"what is known about it is {action['certainty']}"
                 raise Refused("ended", f"this action no longer waits for a decision: {why}")
             if request_hash != action["request_hash"]:
                 raise Refused("conflict", "this is not the exact request that waits for a decision")
@@ -146,15 +163,22 @@ async def decide(
                 "values ($1, $2, $3, $4, $5, $6)",
                 decision, action["id"], caller, approve, request_hash, policy.name,
             )  # fmt: skip
-            await db.execute(
-                "update action set disposition = $2, reason = $3 where id = $1",
-                action["id"], "open" if approve else "denied", None if approve else f"{caller} said no",
-            )  # fmt: skip
             await record(db, execution["id"], "decided", action=action_id, approver=caller, approved=approve)
-            if not approve:
+            tried, no = action["certainty"] != "no attempt", f"{caller} said no"
+            disposition = "open" if approve else "stopped" if tried else "denied"
+            await db.execute(
+                "update action set disposition = $2, reason = $3, approver = $4 where id = $1",
+                action["id"], disposition, None if approve else no, caller,
+            )  # fmt: skip
+            if not approve:  # a no to another attempt says nothing about the first one, which may have run
+                payload = (
+                    {"certainty": action["certainty"], "disputed": action["disputed"], "note": f"{no} to trying again"}
+                    if tried
+                    else {"disposition": disposition, "reason": no}
+                )
                 await add_event(
-                    db, execution, source="kernel", kind="action.closed", provenance="consent",
-                    payload={"disposition": "denied", "reason": f"{caller} said no"}, action=action["id"],
+                    db, execution, source="kernel", kind="action.result" if tried else "action.closed",
+                    provenance="consent", payload=payload, action=action["id"],
                 )  # fmt: skip
             answer = {"action_id": action_id, "approved": approve, "decision_id": str(decision)}
         else:  # the first decision is final

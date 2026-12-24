@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from .consent import Policy, reach
-from .store import Db, Row, as_id
+from .consent import Policy, reach, whose_turn
+from .store import Db, Row, as_id, value
 
 
 def _plain(row: Row, *fields: str) -> dict[str, Any]:
@@ -34,6 +34,7 @@ async def inspect(db: Db, policy: Policy, caller: str, execution_id: str) -> dic
             here,
         )
         wait = await db.fetchrow("select * from wait where id = $1", execution["wait"])
+        program = await value(db, "select content from definition where id = $1", execution["definition"])
         actions = []
         for action in await db.fetch("select * from action where execution = $1 order by position", here):
             said = await db.fetchrow("select * from consent where action = $1", action["id"])
@@ -46,9 +47,10 @@ async def inspect(db: Db, policy: Policy, caller: str, execution_id: str) -> dic
             actions.append(
                 {
                     **_plain(
-                        action, "id", "activation", "proposal_key", "operation", "version", "request_hash", "approver",
+                        action, "id", "activation", "proposal_key", "operation", "version", "request_hash",
                         "disposition", "reason", "certainty", "disputed", "responsible",
                     ),
+                    "approver": whose_turn(policy, execution["scope"], program, action),
                     "arguments": _json(action["arguments"]),
                     "consent": said and _plain(said, "approver", "approved", "request_hash", "decided_at"),
                     "attempts": [_plain(t, "id", "certainty", "admitted_at") for t in tries],

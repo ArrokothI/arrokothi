@@ -26,7 +26,8 @@ async def complete(db: Db, execution: uuid.UUID, result: object) -> None:
     """Accept `complete` only if every action has a known end that the Runtime was told about."""
     owed = await db.fetchrow(
         "select id, operation, disposition, certainty from action where execution = $1 "
-        "and responsible = 'execution' and not disposition = any($2) and certainty not in ('success', 'failure') "
+        "and responsible = 'execution' and certainty not in ('success', 'failure') "
+        "and not (certainty = 'no attempt' and disposition = any($2)) "
         "order by position limit 1",
         execution, list(CLOSED),
     )  # fmt: skip

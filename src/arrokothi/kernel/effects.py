@@ -111,8 +111,8 @@ async def _examine(
     db: Db, policy: Policy, execution: Row, name: str, version: str, arguments: Any
 ) -> tuple[dict, str | None]:
     """The checks of admission that need no person. Returns the contract and whose yes it needs."""
-    content = json.loads(await value(db, "select content from definition where id = $1", execution["definition"]))
-    use = next((u for u in content["operations"] if (u["name"], u["version"]) == (name, version)), None)
+    program = await value(db, "select content from definition where id = $1", execution["definition"])
+    use = consent.used(program, name, version)
     if use is None:
         raise Refused("invalid", f"the blueprint does not declare {name}@{version}")
     contract = json.loads(
@@ -229,9 +229,10 @@ async def admit(
             return None
         execution = await lock(db, due["execution"])
         assert execution is not None
-        # Something may have closed the action, or taken it back, before we had the lock.
+        # Before we had the lock, something may have closed the action or changed what is known about it.
         action = await db.fetchrow(
-            "select * from action where id = $1 and disposition = 'open' and certainty in ('no attempt', 'unknown')",
+            "select * from action where id = $1 and disposition = 'open' and not disputed "
+            "and certainty in ('no attempt', 'unknown')",
             due["id"],
         )
         if action is None:
@@ -246,7 +247,7 @@ async def admit(
             request = consent.exact_request(execution, action["id"], contract, arguments)
             if fingerprint(request) != action["request_hash"]:
                 raise Refused("conflict", "the request changed after it was accepted")
-            decision = await consent.given(db, action, approver)
+            decision = await consent.given(db, policy, execution["scope"], action, approver)
         except Refused as error:
             if action["certainty"] == "no attempt":
                 await _close(db, execution, action["id"], "refused", error.message)
@@ -341,7 +342,12 @@ async def _accept_evidence(
         now = "success"
     else:
         now = "failure" if every == {"failure"} else "unknown"
-    await db.execute("update action set certainty = $2, disputed = $3 where id = $1", action["id"], now, disputed)
+    # An attempt that waited for a yes is not needed any more once the result is known or disputed.
+    await db.execute(
+        "update action set certainty = $2, disputed = $3, disposition = case "
+        "when disposition = 'waiting for approval' and $4 then 'open' else disposition end where id = $1",
+        action["id"], now, disputed, disputed or now != "unknown",
+    )  # fmt: skip
     await record(
         db, execution["id"], "evidence", action=str(action["id"]), attempt=str(attempt["id"]),
         reporter=reporter, certainty=certainty, known=now,
@@ -434,6 +440,10 @@ async def resolve(
         assert action is not None
         if action["certainty"] != "unknown" or action["responsible"] != "execution":
             raise Refused("ended", "this action's result is not an open question")
+        if await db.fetchval(
+            "select true from action_attempt where action = $1 and certainty = 'may have run' limit 1", action["id"]
+        ):
+            raise Refused("ended", "another attempt is under way, and its answer comes first; try again shortly")
         certainty, by = ANSWERS[answer], f"person:{caller}"
         if action["disputed"] and certainty != "unknown":
             raise Refused("ended", "trusted reports disagree about this action; only nobody can tell is left")

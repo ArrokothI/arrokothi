@@ -23,6 +23,16 @@ async def test_create_is_retry_safe(b: Bench):
 
 
 @case
+async def test_a_deadline_counted_from_now_can_be_repeated(b: Bench):
+    first = await b.new(b.db, "k", "hello", deadline=3600)
+    until = (await b.record(first["execution_id"]))["deadline_at"]
+    assert await b.new(b.db, "k", "hello", deadline=3600) == first
+    assert (await b.record(first["execution_id"]))["deadline_at"] == until
+    async with refused("conflict"):
+        await b.new(b.db, "k", "hello", deadline=7200)
+
+
+@case
 async def test_equal_creates_at_the_same_moment(b: Bench):
     async def create():
         db = await connect(b.dsn)
