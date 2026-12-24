@@ -63,7 +63,7 @@ These are rules for the deployment and the factory, not a decision the Kernel ma
 | Input and output schema | The shape of the arguments and of the result. `publish_report` takes the draft to publish and returns the page's address | The Kernel. It checks the arguments at admission and the result at settlement |
 | Supported schema features | Which parts of that shape are enforced, and how strictly | The Kernel. Step 1 refuses a schema that uses anything else |
 | Exact input meaning | What a valid-looking argument truly asks for. The argument that names the draft must name the exact draft the editor reviewed, not any string of the right shape | The developer. The Kernel sees only that an argument has the right shape. It cannot tell what the argument means to the service |
-| Result certainty | What an action attempt can ever prove afterward: whether a definite failure is possible at all, or whether every failed action attempt stays unknown | The developer, who has to know the service. The Kernel relies on the declaration, and records no more certainty than it allows |
+| Result certainty | What an action attempt can ever prove afterward: whether a definite failure is possible at all, or whether every failed action attempt stays unknown | The developer, who has to know the service. The Kernel relies on the declaration, and records no more certainty than it allows. An adapter's report that it [never started the send](#which-worker-admits-and-sends) is not limited by it |
 
 The rules that follow from it:
 
@@ -146,7 +146,7 @@ The rules that follow from it:
    - If the Kernel accepted a withdrawal or a revocation first, or the action expired first, nothing is admitted ([withdrawing an action](#withdrawing-an-action)).
    - If the Kernel accepted a cancellation of the Execution first, nothing is admitted ([cancelling an Execution](lifecycle.md#cancelling-an-execution)).
    - A worker that is no longer the [admitting worker](#which-worker-admits-and-sends) records nothing and sends nothing.
-5. **Send.** The worker that admitted the action attempt has the trusted adapter send the exact request that the admission recorded.
+5. **Send.** The worker that admitted the action attempt has the trusted adapter send the exact request that the admission recorded, within the [time limit on starting a send](#which-worker-admits-and-sends).
 
 **What it commits.** Together, before the send:
 
@@ -168,6 +168,10 @@ The rules that follow from it:
 - Only the worker that admitted an action attempt sends it, and it sends it once. Sending again is another action attempt, with an admission of its own ([retrying an action](#retrying-an-action)).
 - The next admitting worker may find an action attempt with no recorded result. It treats the result as unknown and [reconciles](#reconciling-an-unknown-result) it. It never sends that action attempt.
 - The lock cannot stop a send. A worker can freeze after the admission, lose the lock, wake up and still send. So a service that has no record of the action does not prove that the action will not happen. It is proof only when the earlier send can no longer arrive.
+- Starting a send has a time limit, counted from the admission. The deployment sets it, for example to one minute. Time during which the worker was frozen or its machine was asleep counts too.
+  - Just before it sends, the trusted adapter checks the limit. If the limit has passed, it sends nothing and reports that.
+  - The report proves that this one action attempt did not run and never will. It is the adapter's own knowledge, so it holds whatever the operation's contract says about the service's answers. It says nothing about other action attempts.
+  - The limit makes a late send rare, not impossible. A worker can still freeze between the check and the send.
 - The [attempt token](exchange.md#rules-for-the-attempt-token) plays no part here. It says which Runtime attempt may answer an Activation, not who may send an action.
 
 **Cases.**
@@ -287,6 +291,8 @@ Sometimes only a person can find out, by looking in the service's own records. A
 
 1. **Retry of uncertain work is safe.** When an earlier action attempt's result is not known, a retry needs either provider-enforced idempotency valid for both this request's provider deduplication scope and its window, or reliable proof that the earlier action attempt did not run and no longer can ([which worker admits and sends](#which-worker-admits-and-sends)). Otherwise there is no retry.
    - A key in the Kernel's own database is not provider deduplication. It can stop this Kernel from sending twice. It cannot stop the provider from acting twice on two requests that both arrived.
+   - The provider's promise covers a send only if the send arrives within the window. So a retry on that ground is refused once too little of the window is left, counted from the admission of the first action attempt. What must be left is at least the [time limit on starting a send](#which-worker-admits-and-sends) plus the longest time the adapter waits for an answer.
+   - A send that starts in time can still arrive after the window, because its worker froze or the network was slow. Then the provider can act twice. Nothing here prevents that rare case ([accepted on 2026-12-24](../../plan/roadmap.md#what-version-1-promises)).
 2. **Same arguments.** A retry keeps the logical action's identity. Changed arguments make a new action.
 3. **Fresh admission.** Every further action attempt goes through [admission](#admitting-an-action-attempt) again, with valid consent ([ordering a revocation against admission](authority.md#ordering-a-revocation-against-admission)).
 
@@ -303,6 +309,9 @@ The rules that follow from it:
 | Situation | Answer |
 | --- | --- |
 | The editor's approval has expired by the time a retry is allowed | Admission checks current consent. The expired approval does not cover the retry |
+| The first email's answer was lost, and the provider's window is nearly over | No retry on the provider's promise. The result stays unknown until it is [reconciled](#reconciling-an-unknown-result) or a person [reports](#what-a-person-can-report) |
+| A worker freezes between recording an action attempt and sending it, and wakes hours later. Meanwhile the next worker's retry has sent the email | The first worker's adapter finds the time limit passed and sends nothing. There is one email |
+| A retry starts in time, but the network delivers it after the provider's window has ended | The provider no longer knows the key, and can send a second email. The Kernel cannot take it back |
 | A retry with changed arguments | A new action, with its own admission and consent |
 | Compensation for an action that happened | A new authorized action ([withdrawing an action](#withdrawing-an-action)) |
 
@@ -395,6 +404,7 @@ The rules that follow from it:
 | Admission passes | The decision and the action attempt record commit, then the adapter sends |
 | A worker that is no longer the admitting worker tries to admit | Records nothing, sends nothing |
 | An action attempt that another worker admitted, with no recorded result | Reconciled, never sent |
+| A send that would start too long after its admission | The adapter sends nothing, and reports that this action attempt did not run |
 | Withdrawal, revocation, expiry or cancellation accepted before admission | Nothing admitted |
 | Send or result lost | Unknown: it may have executed. Never relabeled as failure |
 | Exact repeat of evidence | [Answering a repeated request](requests.md#answering-a-repeated-request) |
@@ -402,7 +412,7 @@ The rules that follow from it:
 | Reconciliation finds the answer, or the service's own answer arrives late | A new evidence revision and action observation; nothing edited |
 | No reliable query | Stays unknown; escalated to the application |
 | A person reports on an unknown result | It happened, the service rejected it, or nobody can tell. Not finding the action proves nothing |
-| A further action attempt after an uncertain one | Only with provider idempotency for its deduplication scope and window, or proof the earlier one did not run and no longer can. Every further action attempt needs fresh admission with valid consent |
+| A further action attempt after an uncertain one | Only with provider idempotency for its deduplication scope and window, or proof the earlier one did not run and no longer can. Not on the provider's promise once too little of the window is left. Every further action attempt needs fresh admission with valid consent |
 | Changed arguments, or compensation | A new action |
 | An Outcome withdraws an action it proposed earlier, before any admission | The action never runs. A replacement in the same Outcome is a new action, with its own yes |
 | The application withdraws an action after admission | The action may still execute; no further action attempt; the one under way is cancelled only where the provider supports it |
