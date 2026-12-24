@@ -23,7 +23,7 @@ An **abandonment** gives up an unfinished duty by an explicit policy decision. T
 
 A **cancellation** is the Kernel's decision to end an Execution as `CANCELLED`. A [principal](05-the-editor-approves.md) allowed to cancel the Execution can ask for one. The report application may cancel week 37 ([chapter 1](01-starting-a-report.md)). The cancellation goes straight to the Kernel. It is never an Event in the mailbox for the agent to read.
 
-The **Execution deadline** is the limit, fixed at creation, on how long the whole Execution may live. Week 37's is Friday 18:00. Once it has passed, the Kernel cancels the Execution if it has not ended, through the same path as a cancellation request.
+The **Execution deadline** is the limit on how long the whole Execution may live. It is set at creation. The application may change it later, and the agent never can. Week 37's is Friday 18:00. Once it has passed, the Kernel cancels the Execution if it has not ended, through the same path as a cancellation request.
 
 ## Week 37 completes
 

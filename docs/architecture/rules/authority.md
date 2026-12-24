@@ -11,7 +11,7 @@ This page states the exact decisions behind [chapter 5, The editor approves](../
 | Policy | The current rules that decide whether one concrete request is permitted now ([chapter 5](../05-the-editor-approves.md)). It can only narrow authority. |
 | Concrete request | What one action would do exactly: the operation, its version, its arguments and its targets. It is not a request that a caller sends to the Kernel ([terms](requests.md#terms)). |
 | Grant | The record of authority and, when it applies, of the limits on passing it on. |
-| Power | One kind of permission. Sending, inspecting, cancelling, delegating, reading, writing and impersonating are separate powers. |
+| Power | One kind of permission. Sending, inspecting, cancelling, changing a deadline, delegating, reading, writing and impersonating are separate powers. |
 | Exact consent | One person's yes to one unchangeable action ([chapter 5](../05-the-editor-approves.md)). |
 | Exposure | Filtered visibility of authorized operation metadata or callable choices ([chapter 5](../05-the-editor-approves.md)). |
 | Mediation | An action path that goes through the Kernel's [admission and settlement](effects.md) ([chapter 4](../04-publishing-the-report.md)). |

@@ -398,7 +398,7 @@ The rules that follow from it:
 
 ### Execution deadline
 
-- An [Execution deadline](../08-finishing.md) is set when the Execution is created. [Creating an Execution](requests.md#creating-an-execution) fixes it as creation content that cannot change afterward.
+- An [Execution deadline](../08-finishing.md) can be set when the Execution is [created](requests.md#creating-an-execution). Afterward only the application can [change it](lifecycle.md#changing-an-execution-deadline).
 - Its expiry is a cancellation, not a wake. It runs through the same control path as an application's cancellation request. So it is ordered against [Outcome acceptance](exchange.md#accepting-an-outcome) the same way: whichever decision the Kernel accepted first wins outright.
 - It creates no timeout Event and leads to no further Activation. An Execution that was `WAITING` ends as `CANCELLED`, not `READY`.
 

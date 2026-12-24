@@ -34,7 +34,7 @@ Every name the book teaches, in one line, with the chapter that teaches it. The 
 | Event | An input the Kernel has accepted for one Execution | [3](03-waiting-for-the-editor.md) |
 | Exact consent | A person's yes to one exact request, and to nothing else | [5](05-the-editor-approves.md) |
 | Execution | One piece of work that the application can address by its own ID | [Opening](README.md), [1](01-starting-a-report.md) |
-| Execution deadline | The limit, fixed at creation, on how long the whole Execution may live | [8](08-finishing.md) |
+| Execution deadline | The limit on how long the whole Execution may live. Only the application can change it | [8](08-finishing.md) |
 | Execution History | The Kernel's ordered record of its own decisions about one Execution | [11](11-a-machine-restarts.md) |
 | Execution Host | A process that runs Runtime code | [17](17-where-it-runs.md) |
 | Hard stop | A second spending limit for the day, which open conversations cannot pass either | [19](19-using-and-improving-it.md) |

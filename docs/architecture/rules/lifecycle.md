@@ -1,6 +1,6 @@
 # Rules: states and finishing
 
-This page states the exact decisions behind the states of [chapter 3, Waiting for the editor](../03-waiting-for-the-editor.md), and behind [chapter 8, Finishing](../08-finishing.md): moving an Execution between states, cancelling it, answering an Outcome that lost to a cancellation, accepting completion, and ending with work outstanding. The three clocks, the Execution deadline among them, are in [input, waits and time](waits.md#rules-for-the-three-clocks).
+This page states the exact decisions behind the states of [chapter 3, Waiting for the editor](../03-waiting-for-the-editor.md), and behind [chapter 8, Finishing](../08-finishing.md): moving an Execution between states, cancelling it, changing its deadline, answering an Outcome that lost to a cancellation, accepting completion, and ending with work outstanding. The three clocks, the Execution deadline among them, are in [input, waits and time](waits.md#rules-for-the-three-clocks).
 
 ## Terms
 
@@ -114,6 +114,36 @@ The rules that follow from it:
 
 **Open choices.** None.
 
+## Changing an Execution deadline
+
+**When it applies.** The application asks for a new [Execution deadline](../08-finishing.md) for an Execution: a later one, an earlier one, or none ([decision of 2026-12-24](../../plan/roadmap.md#later)).
+
+**What the Kernel checks, in order.**
+
+1. **The caller holds this power** for this Execution. It is a [power](authority.md#establishing-who-is-asking) of its own. A caller that may not see the Execution gets the same answer as for one that does not exist. The Execution itself never holds this power: no part of an [Outcome](../02-who-writes-the-report.md) can ask for a new deadline.
+2. **Answer a repeat** under [the rule every repeated request follows](requests.md#answering-a-repeated-request).
+3. **The Execution has not ended.** The Kernel orders the change against a cancellation, the one from the old deadline included. Whichever it accepts first counts. An Execution that ended never reopens.
+4. **The new time lies in the future.** A time that has passed is refused. A caller that wants to stop the work now [cancels](#cancelling-an-execution) it.
+
+**What it commits.** The new deadline, or that there is none; the old one, with who changed it; and the request identity, its fingerprint and the stored answer.
+
+The rules that follow from it:
+
+- Only the newest accepted deadline can cancel the Execution. A timer that was set for an older one does nothing.
+- The change wakes nothing and creates no Event. A current Activation goes on under the same token.
+- Wait deadlines, the expiry of a yes, spending caps and the deadlines of [children](children.md) are separate limits, and stay as they are.
+- The create request keeps its content. Its exact repeat still returns its stored answer, and does not bring the old deadline back.
+
+**Cases.**
+
+| Situation | Answer |
+| --- | --- |
+| An email still waits for a person's yes, and the deadline is an hour away | The application can set a later deadline. Otherwise the deadline cancels the Execution, and the email can no longer be sent |
+| An agent writes "I need two more days" | Text. It changes no deadline. The application may read it and decide |
+| The old deadline has passed, and the Kernel has not yet accepted the cancellation | The change can still be accepted first, and then the Execution goes on |
+
+**Open choices.** None.
+
 ## Answering an Outcome that lost to a cancellation
 
 **When it applies.** The Kernel accepted a cancellation before an Outcome for the same Execution.
@@ -211,6 +241,7 @@ The rules that follow from it:
 | Cancellation meets a terminal Execution | Reports the result; changes nothing |
 | A losing Outcome, or its exact retry | Rejected in full; the same recorded rejection |
 | Execution deadline passed | The same cancellation path |
+| The application asks for another Execution deadline | Accepted while the Execution has not ended and the new time lies in the future. Never on an agent's request |
 | `complete` with a new Effect | Rejected |
 | `complete` with required work not accounted for, transferred or abandoned | Rejected |
 | An acknowledged unknown result | Does not discharge the action |

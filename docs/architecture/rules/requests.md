@@ -109,8 +109,8 @@ The rules that follow from it:
 - The Kernel holds the pinned Definition version and does not interpret it. The pin names one exact version, not a name that resolves to whatever it points at later.
 - For a [blueprint](../18-building-a-blueprint.md), the Definition version is a **blueprint version**: a published version, or the frozen copy of a blueprint draft that a preview runs. Both never change, and both fix the operations, their versions and the fixed arguments. So every rule about a blueprint version covers both. Only a published version can be deployed, or used by another blueprint.
 - Because creation fixes the Definition version, a retried create request cannot quietly change it.
-- The Execution deadline, when the request sets one, is creation content like the others. Nothing accepted later can add, remove or change it.
-- A retry that adds, removes or changes the Execution deadline is a different request. Under the same request identity it is refused as a conflict.
+- The Execution deadline, when the request sets one, is creation content like the others. The application can [change it later](lifecycle.md#changing-an-execution-deadline), with a request of its own.
+- A repeated create request that adds, removes or changes the Execution deadline is a different request. Under the same request identity it is refused as a conflict.
 - The initial input is accepted inside the creation decision, not sent separately afterward. Its Event's provenance, the path it arrived through, is creation. The stored answer covers it.
 - So an Execution never exists, even briefly, with an empty [mailbox](../03-waiting-for-the-editor.md) and nothing to do.
 - The accepted Execution is [`READY`](../03-waiting-for-the-editor.md). There is no `CREATED` state, because nothing between "no Execution" and "complete Execution" is ever committed.
