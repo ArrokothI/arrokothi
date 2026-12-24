@@ -173,7 +173,10 @@ async def test_asking_the_service_settles_it(b: Bench):
 
 async def cut(b: Bench) -> None:
     """End the connection that holds the admission lock."""
-    await b.db.fetch("select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and granted")
+    await b.db.fetch(
+        "select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and granted "
+        "and database = (select oid from pg_database where datname = current_database())"
+    )
 
 
 @case
