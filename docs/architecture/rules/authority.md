@@ -171,7 +171,7 @@ The rules that follow from it:
 
 **When it applies.** A grant is revoked, consent is withdrawn or invalidated, or policy narrows, while a request may be in flight.
 
-**What the Kernel checks.** Which decision it accepted first. Admission records the final policy and consent decision and the action attempt atomically, under current action-dispatch ownership ([admitting an action attempt](effects.md#admitting-an-action-attempt)).
+**What the Kernel checks.** Which decision it accepted first. Admission records the final policy and consent decision and the action attempt atomically ([admitting an action attempt](effects.md#admitting-an-action-attempt)).
 
 - *Revocation first.* Admission is blocked.
 - *Admission first.* The action may still happen after the revocation. Once it has left for a remote service, nothing the Kernel accepts afterward can reach it.

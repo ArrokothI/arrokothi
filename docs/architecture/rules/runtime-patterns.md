@@ -38,8 +38,9 @@ This page states the rules behind [chapter 14, Inside a Runtime](../14-inside-a-
 
 ### Reading and sending
 
-- A [view](../15-what-the-model-sees.md) selects what may be read, and what may be written, for the current principal. A label, a folder name or a family relation between Executions locates information. It never grants a view.
-- Permission is checked when a thing is read, whatever index or cache led to it. A cached copy carries no permission. Content whose permission was revoked never enters a new request because it was cached.
+- A [view](../15-what-the-model-sees.md) is what may be read now, for the current principal. It is not a stored list. A label, a folder name or a family relation between Executions locates information. It never gives permission to read it.
+- Whoever holds the data checks permission when a thing is read, whatever index or cache led to it. Permission to write is separate, and is checked at each write.
+- A deployment that must be able to show later what was read has the holder of the data log each read. A cached copy carries no permission. Content whose permission was revoked never enters a new request because it was cached.
 - A provider's own limited search does not prove access control. What it actually returns is tested.
 - A search is authorized before its query goes to a remote embedding or ranking provider, because the query itself is a disclosure.
 - Resending a model request sends the same request again, unchanged. It needs both the provider's safety for a repeat and permission to disclose that content now. A request built again from newer data is a new request, and is never reported as a repeat of the old one.

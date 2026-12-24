@@ -28,7 +28,7 @@ The timed-out action attempt may have published the page. A blind second action 
 A **safe retry** is a further action attempt after one whose result is unknown. It is allowed only on one of two grounds:
 
 - **The service's own promise.** The service promises to act only once on a repeated request, and that promise covers this request and has not run out. For example, suppose the publication service treated requests carrying the same idempotency key of its own, sent within a day, as one. A retry with the first action attempt's idempotency key, within that day, would be safe.
-- **Proof.** There is reliable proof that the earlier action attempt did not run, such as reconciliation can find in step 3.
+- **Proof.** There is reliable proof that the earlier action attempt did not run and no longer can, such as reconciliation can find in step 3.
 
 Every action attempt goes through admission again, with consent that is valid at that moment. A retry keeps the logical action, so the editor's yes covers it while that yes is still valid ([chapter 5](05-the-editor-approves.md)).
 

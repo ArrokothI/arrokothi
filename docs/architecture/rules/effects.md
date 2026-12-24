@@ -17,9 +17,7 @@ On this page, an *action* is Kernel-mediated work, unless a sentence calls it na
 | Admission | The ordered decision that authorizes one concrete action attempt ([chapter 4](../04-publishing-the-report.md)). |
 | Action attempt | One invocation of a logical action through a trusted adapter ([chapter 4](../04-publishing-the-report.md)). A [Runtime attempt](../10-two-workers-one-question.md), an effort to answer an Activation, is a different thing. |
 | Trusted adapter | The deployment's code that holds the keys for an outside service and makes the calls the Kernel admitted ([chapter 4](../04-publishing-the-report.md)). |
-| Action-dispatch ownership | The right to admit and send actions. It matters once several processes could do this: for each group of actions, one of them holds the right at a time. [Admission](#admitting-an-action-attempt) checks it in step 4. |
-| Dispatch domain | One such group of actions, with one owner at a time. How a deployment divides its actions into groups is not decided yet. |
-| Dispatch epoch | The mark that changes each time another process takes the ownership over. It lets the Kernel recognize the previous owner and refuse it, as the [attempt token](exchange.md#rules-for-the-attempt-token) does for a Runtime attempt. What the mark looks like is not decided yet. |
+| Admitting worker | The one [Kernel Worker](hosts.md#rules-for-process-roles) that may admit and send actions now. [Which worker admits and sends](#which-worker-admits-and-sends) states its rules. |
 | Settlement | Accepting authenticated evidence about one action attempt, and recording its observation for the Runtime ([chapter 4](../04-publishing-the-report.md)). A refusal at [admission](#admitting-an-action-attempt) settles the intent itself, with no action attempt. |
 | Reconciliation | Querying or inspecting existing external work, through a trusted path, to resolve uncertainty ([chapter 12](../12-the-service-may-have-published.md)). |
 | Evidence revision | One accepted version of what is known about an action attempt ([kinds of revision](requests.md#kinds-of-revision)). |
@@ -144,11 +142,11 @@ The rules that follow from it:
 3. **Authority, policy and consent.** The action must lie within the Execution's [authority](../05-the-editor-approves.md), be permitted by current policy, and carry exact consent where current policy or the Execution's Definition requires it. [Checking a concrete request](authority.md#checking-a-concrete-request) and [binding exact consent](authority.md#binding-exact-consent) own these checks and their refusals.
    - An action waiting for a person's yes has made no action attempt, and costs none while it waits. Its case is open, not closed.
    - When the yes arrives, admission carries on from this step.
-4. **Commit before sending.** The Kernel records the final policy and consent decision and the action attempt atomically, under current action-dispatch ownership ([ordering a revocation against admission](authority.md#ordering-a-revocation-against-admission)).
+4. **Commit before sending.** The Kernel records the final policy and consent decision and the action attempt atomically ([ordering a revocation against admission](authority.md#ordering-a-revocation-against-admission)).
    - If the Kernel accepted a withdrawal or a revocation first, or the action expired first, nothing is admitted ([withdrawing an action](#withdrawing-an-action)).
    - If the Kernel accepted a cancellation of the Execution first, nothing is admitted ([cancelling an Execution](lifecycle.md#cancelling-an-execution)).
-   - An admission tried under a superseded dispatch epoch records nothing and sends nothing.
-5. **Send.** The trusted adapter sends the exact request that the admission recorded.
+   - A worker that is no longer the [admitting worker](#which-worker-admits-and-sends) records nothing and sends nothing.
+5. **Send.** The worker that admitted the action attempt has the trusted adapter send the exact request that the admission recorded.
 
 **What it commits.** Together, before the send:
 
@@ -162,10 +160,14 @@ The rules that follow from it:
 - Admitted work whose send or result was lost may have executed. A missing response is evidence the Kernel did not get, never evidence that the service did not act. It is never turned into definite failure.
 - Admission decides whether this action may run now. An Execution allowed in general to publish is not thereby allowed to publish this draft to this account under today's policy.
 - A person's standing willingness to approve publications is not a yes to this one.
-- Action-dispatch ownership is fenced independently of the attempt token. The Runtime attempt that proposed the action and the action dispatch that performs it are two efforts, with two fences.
-- Only an explicit takeover of dispatch advances the dispatch epoch. Time, an adapter's report and an admission's answer never do.
-- An action attempt admitted before a dispatch takeover stays recorded under its own epoch. Its send may already be on its way.
-- Whoever runs the dispatch loop is a deployment role, not a Kernel concept. Correctness depends on the dispatch fence, not on who holds it.
+
+### Which worker admits and sends
+
+- One worker at a time admits actions. The database ensures it, for example with a lock that ends when the worker's connection ends. An admission commits only while its worker holds that lock.
+- Only the worker that admitted an action attempt sends it, and it sends it once. Sending again is another action attempt, with an admission of its own ([retrying an action](#retrying-an-action)).
+- The next admitting worker may find an action attempt with no recorded result. It treats the result as unknown and [reconciles](#reconciling-an-unknown-result) it. It never sends that action attempt.
+- The lock cannot stop a send. A worker can freeze after the admission, lose the lock, wake up and still send. So a service that has no record of the action does not prove that the action will not happen. It is proof only when the earlier send can no longer arrive.
+- The [attempt token](exchange.md#rules-for-the-attempt-token) plays no part here. It says which Runtime attempt may answer an Activation, not who may send an action.
 
 **Cases.**
 
@@ -178,9 +180,9 @@ The rules that follow from it:
 | An Effect names an operation the Execution's blueprint version does not declare | Refused at step 2, even if the deployment knows the operation and authority covers it |
 | The Execution fails while one of its actions still waits for a yes | The action stays open, and a later yes can still lead to its admission, under the policy of that moment. A Runtime that does not want this withdraws the action in the Outcome that proposes `fail`. A cancellation admits nothing more |
 | The service refuses the request after the send | An observation the Runtime can handle, not necessarily the Execution's failure |
-| The process dies between the record and the send | The record remains. The action may be running |
+| The process dies between the record and the send | The record remains. The action may be running. The next admitting worker reconciles it and does not send it |
 
-**Open choices.** What a dispatch domain is, and how ownership and its epoch are represented. These rules fix only that each domain has one owner, that only an explicit takeover advances the epoch, and that nothing is recorded or sent under a superseded epoch.
+**Open choices.** None.
 
 ## Settling an action attempt
 
@@ -268,7 +270,7 @@ The rules that follow from it:
 
 **What the Kernel checks, in order.**
 
-1. **Retry of uncertain work is safe.** When an earlier action attempt's result is not known, a retry needs either provider-enforced idempotency valid for both this request's provider deduplication scope and its window, or reliable proof that the earlier action attempt did not run. Otherwise there is no retry.
+1. **Retry of uncertain work is safe.** When an earlier action attempt's result is not known, a retry needs either provider-enforced idempotency valid for both this request's provider deduplication scope and its window, or reliable proof that the earlier action attempt did not run and no longer can ([which worker admits and sends](#which-worker-admits-and-sends)). Otherwise there is no retry.
    - A key in the Kernel's own database is not provider deduplication. It can stop this Kernel from sending twice. It cannot stop the provider from acting twice on two requests that both arrived.
 2. **Same arguments.** A retry keeps the logical action's identity. Changed arguments make a new action.
 3. **Fresh admission.** Every further action attempt goes through [admission](#admitting-an-action-attempt) again, with valid consent ([ordering a revocation against admission](authority.md#ordering-a-revocation-against-admission)).
@@ -376,7 +378,8 @@ The rules that follow from it:
 | Outside authority or current policy | Refused at admission ([authority and consent](authority.md)) |
 | Consent required and not yet given | The action waits; no action attempt, no cost |
 | Admission passes | The decision and the action attempt record commit, then the adapter sends |
-| Admission under a superseded dispatch epoch | Records nothing, sends nothing |
+| A worker that is no longer the admitting worker tries to admit | Records nothing, sends nothing |
+| An action attempt that another worker admitted, with no recorded result | Reconciled, never sent |
 | Withdrawal, revocation, expiry or cancellation accepted before admission | Nothing admitted |
 | Send or result lost | Unknown: it may have executed. Never relabeled as failure |
 | Exact repeat of evidence | [Answering a repeated request](requests.md#answering-a-repeated-request) |

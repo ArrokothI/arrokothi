@@ -29,15 +29,13 @@ This page states the exact decisions behind [chapter 2, Who writes the report](.
 
 1. **The Execution is `READY`.** So no Activation is unresolved. One Execution has at most one current Activation whose Outcome may be accepted.
 2. **Select the batch** ([selecting the batch](waits.md#selecting-the-batch)).
-3. **Fix what the current principal may see and write,** the authorized [execution view](../15-what-the-model-sees.md): which fields and objects may be read and, separately, which targets the Runtime may write.
-4. **Record first, send second.** The Kernel commits the facts below, and then hands the Activation to the [Driver](../02-who-writes-the-report.md).
+3. **Record first, send second.** The Kernel commits the facts below, and then hands the Activation to the [Driver](../02-who-writes-the-report.md).
 
 **What it commits.** As one decision:
 
 - the dispatch intent, under a new [Activation ID](#rules-for-activation-ids), with the reservation of the exact batch;
 - the accepted progress, and its base revision, the revision this exchange starts from;
 - the pinned Runtime contract version, which also fixes how progress is stored, and the pinned Definition version;
-- the execution view;
 - the current Runtime attempt, with only the hash of its [attempt token](#rules-for-the-attempt-token);
 - the state [`RUNNING`](../03-waiting-for-the-editor.md).
 
@@ -45,6 +43,7 @@ The rules that follow from it:
 
 - Everything that fixes the question is recorded before anything is sent. So a restart finds a pinned exchange it can deliver again unchanged, even if the notification about it was lost.
 - The intent settles which question to send again. It does not settle whether sending again is safe. A lost hand-off can hide native work that started. [Reconstructing what a crash interrupted](recovery.md#reconstructing-what-a-crash-interrupted) and the Driver's contract own that question.
+- An Activation carries no list of what the Runtime may read or write ([W16](../../plan/withdrawn.md#w16)). Whoever holds the data checks each read and each write when it happens ([reading and sending](runtime-patterns.md#reading-and-sending)). The Kernel itself checks what it hands over: the accepted progress and the batch.
 - An Activation is fixed when it is created. New input requires a new Activation, after this one is resolved.
 - An Activation is a question, not a physical send. Its identity survives a resend, and even a takeover.
 - The Kernel hands the Activation over and stops waiting. The work it asks for has no time limit in this protocol. The [Execution deadline](waits.md#execution-deadline) is a separate clock.
@@ -59,7 +58,7 @@ The data, as a concept rather than a frozen wire schema:
 ```text
 Activation: execution_id, activation_id, base_progress_revision,
             runtime_contract_version, definition_version,
-            accepted_progress, events[], permitted execution view, optional limits
+            accepted_progress, events[], optional limits
 Outcome:    execution_id, activation_id, base_progress_revision,
             progress, emissions[], effects[], withdrawals[], next
 next:       continue | await(wait) | complete(result) | fail(error)
@@ -81,7 +80,7 @@ The batch is finite, and every value stays within its [size limit](values.md#acc
 | Situation | Answer |
 | --- | --- |
 | New input arrives after the Activation was recorded | It stays in the mailbox. It never replaces or joins the pinned batch |
-| Current policy forbids showing the Runtime the pinned view again | The Kernel holds or refuses the exchange, or explicitly abandons it. It never trims the view and calls the result an identical repeat |
+| Current policy forbids showing the Runtime the pinned progress or Events again | The Kernel holds or refuses the exchange, or explicitly abandons it. It never leaves part of them out and calls the result an identical repeat |
 
 **Open choices.** What triggers the expiry of a timer. When a `READY` Execution is dispatched.
 
@@ -297,7 +296,7 @@ An Outcome is one of several decisions in which the Kernel commits a group of fa
 
 | Situation | The Kernel's answer |
 | --- | --- |
-| Before anything is sent | The whole question is recorded: progress, batch, versions, view, attempt |
+| Before anything is sent | The whole question is recorded: progress, batch, versions, attempt |
 | New input during an Activation | Waits for the next one |
 | A send that may not have arrived | The same Activation and the same token may be sent again. Whether that is safe is the Driver's contract to say |
 | An exact repeat of an accepted Outcome | The stored answer. No token needed |
