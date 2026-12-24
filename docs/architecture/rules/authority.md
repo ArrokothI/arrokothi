@@ -111,7 +111,7 @@ The rules that follow from it:
    - the Execution, the principal and the logical action's ID;
    - the operation's identity and version, and its fully validated arguments in [canonical form](values.md#comparing-two-values);
    - the destination or account, and the resource revision or an immutable digest of the content, where meaningful;
-   - the eligible authenticated approver, the decision's ID, how long it is valid, and the approval policy it satisfies.
+   - the eligible authenticated approver, the decision's ID, its time limit if it has one, and the approval policy it satisfies.
 3. **Show the values that matter,** drawn from that exact bound request.
    - The approver sees both the arguments the blueprint fixed and the arguments the agent chose ([decision of 2026-12-19](../../plan/roadmap.md#what-version-1-promises)).
    - A publication approval shows the destination and the immutable draft, not an agent's reassuring summary.
@@ -142,7 +142,7 @@ The rules that follow from it:
 | The editor writes "looks good" into week 37's mailbox | Input the agent interprets. It is not a yes to `publish_report` |
 | A website visitor confirms the exact email their conversation proposes, through the widget | Exact consent, where the blueprint names the visitor as the approver and policy allows it. The [visitor token](requests.md#accepting-a-request-through-a-website-widget) authenticates the visitor, for that one Execution |
 
-**Open choices.** None.
+**Open choices.** Who may set a time limit for a yes, or for an action that waits for one. Where nobody set one, time ends neither of them: the action waits until it is decided, withdrawn, or closed by a [cancellation](lifecycle.md#cancelling-an-execution).
 
 ## Recording an approver's decision
 
@@ -154,7 +154,7 @@ The rules that follow from it:
 2. **The first decision is final.** The first decision for one action under one contract stands.
    - A separate later approval returns the original decision.
    - A separate later contrary decision also returns the original decision. A denial cannot later become an approval.
-3. **The action is still open.** A first decision on an action that was withdrawn or has expired is refused, with that reason. It is not recorded as consent.
+3. **The action is still open.** A first decision on a closed action is refused, with the reason it closed: for example, it was withdrawn, it expired, or its Execution was [cancelled](lifecycle.md#cancelling-an-execution). The decision is not recorded as consent.
    - An approval and a [withdrawal](effects.md#withdrawing-an-action) at the same moment are ordered. If the approval came first and nothing is admitted yet, the withdrawal still stops the action.
 
 **What it commits.** The decision. A yes lets [admission](effects.md#admitting-an-action-attempt) go on, and tells the Execution nothing yet: the action's result will. A no closes the action, and an Event tells the Execution.
@@ -243,5 +243,5 @@ These rules bound what any claim of prevention may say. [What the Kernel checks]
 | Revocation accepted before admission | Admission blocked |
 | Admission accepted before revocation | The action may still execute |
 | Correction message | Ordinary input; retracts nothing by itself |
-| A yes for an action that was withdrawn or has expired | Refused |
+| A first decision on a closed action: withdrawn, expired, or its Execution cancelled | Refused, with that reason |
 | Exposure, telemetry, a model's refusal, retrieved text | Grant nothing, prevent nothing |

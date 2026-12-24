@@ -21,7 +21,7 @@ On this page, an *action* is Kernel-mediated work, unless a sentence calls it na
 | Settlement | Accepting authenticated evidence about one action attempt, and recording its observation for the Runtime ([chapter 4](../04-publishing-the-report.md)). A refusal at [admission](#admitting-an-action-attempt) settles the intent itself, with no action attempt. |
 | Reconciliation | Querying or inspecting existing external work, through a trusted path, to resolve uncertainty ([chapter 12](../12-the-service-may-have-published.md)). |
 | Evidence revision | One accepted version of what is known about an action attempt ([kinds of revision](requests.md#kinds-of-revision)). |
-| Action disposition | What has been decided about the action: it waits for approval, was denied, was withdrawn, or gets no more action attempts. It says nothing about what the outside service did. |
+| Action disposition | What has been decided about the action: it waits for approval, was denied, was withdrawn, was closed by a cancellation, or gets no more action attempts. It says nothing about what the outside service did. |
 | Certainty | What is known about what happened outside: no action attempt, may have run, observed success, definite failure, or unknown. |
 | Result validity | Whether the returned value satisfies the operation's result contract, even if the action ran. |
 | Responsible owner | Who still owes settlement or a required result: this Execution, or another named durable owner that explicitly accepted it. An explicit policy decision can instead abandon it. Ending the Execution does neither. |
@@ -107,7 +107,7 @@ The rules that follow from it:
 
 - Until the Kernel accepts the Outcome, an Effect is only a proposal. It is not an obligation, a permission or a send.
 - An accepted intent means that the action was asked for. Whether it may run is a later, separate decision: [admission](#admitting-an-action-attempt).
-- When the Kernel closes an action without carrying it out, the same decision records an Event that tells the Execution, if it has not ended. That covers a refusal at admission, an approver's no, an expiry and a withdrawal. Otherwise a wait for the action could last without end.
+- When the Kernel closes an action without carrying it out, the same decision records an Event that tells the Execution, if it has not ended. That covers a refusal at admission, an approver's no, an expiry and a withdrawal. Otherwise a wait for the action could last without end. A [cancellation](lifecycle.md#cancelling-an-execution) closes actions too, but it has ended the Execution, so there is nobody left to tell.
 - A crash between acceptance and the first action attempt leaves a recorded obligation, not a lost action. The Kernel knows the action was asked for. It does not know whether it happened.
 - One Effect is one action. Effects in one Outcome are independent and have no order. They are not a transaction or a sequence, and no Effect implies a sibling. [Retrying an action](#retrying-an-action) says how a Runtime gets a real sequence.
 - Logical IDs stop a repeated acceptance of the same Outcome from creating another action.
@@ -179,7 +179,7 @@ The rules that follow from it:
 | The blueprint requires a yes for an action, and policy does not | Held until the yes arrives. Policy can ask for more than the blueprint does, never for less |
 | An Effect changes an argument the blueprint fixed | Refused at step 2. No action attempt is made |
 | An Effect names an operation the Execution's blueprint version does not declare | Refused at step 2, even if the deployment knows the operation and authority covers it |
-| The Execution fails while one of its actions still waits for a yes | The action stays open, and a later yes can still lead to its admission, under the policy of that moment. A Runtime that does not want this withdraws the action in the Outcome that proposes `fail`. A cancellation admits nothing more |
+| The Execution fails while one of its actions still waits for a yes | The action stays open, and a later yes can still lead to its admission, under the policy of that moment. A Runtime that does not want this withdraws the action in the Outcome that proposes `fail`. A cancellation instead [closes the action](lifecycle.md#cancelling-an-execution) |
 | The service refuses the request after the send | An observation the Runtime can handle, not necessarily the Execution's failure |
 | The process dies between the record and the send | The record remains. The action may be running. The next admitting worker reconciles it and does not send it |
 
@@ -255,12 +255,26 @@ The rules that follow from it:
 - Only trusted evidence can turn unknown into observed success or definite failure. It arrives in one of two ways: reconciliation finds it, or the original action attempt's own answer arrives late and is [settled](#settling-an-action-attempt).
 - Elapsed time, an agent's prose or absence in a weakly consistent read cannot establish success or failure.
 
+### What a person can report
+
+Sometimes only a person can find out, by looking in the service's own records. A person with the [power](authority.md#establishing-who-is-asking) to settle this action gives one of three answers ([decision of 2026-12-24](../../plan/roadmap.md#what-version-1-promises)). The Kernel records it as new evidence, with who gave it and what they looked at:
+
+| The answer | When it is right | What the Kernel records |
+| --- | --- | --- |
+| It happened | The service's records show the action | Observed success |
+| The service rejected it | The service's records show that it refused the request. So the action did not happen, and no longer can | Definite failure, where the operation's [contract](#declaring-an-operation) says that one can be proven. Otherwise the result stays unknown |
+| Nobody can tell | Neither of the above. That includes not finding the action, because a send may still arrive ([which worker admits and sends](#which-worker-admits-and-sends)) | The result stays unknown. The duty is [abandoned](lifecycle.md#terms), so the Execution may complete, and the action gets no more action attempts |
+
+- Each answer creates an Event that tells the Execution, if it has not ended.
+- No answer sends anything. If the work is still wanted, the Runtime proposes a new action, with its own yes where one is required. After "nobody can tell", the first action may have happened after all, so a new one may do the same thing twice.
+- Evidence that arrives later still updates the record. If it contradicts the person's answer, both stay ([settling an action attempt](#settling-an-action-attempt)).
+
 **Cases.**
 
 | Situation | Answer |
 | --- | --- |
 | Chapter 12's variation: the adapter's call to the publication service times out | The action attempt is settled as unknown. If reconciliation later finds the page, it adds an evidence revision saying it was published. The unknown the Runtime already saw stays as it was |
-| No reliable query exists, and a person allowed to reconcile this action looks in the service's own records | What they report is recorded as new evidence, with who reported it and what they looked at. The earlier unknown stays. Not finding the action establishes nothing |
+| No reliable query exists, and a person looks for the email in the service's own records and does not find it | They answer "nobody can tell". The result stays unknown, and the Execution no longer has to account for it. Not finding the email never becomes "it was not sent" |
 | Two trusted reports disagree | Both stay. A record that quietly resolved the disagreement would look certain and not be |
 
 **Open choices.** None.
@@ -345,7 +359,7 @@ The rules that follow from it:
 **What the Kernel checks, in order.**
 
 1. **A known disposition, accounted for.** Then the responsibility ends.
-2. **Otherwise, an explicit change.** A named durable owner explicitly accepted responsibility, or an explicit policy decision abandoned it.
+2. **Otherwise, an explicit change.** A named durable owner explicitly accepted responsibility, or an explicit policy decision abandoned it. A person whom policy allows to settle the action makes that decision by answering ["nobody can tell"](#what-a-person-can-report).
 3. **Otherwise this Execution still answers for it.** Ending the Execution changes nothing about that.
 
 **What it commits.** Nothing by itself. A change of responsible owner, or an abandonment, is an explicit decision of its own.
@@ -387,11 +401,12 @@ The rules that follow from it:
 | Contradictory trusted reports | All kept; reconciliation flagged |
 | Reconciliation finds the answer, or the service's own answer arrives late | A new evidence revision and action observation; nothing edited |
 | No reliable query | Stays unknown; escalated to the application |
-| A further action attempt after an uncertain one | Only with provider idempotency for its deduplication scope and window, or proof the earlier one did not run. Every further action attempt needs fresh admission with valid consent |
+| A person reports on an unknown result | It happened, the service rejected it, or nobody can tell. Not finding the action proves nothing |
+| A further action attempt after an uncertain one | Only with provider idempotency for its deduplication scope and window, or proof the earlier one did not run and no longer can. Every further action attempt needs fresh admission with valid consent |
 | Changed arguments, or compensation | A new action |
 | An Outcome withdraws an action it proposed earlier, before any admission | The action never runs. A replacement in the same Outcome is a new action, with its own yes |
 | The application withdraws an action after admission | The action may still execute; no further action attempt; the one under way is cancelled only where the provider supports it |
 | An Outcome withdraws an action after admission | Too late: nothing changes, and the action's result still comes |
-| An action closes without an action attempt | An Event tells the Execution |
+| An action closes without an action attempt | An Event tells the Execution, if it has not ended |
 | Late evidence after failure or cancellation | Updates the action record and its owner; the Execution stays ended |
 | An operator says "stop trying" | The disposition or owner changes; certainty does not |

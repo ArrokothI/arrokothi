@@ -91,7 +91,8 @@ The rules that follow from it:
 **What it commits.**
 
 - `CANCELLED`;
-- the cancellation fence, at once. From then on the Kernel accepts no new progress and admits no action.
+- the cancellation fence, at once. From then on the Kernel accepts no new progress and admits no action;
+- the closing of every action of this Execution that was not yet admitted, with the cancellation as the reason ([decision of 2026-12-24](../../plan/roadmap.md#what-version-1-promises)). One that waits for a person's yes stops waiting. A later decision about it [is refused](authority.md#recording-an-approvers-decision).
 
 The cancellation control path also gives every unprocessed Event a [terminal disposition](waits.md#rules-for-the-mailbox), and ends any live wait ([what each way of ending a wait commits](waits.md#ending-a-wait)).
 
@@ -110,6 +111,7 @@ The rules that follow from it:
 | --- | --- |
 | Chapter 8's variation: the application cancels week 37 while A4's completion is being accepted | If the Kernel accepts the cancellation first, week 37 is `CANCELLED` and A4's Outcome is rejected in full. If it accepts the Outcome first, week 37 is `COMPLETED`, and the cancellation reports that result |
 | Chapter 8's variation: Friday 18:00 passes before week 37 ends | The Kernel cancels week 37 through the same path ([Execution deadline](waits.md#execution-deadline)) |
+| An email waits for a person's yes, and the application cancels the Execution | The email is closed and never sent. It no longer waits for approval, and a later yes is refused, with the cancellation as the reason |
 | An action was admitted before the cancellation | It may still execute. Cancellation undoes nothing in the world. The action keeps its evidence and its owner ([who answers for an action](effects.md#who-answers-for-an-action)) |
 
 **Open choices.** None.
@@ -222,7 +224,7 @@ The rules that follow from it:
 The rules that follow from it:
 
 - Completion may not go ahead in the same situation, unless a named durable owner accepted responsibility for that work or policy explicitly abandoned it.
-- After `fail`, an action that still waits for a person's yes stays open, unless the failing Outcome [withdrew](effects.md#withdrawing-an-action) it. After a cancellation, nothing more is admitted.
+- After `fail`, an action that still waits for a person's yes stays open, unless the failing Outcome [withdrew](effects.md#withdrawing-an-action) it. A cancellation [closes it](#cancelling-an-execution).
 - Late trusted evidence updates its original action record. It does not reopen the Execution or replace its terminal result ([settling an action attempt](effects.md#settling-an-action-attempt)).
 - An owner that ends while a child is live follows [ending an owner while a child is live](children.md#ending-an-owner-while-a-child-is-live).
 
@@ -237,7 +239,7 @@ The rules that follow from it:
 | The Runtime waits on its own call | The Execution stays `RUNNING` |
 | Terminal state | Never reopens; running the work again creates a new Execution |
 | Cancellation and an Outcome race | Whichever the Kernel accepts first wins outright |
-| Cancellation accepted | `CANCELLED`, the fence at once, a native interrupt requested, unprocessed Events given terminal dispositions |
+| Cancellation accepted | `CANCELLED`, the fence at once, actions not yet admitted closed, a native interrupt requested, unprocessed Events given terminal dispositions |
 | Cancellation meets a terminal Execution | Reports the result; changes nothing |
 | A losing Outcome, or its exact retry | Rejected in full; the same recorded rejection |
 | Execution deadline passed | The same cancellation path |

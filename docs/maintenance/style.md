@@ -95,6 +95,8 @@ A rules page states the exact decisions behind one or two chapters: the order of
 - **An ordered procedure lists every outcome at its step.** A refusal, a conflict or an expired record that a reader following the steps would meet belongs in that step, not in a paragraph after the list.
 - **A limit names the check that applies it.** "When the cap is reached" is not a rule yet. Say which step checks the limit, what amount counts and from when, what is refused, and what happens to work already under way, waiting, or repeated after a crash.
 - **A list of what someone supplies says who makes each part true.** An operation's contract looked like five things the Kernel checks. Two of them rest on the developer alone.
+- **What a rule acts on has a source.** Several pages acted on the expiry of a yes, and no page said who sets one. Name who sets it, or say under *Open choices* that nobody has decided.
+- **A rule about a state names the state, not some ways into it.** "Withdrawn or has expired" left out an action closed by a cancellation. Write *closed*, and give the ways as examples.
 - **An *only* survives every other section.** "Only through reconciliation" was wrong, because another section of the same page accepts a late answer.
 - **A promise names what enforces it.** For each thing a card, a table or a chapter says that something *cannot* do, find the step that refuses it. If no step does, add one or take the promise back.
 - **A rule about a group uses a defined term.** "An agent built in the factory" left out workflows, and "a published version" left out previews. Define the group once, with what falls outside it, and use that term in every rule.

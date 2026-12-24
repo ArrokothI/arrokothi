@@ -136,7 +136,7 @@ It matches every Event that tells this Execution how the Effect ended, or what b
 
 | The Effect | Events that match | Steps that end no wait |
 | --- | --- | --- |
-| Names an operation | The action closed without an action attempt: refused at admission, turned down by the approver, expired or withdrawn. The result of an action attempt, "unknown" included. What became known after an unknown, through [reconciliation](effects.md#reconciling-an-unknown-result) or a late answer | The approver's yes. The admission |
+| Names an operation | The action closed without an action attempt: refused at admission, turned down by the approver, expired or withdrawn. The result of an action attempt, "unknown" included. What became known after an unknown, through [reconciliation](effects.md#reconciling-an-unknown-result), a late answer or [a person's report](effects.md#what-a-person-can-report), "nobody can tell" included | The approver's yes. The admission |
 | Asks a person | The answer. The request was refused before it opened, or it expired | The request opens, or is shown |
 | Creates a child | The child's terminal result. The creation was refused | The child is created |
 | Sends a message that asks for no reply | The destination's mailbox accepted it. The send was refused | |
