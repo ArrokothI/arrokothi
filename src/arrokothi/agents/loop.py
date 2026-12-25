@@ -289,7 +289,8 @@ def _text(payload: Any) -> str:
 
 
 def _disarmed(text: str) -> str:
-    """What others wrote, without the tag of a system notice. Otherwise a small model takes it for one.
+    """What others wrote, without the tag of a system notice. Otherwise a small model takes it for one
+    (docs/architecture/rules/runtime-patterns.md#telling-the-systems-words-from-other-peoples).
 
     A tag in disguise stays, for example one with full-width brackets. The library puts a note of its own beside it.
     """
