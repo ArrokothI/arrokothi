@@ -58,12 +58,15 @@ test("where a conversation stands", () => {
 });
 
 test("what nobody could see is made visible", () => {
-  for (const same of ["Two\n\nlines\tand a tab", "café, 日本語, العربية, نمی‌خواهم", "👩🏽‍💻 🏳️‍🌈 ❤️ ☎︎"]) assert.equal(exact(same), same);
+  for (const same of ["Two\n\nlines\tand a tab", "café, 日本語, العربية, نمی‌خواهم", "👩🏽‍💻 🏳️‍🌈 ❤️ ☎︎ ⚡️ 1️⃣", "क्‍ष ශ්‍රී"]) assert.equal(exact(same), same);
   assert.equal(exact("to \u202egro.elpmaxe\u202c"), "to ⟨U+202E⟩gro.elpmaxe⟨U+202C⟩");
   assert.equal(exact("a\u200b\ufeffb\r\n\u2028"), "a⟨U+200B⟩⟨U+FEFF⟩b⟨U+000D⟩\n⟨U+2028⟩");
   assert.equal(exact("a\u200d\u200db\u3164"), "a⟨U+200D⟩⟨U+200D⟩b⟨U+3164⟩");
   assert.equal(exact("ok\u{e0068}\u{e0069}"), "ok⟨U+E0068⟩⟨U+E0069⟩");
   assert.equal(exact("a\ufe0f\u{e0101}"), "a⟨U+FE0F⟩⟨U+E0101⟩");
+  // What belongs into an emoji or between joined letters is hidden anywhere else (found by Gemini).
+  assert.equal(exact("555\u200c-0100 owner\u200d@a.test"), "555⟨U+200C⟩-0100 owner⟨U+200D⟩@a.test");
+  assert.equal(exact("a\ufe0f\u200db 5\ufe0f5 \u06f5\u200c\u06f5"), "a⟨U+FE0F⟩⟨U+200D⟩b 5⟨U+FE0F⟩5 \u06f5⟨U+200C⟩\u06f5");
 });
 
 test("a request is shown whole: fixed arguments first, long texts last", () => {

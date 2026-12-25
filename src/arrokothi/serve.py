@@ -11,6 +11,7 @@ import contextlib
 import dataclasses
 import importlib.util
 import os
+import secrets
 import signal
 import socket
 import sys
@@ -51,7 +52,10 @@ class Server(uvicorn.Server):
 
 
 class EmailStandIn:
-    """The stand-in for an email service. Its list is a file, so it outlives this program, as a real one's would."""
+    """The stand-in for an email service. Its list is a file, so it outlives this program, as a real one's would.
+
+    Its address holds a secret. Any program on this computer, and any website open on it, could write to it otherwise.
+    """
 
     def __init__(self, file: Path) -> None:
         source = Path(__file__).parents[2] / "tests/fakes/email/fake_email.py"
@@ -64,8 +68,24 @@ class EmailStandIn:
         spec.loader.exec_module(fake)
         file.parent.mkdir(parents=True, exist_ok=True)
         self.state = fake.EmailServiceState(str(file))
+        secret = secrets.token_urlsafe(32)
+
+        class OnlyForUs(fake.FakeEmailHandler):
+            def parse_request(self) -> bool:
+                if not super().parse_request():
+                    return False
+                given, _, rest = self.path[1:].partition("/")
+                if secrets.compare_digest(given.encode(), secret.encode()):
+                    self.path = f"/{rest}"
+                else:
+                    self.path = "/"  # where nothing is
+                    with contextlib.suppress(fake.BadRequestError):
+                        self._read_body()  # or the next request on this connection would begin with it
+                return True
+
         self.server = fake.FakeEmailServer(("127.0.0.1", 0), self.state, quiet=True)
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self.server.RequestHandlerClass = OnlyForUs
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/{secret}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
 

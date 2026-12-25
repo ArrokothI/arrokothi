@@ -345,13 +345,14 @@ async function attempt(place: HTMLElement, doing: () => Promise<unknown>): Promi
 
 function drawRequest(request: unknown, fixed: string[] = []): HTMLElement {
   const rows = argumentsOf(request, fixed).flatMap((item) => [
-    h("dt", { textContent: item.name + (item.fixed ? " (fixed by the blueprint)" : "") }),
+    h("dt", {}, exact(item.name), item.fixed ? h("span", { className: "fixed", textContent: "fixed by the blueprint" }) : ""),
     h("dd", { textContent: exact(item.value) }),
   ]);
   return h("dl", {}, ...rows);
 }
 
 type Item = { key: string; draw: () => HTMLElement };
+const settled = new Set<string>(); // what the person has put away. A list that was asked for earlier may still name it
 let resting = 0;
 
 /**
@@ -375,7 +376,7 @@ function drawInbox(approvals: Approval[], records: Execution[], names: Map<strin
   ];
   const place = $("waiting");
   const here = new Map([...place.children].map((child) => [(child as HTMLElement).dataset["key"]!, child as HTMLElement]));
-  for (const item of items.filter((each) => !here.has(each.key))) {
+  for (const item of items.filter((each) => !here.has(each.key) && !settled.has(each.key))) {
     const node = item.draw();
     node.dataset["key"] = item.key;
     place.append(node);
@@ -389,17 +390,19 @@ function drawInbox(approvals: Approval[], records: Execution[], names: Map<strin
       h("p", { textContent: "This is no longer asked. If the agent changed it, the new request is below." }),
       button("Put away", () => putAway(node)),
     );
+    rest();
   }
   $("nothing").hidden = place.children.length > 0;
   document.title = items.length > 0 ? `(${items.length}) ArrokothI` : "ArrokothI";
 }
 
 function putAway(node: HTMLElement): void {
+  settled.add(node.dataset["key"]!);
   node.remove();
   rest();
 }
 
-/** Something in the inbox moved. For a moment it takes no click, which was meant for what stood there before. */
+/** Something in the inbox moved. For a moment it takes no click or key, which was meant for what stood there before. */
 function rest(): void {
   const inbox = $("inbox");
   inbox.classList.add("resting");
@@ -489,6 +492,9 @@ async function start(): Promise<void> {
   go(open);
 }
 
+$("inbox").addEventListener("click", (event) => {
+  if ($("inbox").classList.contains("resting")) event.stopPropagation(); // before it reaches a button
+}, true);
 $("new").onclick = () => go(null);
 $("end").onclick = () => end();
 $("form").onsubmit = (event) => {

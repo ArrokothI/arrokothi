@@ -74,12 +74,20 @@ export function brief(summary) {
         return outcome(last).split(".", 1)[0];
     return { READY: "Waits for the agent", RUNNING: "Writing…", WAITING: "Your turn", FAILED: "Failed" }[summary.state] ?? "Ended";
 }
-const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}]+/gu;
-const ORDINARY = new Set(["\u200c", "\u200d", "\ufe0e", "\ufe0f", "\ufe0f\u200d"]); // in some scripts and in emoji
-/** A text with its invisible characters made visible, so that a yes covers nothing that nobody could see. */
+const HIDDEN = String.raw `[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}]`;
+const JOINED = ["Arab", "Syrc", "Deva", "Beng", "Guru", "Gujr", "Orya", "Taml", "Telu", "Knda", "Mlym", "Sinh", "Khmr", "Mymr"];
+const LETTER = String.raw `[[\p{L}\p{M}]&&[${JOINED.map((script) => String.raw `\p{scx=${script}}`).join("")}]]`;
+const EMOJI = String.raw `\p{RGI_Emoji}[\ufe0e\ufe0f]?|\p{Extended_Pictographic}[\ufe0e\ufe0f]`;
+const SIGNS = new RegExp(String.raw `(${EMOJI}|(?<=${LETTER})[\u200c\u200d](?=${LETTER}))|${HIDDEN}`, "gv");
+/**
+ * A text with its invisible characters made visible, so that a yes covers nothing that nobody could see.
+ *
+ * They stay as they are only where one sees what they do: inside an emoji, and between two letters of a script that
+ * joins its letters.
+ */
 export function exact(words) {
-    const mark = (sign) => sign === "\n" || sign === "\t" ? sign : `⟨U+${sign.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}⟩`;
-    return words.replace(INVISIBLE, (run, at) => (at > 0 && ORDINARY.has(run) ? run : [...run].map(mark).join("")));
+    const mark = (sign) => `⟨U+${sign.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}⟩`;
+    return words.replace(SIGNS, (sign, seen) => (seen || sign === "\n" || sign === "\t" ? sign : mark(sign)));
 }
 /** The arguments of a request, in the order in which a person reads them: fixed ones first, long texts last. */
 export function argumentsOf(request, fixed = []) {

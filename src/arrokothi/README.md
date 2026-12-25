@@ -80,7 +80,7 @@ The page is written in TypeScript, in [web/](../../web/). The browser gets the b
 cd web && npm ci && npm run build
 ```
 
-After a change of the web service, `npm run types` makes the page's types again. A test fails when the built files or the types are older than their source. The program reads the files at its start, so start it again to see a change.
+After a change of the web service, `npm run types` makes the page's types again. `uv run pytest tests/test_page.py` runs the page's tests. It fails too when the built files or the types are older than their source. The program reads the files at its start, so start it again to see a change.
 
 ## Where things are
 
@@ -121,7 +121,7 @@ uv run pytest
 
 Each test gets a database of its own on the Postgres above. `ARROKOTHI_TEST_SERVER` names another server.
 
-The [kill tests](../../tests/kill/README.md) end the program at every step of story S1, about 3,200 points, and check what is left: with the scripted agent, and with a [model](../../tests/kill/MODEL.md) behind Claude's and behind Gemini's API. All of them take about half an hour, and one starts a Postgres container of its own. `-k "not model"` runs only those with the scripted agent, in less than half the time:
+The [kill tests](../../tests/kill/README.md) end the program at every step of story S1, about 3,200 points, and check what is left: with the scripted agent, with a [model](../../tests/kill/MODEL.md) behind Claude's and behind Gemini's API, and [over HTTP](../../tests/kill/HTTP.md). All of them take about 40 minutes, and one starts a Postgres container of its own. `-k "not model"` runs only those with the scripted agent, in about half the time:
 
 ```bash
 uv run pytest tests/kill
@@ -145,7 +145,7 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 - Whoever can write to the database can change the record, a yes included. The Docker command above opens it to every program on this computer, with a password that everyone knows. That is for trying things out only.
 - An open stream looks for news four times a second. That is enough for a few people, and too much for thousands.
 - The page lists the 30 newest conversations. Whatever waits for you is in the inbox, however old it is.
-- The page was tried by hand, in a Chromium browser only. The automatic tests check what it says and that it is built from its source, not its clicks.
+- The page was tried by hand in a Chromium browser only. The automatic tests check its words and its clicks with a small stand-in for a browser, which knows nothing about layout.
 - The worker that sends and the Kernel share one process and one database user.
 - Some services treat repeats with the same key as one request, but only for a time. A send may start at most 60 seconds after its admission (`ARROKOTHI_SEND_WITHIN`), and no retry is admitted when less than that plus the email timeout is left. One case remains, and the owner accepted it on 2026-12-24: a send that starts in time and still arrives too late can become a second email.
 - A send that did not start in time goes again by itself, under the same yes, because nothing was sent.

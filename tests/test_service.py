@@ -510,6 +510,23 @@ async def test_a_worker_that_fails_ends_the_program(b: Bench) -> None:
             await serve._run(b, None, KEY, serve.listen(0))
 
 
+def test_nobody_else_writes_to_the_test_emails(tmp_path: Path) -> None:
+    """Another program, or a website that sends a form to this computer (found by Gemini)."""
+    emails = serve.EmailStandIn(tmp_path / "emails.db")
+    email = {"to": "owner@example.test", "subject": "forged", "body": "nobody said yes"}
+    server, _, secret = emails.url.rpartition("/")
+    with httpx2.Client(timeout=5) as client:
+        for address in (server, f"{server}/{'x' * len(secret)}", f"{server}/{secret[:-1]}"):
+            assert client.get(f"{address}/ledger").status_code == 404
+            for path, body in (("send", email), ("control", {"mode": "commit_then_drop", "count": 1}), ("reset", {})):
+                assert client.post(f"{address}/{path}", json=body).status_code == 404
+        assert client.get(f"{emails.url}/ledger").json() == {"sends": []}
+        assert client.post(f"{emails.url}/send", json=email).status_code == 200  # nothing makes it lose this answer
+    assert [each["subject"] for each in emails.state.get_ledger()] == ["forged"]
+    emails.server.shutdown()
+    emails.server.server_close()
+
+
 def test_a_port_that_is_taken() -> None:
     first = serve.listen(0)
     first.listen()

@@ -64,12 +64,13 @@ textarea { flex: 1; resize: vertical; padding: 0.55rem; border: 1px solid var(--
 
 aside { border-left: 1px solid var(--line); }
 #nothing { color: var(--soft); }
-.resting button { pointer-events: none; opacity: 0.55; }
+.resting button { opacity: 0.55; cursor: default; }
 .gone dl, .gone h2 { opacity: 0.55; }
 article, #emails { margin-bottom: 1rem; padding: 0.9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); }
 dl { margin: 0 0 0.7rem; }
 dt { color: var(--soft); font-size: 0.85rem; }
 dd { margin: 0 0 0.5rem; }
+.fixed { margin-left: 0.5rem; padding: 0 0.4rem; border: 1px solid var(--line); border-radius: 6px; }
 label { display: block; margin-bottom: 0.5rem; }
 label input { display: block; width: 100%; margin-top: 0.2rem; padding: 0.4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--back); }
 .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
