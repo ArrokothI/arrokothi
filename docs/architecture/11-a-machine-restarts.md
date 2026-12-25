@@ -32,7 +32,7 @@ Now suppose the machine running the worker restarts instead. This is the harder 
 1. **The unsaved work is gone.** The half-written draft 3 is lost. Nothing the Kernel accepted is.
 2. **Someone has to notice.** In week 37's deployment, the worker holds a **scheduler lease** from the moment it takes an Activation of week 37 until the Kernel has answered its Outcome. It is a short claim on week 37 that the worker keeps renewing, and it does two jobs. It keeps a second worker from taking up week 37 at the same time. And when its holder goes quiet, it lapses, so the deployment notices. An A3 that no worker ever took has no lease at all, and the deployment must notice that too. A lapse proves only that time passed: a slow worker looks exactly like a dead one. So a lapse decides nothing. It only lets recovery begin. While week 37 is `WAITING`, nobody holds a lease on it, because no Activation is open. So if an agent keeps working during a wait and its machine dies, no lease lapses to show it ([chapter 3](03-waiting-for-the-editor.md)).
 3. **Recovery reads the record.** **Recovery** is how the Kernel takes up an Execution whose worker went quiet. It reads back what it accepted, then decides how the work may go on. The Kernel recorded A3 before sending it ([chapter 2](02-who-writes-the-report.md)), so it knows exactly which question is open: A3, from revision 2, with the final figures. What the record cannot show is what the worker did with A3 before the crash.
-4. **Can week 37 go on at all?** A3 may now go to another machine, and permissions may have changed since A3 was first sent. So the Kernel checks that each part still has what it needs. All of these must hold:
+4. **Can week 37 go on at all?** A3 may now go to another machine, and permissions may have changed since A3 was first sent. So each part must still have what it needs. The Kernel checks this itself, except for the files: only the Driver can say whether they are still there. All of these must hold:
 
    | Who needs it | What must still hold | What would go wrong without it |
    | --- | --- | --- |
@@ -42,9 +42,9 @@ Now suppose the machine running the worker restarts instead. This is the harder 
    | The Kernel | Week 37's [authority](01-starting-a-report.md) still holds | Week 37 would go on without permission |
    | The Kernel | It may still show what A3 carries, such as the final figures, to the worker that will work on it | The worker would see figures it is not allowed to see |
 
-5. **How may A3 go on?** The Kernel cannot see inside the worker. So the Driver's author declares in advance, for each point where work can stop, what may safely happen next. The Kernel applies that declaration:
+5. **How may A3 go on?** The Kernel cannot see inside the worker. So it goes by what the Driver answers. Whether A3's work is still running, the Driver looks up. Whether doing it a second time is safe, the Driver's author declares in advance, for each point where work can stop. That leaves three ways on:
 
-   | Way on | When the declaration allows it | What the Kernel records |
+   | Way on | When the Driver's answers allow it | What the Kernel records |
    | --- | --- | --- |
    | **Reattach**: go back to A3's work where it is still running | A3's work is still running somewhere the Driver can find, such as a job at a hosted service, and the Driver can safely take it up again | The decision. The Runtime attempt and its token stay the same |
    | **Re-execute**: run A3 again from revision 2 | Doing A3's work a second time is safe | A [takeover](10-two-workers-one-question.md): a new Runtime attempt with a new token |
@@ -69,7 +69,7 @@ The [recovery rules](rules/recovery.md#reconstructing-what-a-crash-interrupted) 
 
 Re-executing A3 starts from revision 2. So revision 2 must still stand for exactly the state the Kernel accepted when A2 ended.
 
-Week 37's [progress](02-who-writes-the-report.md) holds that state itself: the agent's saved conversation. A Runtime whose state is too large for that can keep it in a store of its own, and put only a reference to it in progress. That works only if the stored state never changes. A reference to such a fixed state is a **checkpoint**. The Kernel never looks at what a checkpoint names. It requires the Runtime to save that state before an Outcome names it, and to keep it for as long as the Kernel keeps that progress.
+Week 37's [progress](02-who-writes-the-report.md) holds that state itself: the agent's saved conversation. A Runtime whose state is too large for that can keep it in a store of its own, and put only a reference to it in progress. That works only if the reference always leads back to the same state, however the Runtime stores it. A reference to such a fixed state is a **checkpoint**. The Kernel never looks at what a checkpoint names, so it cannot check any of this. The Runtime has to save that state before an Outcome names it, and to keep it for as long as the Kernel keeps that progress. The Driver answers for it.
 
 A **locator** is a reference of a different kind. It finds work that may still be running, such as the ID of a job at a hosted service. What it finds can change at any moment, without the Kernel accepting anything. So a locator can never stand for revision 2. It serves only to reattach.
 

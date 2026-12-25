@@ -71,7 +71,7 @@ The Kernel keeps its own Events apart from what others send [by the path they ar
 - A local control and an operation can look the same to a model. The Runtime keeps track of which is which. A local control never passes as a mediated operation, and an operation never skips [admission](effects.md#admitting-an-action-attempt) by passing as a local control. Discovering a tool never creates a local control.
 - If a Runtime cannot tell what a name in a reply meant, it refuses the call. It never guesses.
 - Shortening a saved conversation keeps every call that still has no result, with what is needed to read its answer, and any state that recovery depends on. A request still waiting for its answer is not a cache, and is never dropped to save space.
-- Leaving something out of one call does not change the saved conversation. Shortening the saved conversation does, so it follows the [rules for publishing a checkpoint](recovery.md#rules-for-publishing-a-checkpoint).
+- Leaving something out of one call does not change the saved conversation. Shortening the saved conversation does. The shorter one counts only once an accepted Outcome carries or names it. If it is [saved outside progress](recovery.md#rules-for-state-saved-outside-progress), it never replaces the one that accepted progress names.
 
 ## Rules for a failing model call
 
@@ -99,7 +99,7 @@ These are rules for the factory's own code ([decision of 2026-12-24](../../plan/
 - Deleting content for privacy may remove the claim's payload. What provenance may still be kept is kept, and the source is marked unavailable.
 - Neither a claim nor an asserted fact is a person's [consent](authority.md#binding-exact-consent). [Rules on content that looks like authority](authority.md#rules-on-content-that-looks-like-authority) state what each can support.
 - A child or a branch inherits only what was explicitly selected for it. Notes are never copied back to an owner by themselves.
-- Whether a note survives a crash is decided in advance. A note the work cannot continue without belongs in its progress or in the checkpoint the progress names. Losing any other note is a declared loss of quality, not a loss of accepted state.
+- Whether a note survives a crash is decided in advance. A note the work cannot continue without belongs in its progress or in the saved state that the progress names. Losing any other note is a declared loss of quality, not a loss of accepted state.
 
 ## Rules for shared state
 

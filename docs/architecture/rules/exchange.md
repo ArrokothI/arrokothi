@@ -180,7 +180,7 @@ The rules that follow from it:
 
 ### The Runtime
 
-- The Runtime owns the meaning of its saved state, its [progress](../02-who-writes-the-report.md). It can put in it whatever its code needs: a small structured value, a reference to a native checkpoint, or a pointer to a job still running elsewhere.
+- The Runtime owns the meaning of its saved state, its [progress](../02-who-writes-the-report.md). It can put in it whatever its code needs: a small structured value, the name of a state it saved elsewhere, or the name of a job that is still running.
 - The Kernel stores progress and hands it back unchanged. It never interprets it ([keeping progress](recovery.md#keeping-progress)). So it cannot tell whether a saved value can still be resumed. The Driver answers that.
 - [Agent and workflow](../14-inside-a-runtime.md) are patterns for building a Runtime. No such label appears in the Kernel's model.
 - A Runtime is not a language runtime such as a Python interpreter. It is not the process it runs in, which plays the role of an [Execution Host](hosts.md#rules-for-process-roles); one machine can run several. It is not the helpers it runs inside itself, its [local workers](runtime-patterns.md#rules-for-local-work), which are neither child Executions nor Kernel Workers.
@@ -188,7 +188,7 @@ The rules that follow from it:
 ### The Driver
 
 - A Driver adapts one kind of Runtime to the Kernel's protocol. It also declares which guarantees it can keep about resuming the Runtime's work and about the Runtime's actions.
-- The declaration is part of what a Driver is. The Kernel relies on it in [recovery](recovery.md#deciding-permission-before-replacing-work): it decides whether the Driver may reattach to running work, may safely re-execute it, or must hold it. Declaring honestly includes declaring that a guarantee is not there. The [support record](drivers.md#rules-for-the-support-record) lists the questions a Driver answers.
+- The declaration is part of what a Driver is. The Kernel relies on it in [recovery](recovery.md#deciding-permission-before-replacing-work). After a crash, it asks the Driver [three questions](recovery.md#rules-for-a-drivers-recovery-contract), and the answers decide whether the work is reattached to, re-executed or held. Declaring honestly includes declaring that a guarantee is not there. The [support record](drivers.md#rules-for-the-support-record) lists the questions a Driver answers.
 - A Driver is not a second scheduler, a required service or a necessary process boundary. It can be a function in the same process, a client for a subprocess, or an adapter for a remote job. Kernel → Driver → Runtime need not be two physical hops.
 - Any number of Executions can share one Driver. Creation fixes versions, and none of them names a Driver. So the Driver behind an Execution can be replaced, even in the middle of a long-lived Execution. The replacement must follow the same Runtime contract version, and [recovery](recovery.md#deciding-permission-before-replacing-work) still decides whether the work may continue.
 - An Execution or an Activation need not match one native run, session or job. A Driver may map one Activation onto several native calls, or several Activations onto one long-lived session. Its support record says how the identities line up.

@@ -78,7 +78,7 @@ Use an established sandbox, container or virtual machine. The claim says which c
 | Attach | Checks current access, and that the exact backing resource still exists |
 | Release | Closes this host's clients. Deletes neither the backing resource nor another holder's access |
 | Snapshot | Names immutable content, and says whether processes and jobs are included |
-| Destroy | Names its target and checks ownership. Can be repeated safely. Respects pins and retention |
+| Destroy | Names its target and checks ownership. Can be repeated safely. Deletes nothing that still has to be kept |
 | Find it lost | Tells confirmed loss from temporary unavailability. Never attaches an empty replacement as if it were the original |
 
 - A resource record names the owner, the resource's identity and version, the sharing it permits, and who cleans it up or keeps it. It lasts across Activations and hosts. An attachment lasts only as long as one host's use.
@@ -109,12 +109,12 @@ What crosses the protocol is a reference, never the bytes. It carries:
 The rules that follow from it:
 
 - Holding a reference grants no access, and does not guarantee that the content still exists. Neither a URL nor a hash alone is enough.
-- Where an action or a result relies on exact content, the content is published, verified and [pinned](evidence.md#retaining-records) before use.
+- Where an action or a result relies on exact content, the content is published and verified before use, and the store that holds it keeps it for as long as it is needed. The Kernel cannot pin what another store holds ([retaining records](evidence.md#retaining-records)).
 - Copying a reference transfers no ownership and extends no lifetime. A child's access and the retention period are checked before a hand-over.
 - An authorized service resolves a signed link, and checks access when it does.
 - A link that expires or carries a credential is never the only way back to the content. Secret links never appear in the record, in logs or in a context.
 - A missing object is unavailable evidence, never an empty valid artifact.
-- Undoing files in a workspace is neither a checkpoint of the Execution nor a reversal of an outside action.
+- Undoing files in a workspace neither takes the Execution back to an earlier state nor reverses an outside action.
 
 ## Rules for capacity, cancellation and cleanup
 
@@ -126,7 +126,7 @@ The rules that follow from it:
 - Three remainders of a cancellation stay apart: cleanup still owed, cost already incurred, and an action whose result is unsettled. Removing a container settles no action.
 - Resources that admitted work or a reconciliation still needs are not deleted. Neither are they silently kept forever: how long each is kept is recorded as a deadline of its own.
 - A child that has ended frees its logical place. Its native job may still hold a physical one.
-- An owner's completion never deletes an artifact pinned for its child.
+- An owner's completion never deletes an artifact that is kept for its child.
 - Deleting content for privacy may end the ability to recover. What was erased, and which guarantee ended, is recorded.
 
 ## Rules for an engine that repeats steps

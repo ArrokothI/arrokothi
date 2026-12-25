@@ -32,8 +32,7 @@ The rules that follow from it:
 
 - The retained output record itself fulfills the output obligation. Nothing has to be pushed anywhere, and no publisher queue is required.
 - A lost notification or a duplicate Outcome cannot lose output or mint a second identity.
-- Provisional output may be shown only if it is clearly labeled as not accepted.
-- Streams from a failed or replaced Runtime attempt may be retracted or marked. They are never spliced into a transcript that looks accepted.
+- The Kernel decides nothing about provisional output. Whoever shows it, such as the application's output layer, labels it clearly as not accepted. They may retract or mark streams from a failed or replaced Runtime attempt, and never splice them into a transcript that looks accepted.
 - Provisional output cannot certify consent, an action's success or a terminal result.
 - Once a Runtime attempt is replaced, only accepted Emissions still count.
 
@@ -132,7 +131,7 @@ The rules that follow from it:
 - A bridge holds both permissions: to read and disclose the source's output, and to send input to the destination. Without both, it may not exist.
 - It binds the actual producer's provenance, and which source output caused each input it sends.
 - It cannot impersonate the Execution whose output it reads, or manufacture settlement evidence.
-- A durable bridge owns its cursor or routing checkpoint, a stable destination key, and its retention and deduplication limits.
+- A durable bridge owns its cursor or routing position, a stable destination key, and its retention and deduplication limits.
 - Automatic forwarding is optional. No implementation must provide it.
 
 ## Rules for a channel adapter

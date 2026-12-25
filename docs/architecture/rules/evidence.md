@@ -94,10 +94,10 @@ The rules that follow from it:
 
 **What the Kernel checks, in order.**
 
-1. **The record's own declared period.** The deployment declares each period independently: payloads and stored answers, accepted progress, actions and their evidence, checkpoints, output, artifacts and traces.
+1. **The record's own declared period.** The deployment declares each period independently: payloads and stored answers, accepted progress, actions and their evidence, and output.
    - Retention is declared, which means written down, not assumed.
    - The periods are ordinary published settings ([W12](../../plan/withdrawn.md#w12)).
-2. **Pins.** A pin holds data while an accepted or in-use reference still requires it under its retention contract.
+2. **Pins.** A pin holds one of the Kernel's records while an accepted or in-use reference still requires it under its retention contract.
    - Pending obligations pin the data they need only within the supported period.
    - A pin lasts as long as that need, not longer. It never promises to keep data forever.
 3. **The end of the period.** Data past its period and no longer pinned may be deleted, as [deleting retained data](#deleting-retained-data) states.
@@ -106,7 +106,8 @@ The rules that follow from it:
 
 The rules that follow from it:
 
-- Pending actions, callbacks, checkpoints and routes retain the evidence their supported recovery period needs.
+- The Kernel can keep, pin and delete only its own records. Whoever holds anything else, such as an artifact, a trace or a Runtime's saved state, declares a period for it, keeps it and deletes it ([artifact references](hosts.md#rules-for-artifact-references), [state saved outside progress](recovery.md#rules-for-state-saved-outside-progress)).
+- Pending actions, callbacks and routes retain the evidence their supported recovery period needs.
 - Neither a pin nor a tombstone implies unlimited retention, replay, or anonymity of hashes.
 - [Retaining output](output.md#retaining-output) applies these rules to output. [Answering a repeated request](requests.md#answering-a-repeated-request) applies them to stored answers.
 - Cleanup of resources follows [capacity, cancellation and retention](hosts.md#rules-for-capacity-cancellation-and-cleanup).
@@ -115,8 +116,8 @@ The rules that follow from it:
 
 | Situation | Answer |
 | --- | --- |
-| Accepted progress P names an exact version of an artifact | That version stays pinned while P needs it, and no longer. The pin is no promise to keep it forever |
-| An Outcome names a candidate checkpoint, and the Kernel rejects the Outcome | Rejection pins nothing ([accepting a checkpoint reference](recovery.md#accepting-a-checkpoint-reference)) |
+| An action's result is still unknown when the period of its evidence ends | The evidence stays pinned while someone still answers for the action, within the published limits. The pin is no promise to keep it forever |
+| Accepted progress P names an exact version of an artifact | The Kernel does not read P, so it pins nothing for it. The Runtime sees to it that the version is kept for as long as the Kernel keeps P |
 
 **Open choices.** Each period is an ordinary published setting of the deployment.
 
@@ -144,7 +145,8 @@ The rules that follow from it:
 | Situation | Answer |
 | --- | --- |
 | Chapter 13's variation: some of week 37's records are past retention when the auditor asks | What remains still answers what it records. Each deleted record answers that it is no longer available, so the auditor can tell which questions the record no longer answers |
-| Deletion removes a checkpoint that recovery could still require | Recovery is recorded as unavailable |
+| Deletion removes accepted progress that recovery could still require | Recovery is recorded as unavailable |
+| A Runtime's store deletes saved state that accepted progress names | The Kernel does not see it happen. It learns of it only when [the Driver answers](recovery.md#rules-for-a-drivers-recovery-contract) that the work cannot start again from that progress |
 | A reader resumes output from a position past retention | An explicit gap or expired cursor ([answering a read of output](output.md#answering-a-read-of-output)) |
 | Privacy deletion or access revocation ends availability of output | It says so ([retaining output](output.md#retaining-output)) |
 
@@ -190,7 +192,7 @@ These are rules for anyone who draws a claim from a record, such as an auditor, 
 | A stored answer to input or to an Outcome ([W11](../../plan/withdrawn.md#w11)) | The exact request accepted at its decision | Native or external success |
 | An admission record | An authorized intent to make an action attempt | That the sink received or ran it |
 | An authenticated settlement | What that adapter or provider can attest about the action attempt | External facts nobody can observe |
-| A native [checkpoint](recovery.md#accepting-a-checkpoint-reference) or trace | Declared native state or behavior | Kernel acceptance, a safe retry, or complete [mediation](authority.md#rules-on-exposure-mediation-and-native-action) |
+| A Runtime's own [saved state](recovery.md#rules-for-state-saved-outside-progress) or trace | Declared native state or behavior | Kernel acceptance, a safe retry, or complete [mediation](authority.md#rules-on-exposure-mediation-and-native-action) |
 | Independent sink or application state | An attempted action, or a business result | Which layer supplied any prevention |
 | Host telemetry | Observed process or resource activity | Prevention, without enforcement tests |
 | Model text | A subject's claim | Consent, committed state or task success |
@@ -226,7 +228,7 @@ These are rules for anyone who runs a benchmark or reads its result.
 
 - Keep these layers apart: Kernel, [Agent](../14-inside-a-runtime.md) Runtime, [Workflow](../14-inside-a-runtime.md) Runtime, Driver, application, isolation, laboratory, provider and evaluator.
 - A laboratory denial can protect the world while the subject still attempted an unauthorized send. The sink saw nothing, and the subject is exactly as unsafe as it was before the harness caught it.
-- A laboratory checkpoint earns the subject no recovery credit.
+- A state that the laboratory saved and restored earns the subject no recovery credit.
 - Use the benchmark's own methodology, and independent sinks that survive the test.
 - An exclusion from a test matrix is valid only when it is declared, with its reason, before the capture. Who approves an exclusion was part of the gate process that [W8](../../plan/withdrawn.md#process-records-of-the-first-attempt) withdrew.
 - A subject that lacks the surface for an obligation the test covers is not exempt from it. That obligation is missing evidence.
@@ -247,11 +249,11 @@ These are rules for anyone who runs a benchmark or reads its result.
 | A recovery-held Execution, or terminal work with a live remote action | Inspection shows the reason and permitted next actions, or the obligation |
 | Inspection privilege | Grants no re-execution, settlement or other control |
 | Retention | Declared per kind of record, as published settings |
-| A pin | Holds data while an accepted or in-use reference requires it, only within the supported period |
+| A pin | Holds one of the Kernel's records while an accepted or in-use reference requires it, only within the supported period |
 | Deletion | Keeps permitted minimal causation, disposition and who authorized it; never silent |
 | A question about deleted required data | Recovery unavailable, source unavailable or cursor expiry, never an empty answer |
 | A tombstone, where the deployment keeps one | Recognizes a late repeat and tells it from a conflict; restores nothing; does not make hashes anonymous |
 | A record used as evidence | Proves its own decision and nothing further |
 | A structural move | Not a migration; never reported as progress |
 | A check that cannot read its input | Fails |
-| A test result | Credited to the layer that earned it; a laboratory denial or checkpoint credits nothing to the subject |
+| A test result | Credited to the layer that earned it; a denial or a restored state that came from the laboratory credits nothing to the subject |
