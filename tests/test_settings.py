@@ -1,0 +1,114 @@
+"""The settings for real models: which one, whose key, and where it is sent."""
+
+import os
+from pathlib import Path
+
+import pytest
+from bench import Bench, case
+from provider import KEY, MODELS, Provider, answer, gateway, say, use
+from test_agent import said
+
+from arrokothi import lab
+from arrokothi.lab import Lab
+
+CLAUDE, FLASH = MODELS["claude"], MODELS["gemini"]
+
+
+@pytest.fixture(autouse=True)
+def empty_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """No test sees, or overwrites, a key of the person who runs it."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for name in ("ARROKOTHI_MODEL", "ARROKOTHI_MODEL_KEY_FILE", "ARROKOTHI_MODEL_URL"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_storing_the_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    asked = []
+    monkeypatch.setattr("getpass.getpass", lambda prompt: asked.append(prompt) or f" {KEY}\n")
+    place = tmp_path / ".config/arrokothi/gemini.key"
+    assert lab.main(["key", "gemini"]) == 0 and "gemini key" in asked[0]
+    assert place.read_text() == KEY + "\n" and place.stat().st_mode & 0o777 == 0o600
+    assert [path.name for path in place.parent.iterdir()] == ["gemini.key"]
+    place.chmod(0o644)
+    assert lab.main(["key", "gemini"]) == 0 and place.stat().st_mode & 0o777 == 0o600
+    monkeypatch.setattr("getpass.getpass", lambda prompt: "")
+    assert lab.main(["key", "gemini"]) == 2 and place.read_text() == KEY + "\n"  # nothing given, nothing lost
+    assert KEY not in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        lab.main(["key"])  # whose key it is has to be said
+
+
+def test_a_model_is_chosen_for_one_run(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    monkeypatch.setenv("ARROKOTHI_MODEL", CLAUDE)
+    played = []
+
+    async def play() -> None:
+        played.append(Lab().model)
+
+    monkeypatch.setattr(lab, "_play", play)
+    assert lab.main(["play", "--model", "Gemini-3.5-Flash-Lite"]) == 0 and played == [FLASH]
+    with pytest.raises(SystemExit):
+        lab.main(["play", "--model", "gemini-4-helium"])
+    assert "gemini-helium" in capsys.readouterr().err  # the names that exist
+    monkeypatch.setenv("ARROKOTHI_MODEL", "gemini-9")
+    assert lab.main(["setup"]) == 2
+    assert "the model gemini-9 is not on the price list" in capsys.readouterr().out
+
+
+def test_a_setting_for_one_provider_does_not_reach_the_other(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setenv("ARROKOTHI_MODEL", FLASH)
+    monkeypatch.setenv("ARROKOTHI_MODEL_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("ARROKOTHI_MODEL_KEY_FILE", str(tmp_path / "own"))
+    it = Lab()
+    gemini, claude = it.gateway("gemini"), it.gateway("claude")
+    assert (gemini.url, gemini.key_file) == ("http://127.0.0.1:9", tmp_path / "own")
+    assert claude.url == "https://api.anthropic.com"
+    assert claude.key_file == Path(os.environ["HOME"]) / ".config/arrokothi/claude.key"
+
+
+def test_choosing_another_provider_leaves_the_first_ones_key_behind(monkeypatch: pytest.MonkeyPatch):
+    for before, model, kept in [(None, FLASH, True), (FLASH, "gemini-helium", True), (CLAUDE, FLASH, False)]:
+        monkeypatch.setenv("ARROKOTHI_MODEL", before or "")
+        monkeypatch.setenv("ARROKOTHI_MODEL_KEY_FILE", "/a/key")
+        monkeypatch.setenv("ARROKOTHI_MODEL_URL", "http://127.0.0.1:9")
+        lab.choose_model(model)
+        it = Lab().gateway("gemini")
+        assert (it.key_file == Path("/a/key")) == kept and (it.url == "http://127.0.0.1:9") == kept
+
+
+@case
+async def test_a_conversation_keeps_the_model_that_it_started_with(b: Bench):
+    labs, providers = {}, {}
+    for name, model in MODELS.items():
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv("ARROKOTHI_MODEL", model)
+            labs[name] = Lab()
+        labs[name].dsn = b.dsn
+        await labs[name].setup()
+        use(name)
+        providers[name] = Provider(answer(say(f"{name} here.")), answer(say(f"Still {name}.")))
+    use("claude")
+    made = {name: (await labs[name].new(b.db, name, "Hello"))["execution_id"] for name in labs}
+    for name in labs:  # whichever model the worker was started with
+        labs[name].gateways = {other: gateway(b, providers[other]) for other in labs}
+        await labs[name].worker().run(until_idle=True)
+        for one in made.values():
+            await b.say(b.db, one, f"{name}-again", "Are you there?")
+    for name, one in made.items():
+        record = await b.record(one)
+        assert said(record) == [f"{name} here.", f"Still {name}."] and record["model"]["name"] == MODELS[name]
+
+
+@case
+async def test_the_last_conversation_is_found_again(b: Bench):
+    play = lab._Play.__new__(lab._Play)  # without its programs
+    play.lab, play.execution = b, None
+    assert await play.last(b.db) is None
+    one, two, ended = [(await b.new(b.db, key, "Hello"))["execution_id"] for key in ("one", "two", "ended")]
+    await b.cancel(b.db, ended, "enough")
+    found = await play.last(b.db)
+    assert found is not None and found["id"] == two
+    await play.do(b.db, "/last")
+    assert play.execution == two
+    await play.do(b.db, "/last")
+    assert play.execution == one

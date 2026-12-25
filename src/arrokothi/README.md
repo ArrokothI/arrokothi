@@ -26,20 +26,26 @@ Things worth trying:
 
 ### With a real model
 
-This costs money. We estimate $0.10 for a short conversation with Claude Opus 5.6, and no conversation can cost more than its spending cap of $0.50.
+The agent can use Gemini or Claude. Gemini has a free tier, so start there. Write only invented things: Google uses what is sent on the free tier to improve its products, and people may read it.
 
-1. [Create an API key](https://platform.claude.com/keys/api-keys) at Anthropic: a personal key for one workspace. A key for a whole organization does not work here.
-2. Store it. This command asks for the key without showing it, and writes it to `~/.config/arrokothi/anthropic.key`, which only you can read:
+1. [Create an API key](https://aistudio.google.com/apikey) in Google AI Studio. Everyone uses a key of their own.
+2. Store it. This command asks for the key without showing it, and writes it to `~/.config/arrokothi/gemini.key`, which only you can read:
 
    ```bash
-   uv run arrokothi key
+   uv run arrokothi key gemini
    ```
 
 3. Play:
 
    ```bash
-   ARROKOTHI_MODEL=claude-opus-5-6 uv run arrokothi play
+   uv run arrokothi play --model gemini-3.5-flash-lite
    ```
+
+`gemini-helium` and `gemini-4-hydrogen` are free too, with far fewer requests a day. Google [shows how many you have](https://aistudio.google.com/rate-limit). A short conversation takes about four.
+
+A conversation keeps the model that it started with, and a new one gets the model that you name. When the requests of a day are used up, the line in brackets says so. The next day starts at midnight in California: start `play` again, and `/last` goes on with your conversation.
+
+Claude costs money. We estimate $0.10 for a short conversation with Claude Opus 5.6, and no conversation can cost more than its spending cap of $0.50 (`ARROKOTHI_SPENDING_CAP`). [Create the key](https://platform.claude.com/keys/api-keys) at Anthropic, as a personal key for one workspace. A key for a whole organization does not work here. Then use `key claude` and `--model claude-opus-5-6` in the commands above.
 
 Things worth trying:
 
@@ -64,7 +70,9 @@ Things worth trying:
 | [agents/scripted.py](agents/scripted.py) | The lead agent, with fixed rules instead of a model |
 | [agents/loop.py](agents/loop.py) | The agent with a model, run by Pydantic AI. A tool call sends nothing: it records a request, which leaves in the Outcome |
 | [gateway/spending.py](gateway/spending.py) | The spending cap of an Execution |
-| [gateway/anthropic.py](gateway/anthropic.py) | The way out to Claude: the key, the price list, and what is refused |
+| [gateway/prices.py](gateway/prices.py) | The price list: every model that may be called |
+| [gateway/base.py](gateway/base.py) | The way out to a provider: charge, add the key, send, correct the charge |
+| [gateway/anthropic.py](gateway/anthropic.py), [gateway/google.py](gateway/google.py) | What differs for Claude and for Gemini: the requests that have a known price, and what an answer cost |
 | [lab.py](lab.py) | The terminal demo |
 
 Every decision is one transaction that locks its Execution's row first. One worker holds a Postgres advisory lock on the connection it dispatches and admits with, so a worker that lost its place can admit nothing. Only admission goes one after another: agents and sends of different Executions run at the same time.
@@ -87,11 +95,13 @@ uv run pytest tests/kill
 
 A [model](../../tests/model/README.md) checks the design of the effect chain apart from the code.
 
-In all of these, a stand-in answers for Claude, so they cost nothing. One check uses the real one, and needs the key from above. It plays ten short conversations and judges what the agent did. What it said is printed for a person to read. It can cost up to ten times the spending cap:
+In all of these, a stand-in answers for the model, so they cost nothing. One check uses a real model, and needs a key from above. It plays ten short conversations, about 40 requests, and judges what the agent did. What it said is printed for a person to read:
 
 ```bash
-ARROKOTHI_MODEL=claude-opus-5-6 uv run python tests/live/check.py
+uv run python tests/live/check.py --model gemini-3.5-flash-lite
 ```
+
+With Gemini it takes a few minutes, because the free tier allows few requests a minute. When the requests of the day are used up, it stops and prints the command for the conversations that are left. With Claude it can cost up to ten times the spending cap. `--only correction` repeats one conversation, for example with another model, to see whether the model or this code is at fault.
 
 ## Known limits
 
@@ -105,12 +115,13 @@ ARROKOTHI_MODEL=claude-opus-5-6 uv run python tests/live/check.py
 
 With a real model:
 
-- Anthropic is the only provider so far. The agent and the spending cap do not depend on it, so another provider needs a module of its own in `gateway/`.
-- The cap counts what the price list in the code says. A workspace that allows only inference in the US pays 10% more.
+- Claude and Gemini are the only providers so far. The agent and the spending cap do not depend on them. Another provider needs a module of its own in `gateway/`, and its prices in the price list.
+- The cap counts what the price list in the code says. A Claude workspace that allows only inference in the US pays 10% more. A Gemini call counts at the price of the paid tier even when it was free, because the answer does not say which tier it came from.
 - A conversation whose model does not answer keeps one of the worker's 16 places until it does. `arrokothi list` shows the reason.
+- An answer that comes out garbled, such as a broken tool call, is asked for again, at most three times in a row. Then the conversation ends as `FAILED`.
 - Nothing is streamed. An answer appears when it is complete, and can have at most 21,333 tokens. One that reaches its limit is shown as far as it got.
-- If Anthropic declines a request for safety reasons, the conversation ends as `FAILED`. The gateway does not try another model. The same happens if something else answers in the provider's place, such as the login page of a hotel's network.
-- When a new version of the code changes what every agent is told, running conversations go on, but the model no longer sees its earlier thinking.
+- If the provider declines a request for safety reasons, the conversation ends as `FAILED`. The gateway does not try another model. The same happens if something else answers in the provider's place, such as the login page of a hotel's network.
+- When a new version of the code changes what every agent is told, running conversations go on, but Claude no longer sees its earlier thinking.
 
 ## Third-party software
 
@@ -125,16 +136,33 @@ Used as dependencies, unchanged. Nothing is copied from them. The terms were rea
 | griffelib 2.5.0 | ISC | Needed by Pydantic AI |
 | opentelemetry-api 1.46.2 | Apache-2.0 | Needed by Pydantic AI and anthropic. It reports nothing unless a deployment sets it up |
 | anthropic 2.25.0 | Apache-2.0, and MIT for what is older than its version 2.0.0. It contains httpx-aiohttp 0.2.0 (BSD-3-Clause) | Claude's API |
+| google-genai 3.12.0 | Apache-2.0 | Gemini's API |
 | httpx2 2.18.2, httpcore2 2.18.2, idna 3.22 | BSD-3-Clause | HTTP |
-| h11, anyio, jiter, docstring-parser, truststore | MIT | Needed by the two rows above |
-| sniffio 1.3.1 | MIT or Apache-2.0 | Needed by anthropic |
+| h11, anyio, jiter, docstring-parser, truststore | MIT | Needed by anthropic and httpx2 |
+| sniffio 1.3.1 | MIT or Apache-2.0 | Needed by anthropic and google-genai |
+| google-auth 2.63.7, requests 2.34.2, tenacity 9.1.4, distro 1.9.0 | Apache-2.0. requests has a NOTICE | Needed by google-genai |
+| cryptography 51.0.1 | Apache-2.0 or BSD-3-Clause. Its binary package also contains OpenSSL | Needed by google-auth |
+| certifi 2026.11.20 | MPL-2.0 | Needed by requests: a list of certificate authorities |
+| urllib3 2.8.1, charset-normalizer 3.5.3 | MIT | Needed by requests |
+| cffi 2.1.1 | MIT-0 | Needed by cryptography |
+| websockets 17.4, pycparser 3.12 | BSD-3-Clause | Needed by google-genai and cffi |
+| pyasn1 0.6.5, pyasn1-modules 0.4.2 | BSD-2-Clause | Needed by google-auth |
 | typing_extensions 4.16.0 | PSF-2.0 | Needed by several of these |
 | pytest, pluggy, iniconfig, ruff, pyright (bundles typeshed: Apache-2.0) | MIT | Tests only |
 | packaging | Apache-2.0 or BSD-2-Clause | Tests only |
 | Pygments, nodeenv | BSD | Tests only |
 
-Whoever distributes the Apache-2.0 packages passes on their licence text and any NOTICE. The BSD, MIT and ISC packages ask for their copyright notice and licence text. Postgres runs as a separate service under the PostgreSQL License.
+Whoever distributes the Apache-2.0 packages passes on their licence text and any NOTICE. The BSD, MIT and ISC packages ask for their copyright notice and licence text. For certifi, the MPL-2.0 asks to say where its source is, and to keep changed files under the same licence. Postgres runs as a separate service under the PostgreSQL License.
 
 Claude is a service under Anthropic's [Commercial Terms](https://www.anthropic.com/legal/commercial-terms), which the owner of the key accepts (read on 2026-12-25). They allow products for the customer's own users (section A.1). They forbid building a competing product with the service, and reselling it without approval (section D.4). In this code, each deployment uses a key of its own. Two uses are not reviewed: a hosted ArrokothI where one key serves several builders, and whether an agent platform can count as a competing product.
+
+Gemini is a service under Google's [Gemini API terms](https://aistudio.google.com/docs/terms) (effective March 23, 2026) and [API terms](https://developers.google.com/terms), which the owner of the key accepts (read on 2026-12-25):
+
+- Nothing confidential or personal may be sent on the free tier.
+- An agent for visitors in the EEA, Switzerland or the UK needs the paid tier.
+- An agent may not be part of a site or an app that is aimed at people under 18, or that they are likely to use.
+- The service may not be used to develop models that compete with it. Its limits may not be circumvented, so ArrokothI uses one key and never switches to another for more requests.
+
+The same two uses are not reviewed for Gemini either.
 
 `tests/fakes/email` is a copy of the fake email service that this project wrote for its [durability spike](../../docs/research/2026-12-durability-spike.md).

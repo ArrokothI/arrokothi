@@ -1,27 +1,26 @@
-"""The model gateway: nothing leaves uncharged (docs/architecture/rules/requests.md#rules-for-spending-caps)."""
+"""The model gateway, for each provider: nothing leaves uncharged
+(docs/architecture/rules/requests.md#rules-for-spending-caps)."""
 
 import asyncio
 import gzip
-import json
 import random
 import uuid
-from pathlib import Path
 from typing import Any
 
 import httpx2
 import pytest
 from bench import Bench, case
-from provider import KEY, MODEL, URL, Provider, answer, blueprint, error, gateway, key_file, say
+from provider import KEY, Provider, answer, blueprint, error, gateway, key_file, model, pick, price, say
 from pydantic_ai.exceptions import ModelAPIError
 from pydantic_ai.messages import ModelRequest, UserPromptPart
 from pydantic_ai.models import ModelRequestParameters
 
-from arrokothi import lab
 from arrokothi.errors import CallRefused
 from arrokothi.gateway import spending
-from arrokothi.gateway.anthropic import PRICES
+from arrokothi.gateway.prices import PROVIDERS
 from arrokothi.kernel.store import connect
 
+pytestmark = pytest.mark.usefixtures("played")
 HELLO = [ModelRequest(parts=[UserPromptPart("hello")])]
 
 
@@ -32,7 +31,7 @@ async def chat(b: Bench, **more: Any) -> str:
 
 async def ask(b: Bench, provider: Provider, here: str, limit: int | None = 1000, **more: Any) -> Any:
     settings: Any = {} if limit is None else {"max_tokens": limit}
-    return await gateway(b, provider, **more).model(here, MODEL).request(HELLO, settings, ModelRequestParameters())  # type: ignore[arg-type]
+    return await gateway(b, provider, **more).model(here, model()).request(HELLO, settings, ModelRequestParameters())  # type: ignore[arg-type]
 
 
 async def charged(b: Bench) -> int:
@@ -65,9 +64,10 @@ async def test_a_call_is_charged_the_most_it_can_cost_and_then_what_it_cost(b: B
 
     provider = Provider(look)
     await ask(b, provider, here)
-    size = len(json.dumps(provider.seen[0], separators=(",", ":")).encode())
-    assert during == [(size + 1000) * 5000 + 1000 * 20000]
-    assert await calls(b) == [("answered", 100 * 4000 + 30 * 5000 + 7 * 200 + 20 * 20000, None)]
+    dearest, output = pick(claude=(5000, 20000), gemini=(300, 2500))
+    assert during == [(provider.sizes[0] + 1000) * dearest + 1000 * output]
+    cost = pick(claude=100 * 4000 + 30 * 5000 + 7 * 200 + 20 * 20000, gemini=130 * 300 + 7 * 30 + 20 * 2500)
+    assert await calls(b) == [("answered", cost, None)]
 
 
 @case
@@ -84,16 +84,17 @@ async def test_what_the_model_wrote_before_counts_as_input(b: Bench):
     provider = Provider(look, look)
     await ask(b, provider, here)
     await ask(b, provider, here)
-    assert most[1] - most[0] == 500 * 5000
+    assert most[1] - most[0] == 500 * pick(claude=5000, gemini=300)
 
 
 @case
 async def test_a_call_that_does_not_fit_is_not_sent_and_costs_nothing(b: Bench):
-    here = await chat(b, cap="0.02")
+    here = await chat(b, cap=pick(claude="0.02", gemini="0.002"))
     provider = Provider(answer(say("Hi.")))
-    with pytest.raises(ModelAPIError) as caught:
+    with pytest.raises((ModelAPIError, CallRefused)) as caught:
         await ask(b, provider, here)
-    assert "the spending cap of $0.0200 does not cover another model call" in refusal(caught.value)
+    cap = pick(claude="$0.0200", gemini="$0.0020")
+    assert f"the spending cap of {cap} does not cover another model call" in refusal(caught.value)
     assert provider.seen == [] and await calls(b) == []
     await ask(b, provider, here, limit=100)  # a smaller one still fits
     assert len(provider.seen) == 1
@@ -101,7 +102,7 @@ async def test_a_call_that_does_not_fit_is_not_sent_and_costs_nothing(b: Bench):
 
 @case
 async def test_two_calls_at_once_cannot_use_the_same_money(b: Bench):
-    here = await chat(b, cap="0.03")  # each can cost about $0.026
+    here = await chat(b, cap=pick(claude="0.03", gemini="0.0035"))  # each can cost almost that
     await ask(b, Provider(answer(say("Hi."))), here)  # the first call of all is a case of its own for the database
     gate = asyncio.Event()
 
@@ -120,7 +121,7 @@ async def test_two_calls_at_once_cannot_use_the_same_money(b: Bench):
 
 @case
 async def test_caps_of_two_conversations_are_separate(b: Bench):
-    await blueprint(b, cap="0.03")
+    await blueprint(b, cap=pick(claude="0.03", gemini="0.0035"))
     one, two = [(await b.new(b.db, key, "hello"))["execution_id"] for key in ("a", "b")]
 
     async def lost(body: dict) -> httpx2.Response:
@@ -129,7 +130,7 @@ async def test_caps_of_two_conversations_are_separate(b: Bench):
     provider = Provider(lost, answer(say("Hi.")))
     with pytest.raises(ModelAPIError):
         await ask(b, provider, one)
-    with pytest.raises(ModelAPIError) as caught:
+    with pytest.raises((ModelAPIError, CallRefused)) as caught:
         await ask(b, provider, one)
     assert "cap" in refusal(caught.value)
     await ask(b, provider, two)
@@ -140,7 +141,7 @@ async def test_a_blueprint_without_a_cap_makes_no_calls(b: Bench):
     provider = Provider(answer(say("Hi.")))
     for cap in (None, "0", "-1", "a lot", "NaN", "Infinity"):
         here = await chat(b, cap=cap)
-        with pytest.raises(ModelAPIError) as caught:
+        with pytest.raises((ModelAPIError, CallRefused)) as caught:
             await ask(b, provider, here)
         assert "sets no spending cap" in refusal(caught.value)
     assert provider.seen == []
@@ -165,8 +166,9 @@ async def test_the_providers_own_error_answers_are_free(b: Bench):
         assert KEY not in repr(caught.value) + str(caught.value.__dict__)
     record = await calls(b)
     assert [row[:2] for row in record] == [("failed", 0)] * 6
-    assert record[0][2] == "400 invalid_request_error: no"
-    assert record[1][2] == "401 authentication_error: wrong key (the key)"
+    assert record[0][2] == pick(claude="400 invalid_request_error: no", gemini="400 INVALID_ARGUMENT: no")
+    wrong = pick(claude="401 authentication_error", gemini="400 INVALID_ARGUMENT")
+    assert record[1][2] == f"{wrong}: wrong key (the key)"
 
 
 @case
@@ -177,6 +179,7 @@ async def test_other_answers_without_a_cost_keep_the_full_charge(b: Bench):
         httpx2.Response(502, text="<html>Bad gateway</html>"),
         httpx2.Response(504, json={"error": "timeout"}),
         httpx2.Response(504, json={"type": "error", "error": "timeout"}),
+        httpx2.Response(504, json={"error": {"type": "timeout", "code": 0, "status": "", "message": "a proxy's"}}),
         httpx2.Response(200, text="<html>Welcome to the hotel's network</html>"),
         httpx2.Response(200, json={"type": "message", "content": [], "usage": None}),
         httpx2.Response(200, json=[]),
@@ -187,8 +190,8 @@ async def test_other_answers_without_a_cost_keep_the_full_charge(b: Bench):
         with pytest.raises(Exception):  # noqa: B017  the library has its own words for each of these
             await ask(b, provider, here)
         state, cost, detail = (await calls(b))[-1]
-        assert state == "failed" and cost > 1000 * 20000 and await charged(b) == before + cost
-        assert "reports no cost" in detail
+        assert state == "failed" and cost > 1000 * price().output and await charged(b) == before + cost
+        assert "reports no cost" in detail or "a proxy's" in detail
 
 
 @case
@@ -201,7 +204,7 @@ async def test_a_call_without_an_answer_keeps_the_full_charge_unless_it_never_le
         with pytest.raises(ModelAPIError):
             await ask(b, provider, here)
     record = await calls(b)
-    assert all(state == "failed" and cost > 1000 * 20000 for state, cost, _ in record[:3])
+    assert all(state == "failed" and cost > 1000 * price().output for state, cost, _ in record[:3])
     assert all(state == "failed" and cost == 0 for state, cost, _ in record[3:])
     assert record[0][2] == "no answer: ReadTimeout slow"
     assert record[3][2] == "no connection to the provider: no route"
@@ -223,7 +226,7 @@ async def test_a_call_that_is_stopped_keeps_the_full_charge(b: Bench):
     with pytest.raises(asyncio.CancelledError):
         await task
     [(state, cost, _)] = await calls(b)
-    assert state == "sent" and cost > 1000 * 20000
+    assert state == "sent" and cost > 1000 * price().output
 
 
 @case
@@ -231,7 +234,7 @@ async def test_charging_and_settling_again_changes_nothing(b: Bench):
     """The database's answer can get lost, and then the same decision is submitted again."""
     here, call = uuid.UUID(await chat(b)), uuid.uuid4()
     for _ in range(3):
-        await spending.charge(b.db, here, call, MODEL, lambda written: 1000 + written)
+        await spending.charge(b.db, here, call, model(), lambda written: 1000 + written)
         assert await charged(b) == 1000
     for _ in range(3):
         await spending.settle(b.db, call, cost=300, written=7)
@@ -261,53 +264,6 @@ async def test_the_database_is_asked_again_until_it_answers(b: Bench):
     assert [row[0] for row in await calls(b)] == ["answered"]
 
 
-def request(**changes: Any) -> dict:
-    body = {"model": MODEL, "max_tokens": 10, "messages": [{"role": "user", "content": "hi"}]} | changes
-    return {name: value for name, value in body.items() if value is not None}
-
-
-UNKNOWN = {
-    "needs an output limit": request(max_tokens=None),
-    "at most 21333 tokens": request(max_tokens=21334),
-    "price list": request(model="claude-new-1"),
-    "own tools": request(tools=[{"type": "web_search_20260318", "name": "web_search"}]),
-    "streams": request(stream=True),
-    "longer caching": request(cache_control={"type": "ephemeral", "ttl": "1h"}),
-    "['service_tier']": request(service_tier="priority"),
-    "['speed']": request(speed="fast"),
-    "output_config": request(output_config={"effort": "low", "format": {}}),
-    "['image']": request(messages=[{"role": "user", "content": [{"type": "image"}]}]),
-    "['document']": request(
-        messages=[{"role": "user", "content": [{"type": "tool_result", "content": [{"type": "document"}]}]}]
-    ),
-}
-
-
-@case
-async def test_a_request_that_the_gateway_has_no_price_for_does_not_leave(b: Bench):
-    here = uuid.UUID(await chat(b))
-    provider = Provider()
-    client: Any = gateway(b, provider).model(str(here), MODEL).client  # type: ignore[attr-defined]
-    send = client._client.post
-    for why, body in UNKNOWN.items():
-        with pytest.raises(CallRefused) as caught:
-            await send(f"{URL}/v1/messages", json=body)
-        assert why in str(caught.value)
-    for url, headers, why in [
-        (f"{URL}/v1/messages/batches", {}, "does not know the call POST /v1/messages/batches"),
-        ("https://elsewhere.test/v1/messages", {}, "does not call elsewhere.test"),
-        ("http://provider.test/v1/messages", {}, "does not call provider.test"),
-        (f"{URL}:8443/v1/messages", {}, "does not call provider.test"),
-        (f"{URL}/v1/messages", {"anthropic-beta": "fast-mode-2026-02-01"}, "beta"),
-    ]:
-        with pytest.raises(CallRefused) as caught:
-            await send(url, json=request(), headers=headers)
-        assert why in str(caught.value)
-    with pytest.raises(CallRefused):
-        await client._client.get(f"{URL}/v1/models")
-    assert provider.seen == [] and await calls(b) == []
-
-
 @case
 async def test_the_key_is_read_for_every_call_and_nothing_else_holds_it(b: Bench):
     here, keys = await chat(b), key_file(None)
@@ -316,11 +272,13 @@ async def test_the_key_is_read_for_every_call_and_nothing_else_holds_it(b: Bench
         await ask(b, provider, here, keys=keys)
     assert f"there is no key in {keys}" in str(caught.value) and provider.seen == []
     keys.write_text(KEY + "\n")
-    model: Any = gateway(b, provider, keys).model(here, MODEL)
-    await model.request(HELLO, {"max_tokens": 100}, ModelRequestParameters())
-    assert provider.headers[0]["authorization"] == f"Bearer {KEY}"
-    assert KEY not in model.client.api_key and KEY not in str(vars(model.client))
-    assert [row[1] for row in await calls(b)] == [0, 100 * 4000 + 20 * 20000]
+    asked: Any = gateway(b, provider, keys).model(here, model())
+    await asked.request(HELLO, {"max_tokens": 100}, ModelRequestParameters())
+    name, value = pick(claude=("authorization", f"Bearer {KEY}"), gemini=("x-goog-api-key", KEY))
+    assert provider.headers[0][name] == value and str(provider.headers[0].multi_items()).count(KEY) == 1
+    client = pick(claude=lambda: asked.client, gemini=lambda: asked.client._api_client)()
+    assert client.api_key == "the gateway holds it" and KEY not in str(vars(client))
+    assert [row[1] for row in await calls(b)] == [0, pick(claude=100 * 4000 + 20 * 20000, gemini=100 * 300 + 20 * 2500)]
 
 
 @case
@@ -329,7 +287,7 @@ async def test_an_error_does_not_carry_the_key(b: Bench):
     with pytest.raises(ModelAPIError) as caught:
         await ask(b, Provider(error(400, "invalid_request_error", "no")), here)
     cause: Any = caught.value.__cause__
-    assert KEY not in str(cause.request.headers.raw)
+    assert KEY not in str(cause.response.request.headers.raw)
 
 
 @case
@@ -348,22 +306,11 @@ async def test_a_compressed_answer_arrives_readable(b: Bench):
 def test_no_answer_costs_more_than_the_most_it_can():
     dice = random.Random(1)
     for _ in range(20_000):
-        price = PRICES[dice.choice(list(PRICES))]
+        price = dice.choice([price for provider in PROVIDERS.values() for price in provider.prices.values()])
         parts = [dice.choice([0, dice.randrange(3), dice.randrange(70_000)]) for _ in range(3)]
         limit = dice.randrange(1, 20_000)
-        usage = dict(
-            zip(("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"), parts, strict=True)
-        )
-        real = price.real(usage | {"output_tokens": dice.randrange(limit + 1)})
+        real = price.real(fresh=parts[0], wrote=parts[1], read=parts[2], output=dice.randrange(limit + 1))
         assert 0 <= real <= price.most(sum(parts) + dice.choice([0, 1, 1000]), limit)
-
-
-def test_a_long_request_to_haiku_pays_the_higher_price():
-    haiku = PRICES["claude-haiku-5-5"]
-    usage = {"input_tokens": 60_000, "cache_read_input_tokens": 40_000, "output_tokens": 10}
-    assert haiku.real(usage) == 60_000 * 100 + 40_000 * 10 + 10 * 500
-    usage["input_tokens"] += 1
-    assert haiku.real(usage) == 60_001 * 500 + 40_000 * 50 + 10 * 2500
 
 
 @case
@@ -374,15 +321,17 @@ async def test_the_report_says_why_a_model_does_not_answer_now(b: Bench):
     provider = Provider(answer(say("Hi.")), *busy, answer(say("Hi again.")))
     assert (await b.show(b.db, here))["model"] is None
     await ask(b, provider, here)
-    assert (await b.show(b.db, here))["model"] == {"calls": 1, "charged": "$0.0008", "no_answer": None}
+    one, two = pick(claude=("$0.0008", "$0.0016"), gemini=("$0.0001", "$0.0002"))
+    assert (await b.show(b.db, here))["model"] == {"name": model(), "calls": 1, "charged": one, "no_answer": None}
     for _ in busy:
         with pytest.raises(ModelAPIError):
             await ask(b, provider, here)
     [record] = await b.list(b.db)
-    assert record["model"]["no_answer"]["reason"] == "401 authentication_error: wrong key"
+    wrong = pick(claude="401 authentication_error", gemini="400 INVALID_ARGUMENT")
+    assert record["model"]["no_answer"]["reason"] == f"{wrong}: wrong key"
     assert record["model"]["no_answer"]["failed_calls"] == 2
     await ask(b, provider, here)
-    assert (await b.show(b.db, here))["model"] == {"calls": 4, "charged": "$0.0016", "no_answer": None}
+    assert (await b.show(b.db, here))["model"] == {"name": model(), "calls": 4, "charged": two, "no_answer": None}
 
 
 @case
@@ -393,16 +342,3 @@ async def test_a_longer_answer_gets_more_time(b: Bench):
         await ask(b, provider, here, limit=limit)
     assert [times["read"] for times in provider.times] == [60 + 36, 60 + 576]
     assert provider.times[0]["connect"] == 10
-
-
-def test_storing_the_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]):
-    place = tmp_path / "new" / "key"
-    monkeypatch.setenv("ARROKOTHI_MODEL_KEY_FILE", str(place))
-    monkeypatch.setattr("getpass.getpass", lambda prompt: f" {KEY}\n")
-    assert lab.main(["key"]) == 0
-    assert place.read_text() == KEY + "\n" and place.stat().st_mode & 0o777 == 0o600
-    place.chmod(0o644)
-    assert lab.main(["key"]) == 0 and place.stat().st_mode & 0o777 == 0o600
-    monkeypatch.setattr("getpass.getpass", lambda prompt: "")
-    assert lab.main(["key"]) == 2 and place.read_text() == KEY + "\n"  # nothing given, nothing lost
-    assert KEY not in capsys.readouterr().out

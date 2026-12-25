@@ -32,6 +32,16 @@ def template():
     asyncio.run(_admin(f"drop database {name} with (force)"))
 
 
+@pytest.fixture(params=["claude", "gemini"])
+def played(request: pytest.FixtureRequest):
+    """For a module whose tests hold for every provider: the stand-in plays one after the other."""
+    import provider  # slow to import, so only for such a module
+
+    provider.use(request.param)
+    yield
+    provider.use("claude")
+
+
 @pytest.fixture
 def dsn(template: str):
     name = f"arrokothi_test_{uuid.uuid4().hex[:12]}"

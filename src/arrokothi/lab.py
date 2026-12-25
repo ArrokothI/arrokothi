@@ -1,7 +1,7 @@
 """Try the execution layer from a terminal: story S1, with a scripted agent or a real model.
 
-    arrokothi play                      play the visitor and the business owner yourself
-    arrokothi key                       store the key for a real model. It asks for it, and does not show it
+    arrokothi play [--model NAME]       play the visitor and the business owner yourself
+    arrokothi key gemini|claude         store your key for a real model. It asks for it, and does not show it
 
 The other commands do one thing each and print JSON. Tests use them.
 
@@ -21,10 +21,11 @@ ARROKOTHI_SEND_WITHIN (seconds after its admission in which a send may start),
 and what the email service promises: ARROKOTHI_EMAIL_SAME_KEY_ONCE=1 (a repeat with the same key sends
 once), ARROKOTHI_EMAIL_CAN_LOOK_UP=1 (it can be asked what it sent).
 
-ARROKOTHI_MODEL=claude-opus-5-6 puts a real model in the scripted agent's place, and this costs money.
-Its key is in the file ARROKOTHI_MODEL_KEY_FILE (~/.config/arrokothi/anthropic.key), never in a setting.
+ARROKOTHI_MODEL=gemini-3.5-flash-lite puts a real model in the scripted agent's place, as `--model` does. A
+conversation keeps the model that it started with.
 ARROKOTHI_SPENDING_CAP is the most that the model calls of one conversation may cost, in dollars (0.50).
-ARROKOTHI_MODEL_URL is where the provider answers.
+The key is in a file (~/.config/arrokothi/gemini.key or claude.key), never in a setting. For the provider of
+ARROKOTHI_MODEL, ARROKOTHI_MODEL_KEY_FILE names another file, and ARROKOTHI_MODEL_URL another address.
 """
 
 from __future__ import annotations
@@ -50,8 +51,9 @@ import asyncpg
 
 from .adapters.email import EmailAdapter
 from .agents.scripted import ScriptedLeadAgent
-from .errors import Refused
+from .errors import CallRefused, Refused
 from .gateway import spending
+from .gateway.prices import MODELS, PROVIDERS
 from .kernel import consent, effects, inspection, lifecycle, requests
 from .kernel.store import Db, connect, create_tables
 from .values import fingerprint
@@ -108,9 +110,10 @@ class Lab:
             "operations": [{"name": "send_email", "version": version, "fixed": {"to": RECIPIENT}, "approver": OWNER}],
         }
         self.model = env("ARROKOTHI_MODEL")
-        self.model_url = env("ARROKOTHI_MODEL_URL", "https://api.anthropic.com")
-        self.key_file = Path(env("ARROKOTHI_MODEL_KEY_FILE", "~/.config/arrokothi/anthropic.key")).expanduser()
+        self.gateways: dict[str, Any] = {}  # by provider, once one is needed
         if self.model:
+            if self.model not in MODELS:
+                raise Refused("invalid", f"the model {self.model} is not on the price list: {', '.join(MODELS)}")
             self.blueprint |= {
                 "runtime_contract": "agent/1",
                 "instructions": INSTRUCTIONS,
@@ -137,20 +140,44 @@ class Lab:
         if not self.model:
             return [ScriptedLeadAgent()]
         from .agents.loop import AgentLoop  # slow to import, so only where a model runs
-        from .gateway.anthropic import Gateway
 
-        gateway = Gateway(self.dsn, self.key_file, url=self.model_url)
-        return [ScriptedLeadAgent(), AgentLoop(gateway.model)]
+        self.gateway(MODELS[self.model])  # the same: better now than while something is being sent
+        return [ScriptedLeadAgent(), AgentLoop(self.model_for)]
 
-    def store_key(self, key: str) -> dict:
-        """Keep the model provider's key in a file that only this user can read."""
+    def model_for(self, execution: str, model: str) -> Any:
+        """The model that this conversation started with. Others may have started with other ones."""
+        if model not in MODELS:
+            raise CallRefused(f"the model {model} is not on the price list")
+        return self.gateway(MODELS[model]).model(execution, model)
+
+    def gateway(self, provider: str) -> Any:
+        if provider not in self.gateways:
+            if provider == "claude":
+                from .gateway.anthropic import Gateway
+            else:
+                from .gateway.google import Gateway
+            url = self.setting("ARROKOTHI_MODEL_URL", provider)
+            self.gateways[provider] = Gateway(self.dsn, self.key_file(provider), url=url)
+        return self.gateways[provider]
+
+    def setting(self, name: str, provider: str) -> str | None:
+        """A setting for the provider of ARROKOTHI_MODEL. It must not send one provider's key to another."""
+        return os.environ.get(name) if self.model and MODELS[self.model] == provider else None
+
+    def key_file(self, provider: str) -> Path:
+        own = self.setting("ARROKOTHI_MODEL_KEY_FILE", provider)
+        return Path(own or f"~/.config/arrokothi/{provider}.key").expanduser()
+
+    def store_key(self, provider: str, key: str) -> dict:
+        """Keep a model provider's key in a file that only this user can read."""
         if not key.strip():
             raise Refused("invalid", "no key was given, so nothing changed")
-        self.key_file.parent.mkdir(parents=True, exist_ok=True)
-        with open(os.open(self.key_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
+        place = self.key_file(provider)
+        place.parent.mkdir(parents=True, exist_ok=True)
+        with open(os.open(place, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
             os.fchmod(file.fileno(), 0o600)  # also when the file was there before
             file.write(key.strip() + "\n")
-        return {"key_file": str(self.key_file)}
+        return {"key_file": str(place)}
 
     async def setup(self) -> dict:
         server, _, name = self.dsn.rpartition("/")
@@ -248,6 +275,10 @@ def _parser() -> argparse.ArgumentParser:
         command = commands.add_parser(name)
         for field in fields:
             command.add_argument(field)
+        if name == "play":
+            command.add_argument("--model", type=str.lower, choices=list(MODELS))
+        if name == "key":
+            command.add_argument("provider", choices=list(PROVIDERS))
         if name == "new":
             command.add_argument("--deadline", type=float)
         if name == "work":
@@ -260,14 +291,26 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def choose_model(name: str) -> None:
+    """Set the model for this process and the ones that it starts."""
+    before = os.environ.get("ARROKOTHI_MODEL")
+    if before and MODELS.get(before) != MODELS[name]:  # these belong to another provider, which has another key
+        os.environ.pop("ARROKOTHI_MODEL_KEY_FILE", None)
+        os.environ.pop("ARROKOTHI_MODEL_URL", None)
+    os.environ["ARROKOTHI_MODEL"] = name
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s", stream=sys.stderr)
     try:
         if args.command == "play":
+            if args.model:
+                choose_model(args.model)
             asyncio.run(_play())
         elif args.command == "key":
-            print(json.dumps(Lab().store_key(getpass.getpass("Paste the key and press Enter (it is not shown): "))))
+            key = getpass.getpass(f"Paste your {args.provider} key and press Enter (it is not shown): ")
+            print(json.dumps(Lab().store_key(args.provider, key)))
         else:
             print(json.dumps(asyncio.run(_command(Lab(), args)), ensure_ascii=False))
     except Refused as refusal:
@@ -289,7 +332,8 @@ You are also the business owner, and you can break things:
   /lose    let the service send the next email but lose its answer
   /resolve it happened | the service rejected it | nobody can tell
   /show    the whole record    /cancel  end the conversation
-  /new     a new conversation  /help    this text        /quit"""
+  /new     a new conversation  /last    go on with the last one that has not ended
+  /help    this text           /quit"""
 
 
 class _Play:
@@ -300,12 +344,12 @@ class _Play:
         os.environ["ARROKOTHI_EMAIL_URL"] = f"http://127.0.0.1:{port}"
         os.environ.setdefault("ARROKOTHI_EMAIL_TIMEOUT", "2")
         os.environ.setdefault("ARROKOTHI_DATABASE", "postgresql://postgres:dev@127.0.0.1:54330/arrokothi_play")
+        self.lab = Lab()
         fake = Path(__file__).parents[2] / "tests/fakes/email/fake_email.py"
         self.email = subprocess.Popen(
             [sys.executable, str(fake), "--port", str(port), "--db", ":memory:", "--quiet"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )  # fmt: skip
-        self.lab = Lab()
         self.work: subprocess.Popen[bytes] | None = None
         self.execution: str | None = None
         self.seen, self.told = 0, ""
@@ -332,6 +376,13 @@ class _Play:
         self.work.wait()
         return "Killed. Nothing runs now. What was accepted is in the database."
 
+    async def last(self, db: Db) -> dict | None:
+        """The newest conversation that has not ended, apart from the one on the screen."""
+        for record in await self.lab.list(db):
+            if record["state"] in ("READY", "RUNNING", "WAITING") and record["id"] != self.execution:
+                return record
+        return None
+
     async def news(self, db: Db) -> None:
         """Print what is new, until nothing happens for a moment. A model that thinks is something happening."""
         quiet = 0
@@ -350,7 +401,7 @@ class _Play:
                 tried = last["certainty"] != "no attempt"
                 told += f", email: {last['certainty'] if tried else last['disposition']}"
             if model := record["model"]:
-                told += f", model calls: {model['calls']} for {model['charged']}"
+                told += f", {model['name']}: {model['calls']} call{'s'[: model['calls'] != 1]} for {model['charged']}"
                 if problem := model["no_answer"]:
                     again = ", and is asked again" if self.runs() else ""
                     told, thinks = f"{told}. The model does not answer{again}: {problem['reason']}", False
@@ -403,6 +454,11 @@ class _Play:
             case "/new":
                 self.execution, self.told = None, ""
                 return "Type the visitor's first message."
+            case "/last":
+                if (last := await self.last(db)) is None:
+                    return "There is no other conversation that has not ended."
+                self.execution, self.seen, self.told = last["id"], 0, ""
+                return "What the agent said so far:"
             case _:
                 return _HELP
 
@@ -414,6 +470,8 @@ async def _play() -> None:
         print(_HELP)
         print(play.start())
         async with play.lab.database() as db:
+            if await play.last(db):
+                print("Your last conversation has not ended. /last goes on with it.")
             while True:
                 try:
                     line = (await asyncio.to_thread(input, "> ")).strip()

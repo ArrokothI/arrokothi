@@ -1,4 +1,8 @@
-"""A stand-in for Anthropic's Messages API inside the test's own process, and a chat agent that talks to it."""
+"""A stand-in for a model provider inside the test's own process, and a chat agent that talks to it.
+
+It plays Claude or Gemini, as `use` says. The tests write answers and read requests in the words of Claude's API. For
+Gemini, `gemini.py` translates both, so what passes through the gateway is what the real one takes and gives.
+"""
 
 from __future__ import annotations
 
@@ -15,19 +19,45 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import gemini
 import httpx2
 from bench import Bench
 
 from arrokothi.agents.loop import AgentLoop
-from arrokothi.gateway.anthropic import Gateway
+from arrokothi.gateway import anthropic, base, google
+from arrokothi.gateway.prices import PROVIDERS, Price
 from arrokothi.kernel import effects
 from arrokothi.values import canonical
 from arrokothi.worker import Worker
 
 KEY, URL = "sk-test-0123456789", "https://provider.test"
 MODEL = "claude-opus-5-6"
+MODELS = {"claude": MODEL, "gemini": "gemini-3.5-flash-lite"}
+_plays = "claude"
 _numbers = itertools.count(1)
 _files = tempfile.TemporaryDirectory()
+
+
+def use(name: str) -> None:
+    global _plays
+    _plays = name
+
+
+def plays() -> str:
+    return _plays
+
+
+def model() -> str:
+    return MODELS[_plays]
+
+
+def price() -> Price:
+    return PROVIDERS[_plays].prices[model()]
+
+
+def pick(*, claude: Any, gemini: Any) -> Any:
+    """What differs between the two: prices, and the words of an error."""
+    return claude if _plays == "claude" else gemini
 
 
 def say(text: str) -> dict:
@@ -45,7 +75,7 @@ def think() -> dict:
 def answer(*blocks: dict, stop: str | None = None, **usage: int) -> httpx2.Response:
     stop = stop or ("tool_use" if any(block["type"] == "tool_use" for block in blocks) else "end_turn")
     content = {
-        "id": f"msg_{next(_numbers)}", "type": "message", "role": "assistant", "model": MODEL,
+        "id": f"msg_{next(_numbers)}", "type": "message", "role": "assistant", "model": model(),
         "content": list(blocks), "stop_reason": stop, "stop_sequence": None,
         "usage": {"input_tokens": 100, "output_tokens": 20} | usage,
     }  # fmt: skip
@@ -65,17 +95,30 @@ class Provider(httpx2.AsyncBaseTransport):
 
     def __init__(self, *answers: Any) -> None:
         self.answers = list(answers)
+        self.plays = plays()
         self.seen: list[dict] = []
+        self.sizes: list[int] = []  # of the same requests, in bytes as they were sent
         self.headers: list[httpx2.Headers] = []
         self.times: list[Any] = []
         self.wrote: dict[str, tuple[Any, str]] = {}  # by conversation: its answer, and the instructions it had
 
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         body = json.loads(await request.aread())
+        if self.plays == "claude":
+            signed = request.headers.get("authorization") == f"Bearer {KEY}" and "x-api-key" not in request.headers
+            return await self.reply(request, body, signed)
+        signed = request.headers.get("x-goog-api-key") == KEY and "authorization" not in request.headers
+        wrong = signed and gemini.wrong(body)
+        if wrong:
+            return gemini.answer(error(400, "invalid_request_error", wrong))
+        return gemini.answer(await self.reply(request, gemini.request(request.url.path, body), signed))
+
+    async def reply(self, request: httpx2.Request, body: dict, signed: bool) -> httpx2.Response:
         self.seen.append(body)
+        self.sizes.append(len(request.content))
         self.headers.append(request.headers)
         self.times.append(request.extensions.get("timeout"))
-        if request.headers.get("authorization") != f"Bearer {KEY}" or "x-api-key" in request.headers:
+        if not signed:
             return error(401, "authentication_error", "invalid API key")
         if wrong := self.wrong(body):
             return error(400, "invalid_request_error", wrong)
@@ -114,8 +157,8 @@ class Provider(httpx2.AsyncBaseTransport):
         return None
 
     def stale(self, body: dict) -> list[str]:
-        """Thinking that the model did under other instructions or with other tools. The real one refuses it."""
-        messages = body["messages"]
+        """Thinking that the model did under other instructions or with other tools. The real Claude refuses it."""
+        messages = body["messages"] if self.plays == "claude" else []
         return [
             f"messages.{i}.content.{j}"
             for i, message in enumerate(messages)
@@ -172,8 +215,9 @@ def key_file(key: str | None = KEY) -> Path:
     return path
 
 
-def gateway(b: Bench, provider: Provider, keys: Path | None = None) -> Gateway:
-    return Gateway(b.dsn, keys or key_file(), url=URL, wire=provider)
+def gateway(b: Bench, provider: Provider, keys: Path | None = None) -> base.Gateway:
+    kind = anthropic.Gateway if provider.plays == "claude" else google.Gateway
+    return kind(b.dsn, keys or key_file(), url=URL, wire=provider)
 
 
 async def blueprint(
@@ -184,7 +228,7 @@ async def blueprint(
     content = {
         "runtime_contract": AgentLoop.contract,
         "instructions": "Collect a lead.",
-        "model": {"name": MODEL, "max_tokens": 1000, "effort": "low"},
+        "model": {"name": model(), "max_tokens": 1000, "effort": "low"},
         "operations": [use | ({"approver": approver} if approver else {})],
         "spending_cap_usd": cap,
     } | more

@@ -29,6 +29,7 @@ from pydantic_ai.exceptions import (
     ModelRequestTimeout,
     ModelServerError,
     ModelUnavailableError,
+    UnexpectedModelBehavior,
     UserError,
 )
 from pydantic_ai.messages import (
@@ -54,7 +55,7 @@ from ..values import accept, misfit
 log = logging.getLogger("arrokothi.agent")
 
 MODEL_CALLS = 8  # in one Activation. Then its work is accepted, and a new Activation goes on from there
-WRONG_CALLS = 3  # how often in a row the model may call a tool wrongly
+WRONG_CALLS = 3  # how often in a row the model may call a tool wrongly, or give a garbled answer
 TAKE_BACK = "take_back"
 
 _RULES = """How your tools work:
@@ -398,15 +399,24 @@ class _Patient(WrapperModel):
         self, messages: list[ModelMessage], model_settings: ModelSettings | None,
         model_request_parameters: ModelRequestParameters,
     ) -> ModelResponse:  # fmt: skip
-        pause = self.first_pause
+        pause, garbled = self.first_pause, 0
         while True:
             try:
-                return await super().request(messages, model_settings, model_request_parameters)
+                response = await super().request(messages, model_settings, model_request_parameters)
             except ModelAPIError as error:
-                wait = self._wait(error, pause)
+                wait, why = self._wait(error, pause), _why(error)
                 if wait is None:
                     raise
-                log.warning("a model call failed, trying again in %.0f s: %s", wait, _why(error))
+            else:
+                if response.finish_reason not in (None, "error"):
+                    return response
+                # Such as a tool call that came out broken. What is left of it, often nothing, would pass as all
+                # that the model had to say, and the request it meant to make would be lost.
+                garbled, wait = garbled + 1, pause
+                why = f"the model's answer was garbled ({(response.provider_details or {}).get('finish_reason')})"
+                if garbled > WRONG_CALLS:
+                    raise UnexpectedModelBehavior(f"{why}, {garbled} times")
+            log.warning("a model call failed, trying again in %.0f s: %s", wait, why)
             await asyncio.sleep(wait)
             pause = min(pause * 2, self.longest_pause)
 

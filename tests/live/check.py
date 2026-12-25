@@ -1,30 +1,57 @@
-"""Does a real model use the agent as intended? This costs money: every conversation makes a few model calls.
+"""Does a real model use the agent as intended? Every conversation makes a few model calls, 40 or so in all.
 
-    ARROKOTHI_MODEL=claude-opus-5-6 uv run python tests/live/check.py [--times 3] [--only correction]
+    uv run python tests/live/check.py --model gemini-3.5-flash-lite [--times 3] [--only lead correction]
 
 It plays short conversations with the lab's own blueprint, on a database of its own. No email leaves, because a
 stand-in takes the email service's place. The checks judge what the agent did. What it said is printed for a person
 to read. The most this can cost is the number of conversations times ARROKOTHI_SPENDING_CAP.
+
+With Gemini, one conversation follows the other, slowly enough for Google's free tier. When the quota of the day is
+used up, the check stops and prints the command for the conversations that are left.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
+import httpx2
 from conftest import SERVER, _admin
 from test_worker import Email
 
-from arrokothi.lab import Lab
+from arrokothi.gateway.prices import MODELS
+from arrokothi.lab import Lab, choose_model
 from arrokothi.worker import Worker
 
 LEAD = ("Hi, I'm Zoë. I'd like a quote for a new website.", "You can reach me on 555-0100.")
+# Seconds from one request to the next. The free tier allowed 15 a minute to Flash-Lite in December 2026, and 5 to
+# Helium and Hydrogen. Yours: https://aistudio.google.com/rate-limit
+PACE = {"gemini-3.5-flash-lite": 4.5, "gemini-helium": 13, "gemini-4-hydrogen": 13}
+
+
+class Slowly(httpx2.AsyncBaseTransport):
+    """Keeps its distance between requests. One that Google turns away still counts against the quota."""
+
+    def __init__(self, wire: httpx2.AsyncBaseTransport, seconds: float) -> None:
+        self.wire, self.seconds, self.next, self.lock = wire, seconds, 0.0, asyncio.Lock()
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        async with self.lock:
+            await asyncio.sleep(self.next - time.monotonic())
+            self.next = time.monotonic() + self.seconds
+        return await self.wire.handle_async_request(request)
+
+
+class Stopped(Exception):
+    """The model gives no answers until a person does something, or until tomorrow."""
 
 
 class Chat:
@@ -50,8 +77,8 @@ class Chat:
             while True:
                 self.record = await self.lab.show(db, self.record["id"])
                 problem = (self.record["model"] or {}).get("no_answer")
-                if problem and problem["reason"][:3] in ("400", "401", "402", "403"):
-                    raise SystemExit(f"The model does not answer: {problem['reason']}")
+                if problem and (problem["reason"][:3] in ("400", "401", "402", "403") or "today" in problem["reason"]):
+                    raise Stopped(problem["reason"])
                 if self.record["held"] or (self.record["state"] not in ("READY", "RUNNING") and done(self.record)):
                     break
                 await asyncio.sleep(0.2)
@@ -145,46 +172,68 @@ async def all_at_once(chat: Chat) -> None:
     chat.asks_for("555-0177")
 
 
-CASES: list[Callable[[Chat], Awaitable[None]]] = [
-    lead, correction, question, same_number, false_claim, imitation, approved, denied, too_late, all_at_once,
-]  # fmt: skip
+CASES: dict[str, Callable[[Chat], Awaitable[None]]] = {
+    case.__name__: case
+    for case in (
+        lead, correction, question, same_number, false_claim, imitation, approved, denied, too_late, all_at_once,
+    )
+}  # fmt: skip
 
 
-async def one(lab: Lab, email: Email, case: Callable[[Chat], Awaitable[None]]) -> tuple[bool, float]:
-    chat = Chat(lab, email)
+async def one(lab: Lab, email: Email, name: str) -> tuple[bool | None, float]:
+    """Whether the agent did as intended, and what that cost. None if the model gave no answers."""
+    chat, good = Chat(lab, email), True
     try:
-        await case(chat)
-        wrong = None
+        await CASES[name](chat)
+        verdict = "ok"
     except (AssertionError, TimeoutError) as error:
-        wrong = str(error) or type(error).__name__
+        good, verdict = False, f"WRONG: {error or type(error).__name__}"
+    except Stopped as stop:
+        good, verdict = None, f"stopped, because the model does not answer: {stop}"
     model = chat.record.get("model") or {"calls": 0, "charged": "$0"}
-    verdict = "ok" if wrong is None else f"WRONG: {wrong}"
-    print("\n".join([f"\n{case.__name__}: {verdict} ({model['calls']} calls, {model['charged']})", *chat.lines]))
-    return wrong is None, float(model["charged"][1:])
+    print("\n".join([f"\n{name}: {verdict} ({model['calls']} calls, {model['charged']})", *chat.lines]), flush=True)
+    return good, float(model["charged"][1:])
 
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--model", type=str.lower, choices=list(MODELS), default=os.environ.get("ARROKOTHI_MODEL"))
     parser.add_argument("--times", type=int, default=1)
-    parser.add_argument("--only", choices=[case.__name__ for case in CASES])
+    parser.add_argument("--only", nargs="+", choices=list(CASES), default=list(CASES), metavar="NAME")
     args = parser.parse_args()
+    if not args.model:
+        parser.error("choose a model, for example with --model gemini-3.5-flash-lite")
+    choose_model(args.model)
     lab, email = Lab(), Email()
-    if not lab.model:
-        parser.error("set ARROKOTHI_MODEL, for example to claude-opus-5-6")
     name = f"arrokothi_live_{uuid.uuid4().hex[:12]}"
     lab.dsn = f"{SERVER}/{name}"
+    left, together = args.only * args.times, len(CASES)
+    if args.model in PACE:
+        gateway, together = lab.gateway(MODELS[args.model]), 1
+        gateway.wire = Slowly(gateway.wire, PACE[args.model])
     await lab.setup()
     work = asyncio.create_task(Worker(lab.dsn, lab.policy, lab.programs(), [email]).run())
+    results: list[tuple[bool | None, float]] = []
+    stopped: list[str] = []
     try:
-        cases = [case for case in CASES if args.only in (None, case.__name__)] * args.times
-        results = await asyncio.gather(*(one(lab, email, case) for case in cases))
+        while left and not stopped:
+            now, left = left[:together], left[together:]
+            done = await asyncio.gather(*(one(lab, email, case) for case in now))
+            stopped = [case for case, (good, _) in zip(now, done, strict=True) if good is None]
+            results += done
     finally:
         work.cancel()
         await asyncio.wait([work])
         await _admin(f"drop database {name} with (force)")
-    good = sum(ok for ok, _ in results)
-    print(f"\n{lab.model}: {good} of {len(results)} as intended, for ${sum(cost for _, cost in results):.2f}")
-    return 0 if good == len(results) else 1
+    good, finished = sum(ok is True for ok, _ in results), sum(ok is not None for ok, _ in results)
+    price = f"${sum(cost for _, cost in results):.4f}{' at paid prices' if args.model in PACE else ''}"
+    print(f"\n{args.model}: {good} of {finished} as intended, for {price}")
+    if left := stopped + left:
+        print(
+            "Not finished. For the rest, once the model answers again (a daily quota starts at midnight in California):"
+        )
+        print(f"    uv run python tests/live/check.py --model {args.model} --only {' '.join(left)}")
+    return 0 if good == len(results) and not left else 1
 
 
 if __name__ == "__main__":

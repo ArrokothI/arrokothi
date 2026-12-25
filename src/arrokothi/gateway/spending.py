@@ -94,8 +94,8 @@ async def settle(db: Db, call: uuid.UUID, *, cost: int | None, written: int = 0,
 async def report(db: Db, executions: Sequence[str]) -> dict[str, dict[str, Any]]:
     """For the people who run the deployment: what each Execution spent, and why its model does not answer now."""
     rows = await db.fetch(
-        "select s.execution, s.charged, count(c.id) calls, f.times, f.since, f.reason from spending s "
-        "join execution e on e.id = s.execution left join model_call c on c.execution = s.execution "
+        "select s.execution, s.charged, max(c.model) model, count(c.id) calls, f.times, f.since, f.reason "
+        "from spending s join execution e on e.id = s.execution left join model_call c on c.execution = s.execution "
         "left join lateral ("
         "  select count(*) times, min(b.sent_at) since, (array_agg(b.detail order by b.position desc))[1] reason "
         "  from model_call b where b.execution = s.execution and b.state = 'failed' and e.state = 'RUNNING' "
@@ -106,6 +106,7 @@ async def report(db: Db, executions: Sequence[str]) -> dict[str, dict[str, Any]]
     )
     return {
         str(row["execution"]): {
+            "name": row["model"],
             "calls": row["calls"],
             "charged": dollars(row["charged"]),
             "no_answer": None
