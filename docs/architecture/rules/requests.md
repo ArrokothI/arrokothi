@@ -257,7 +257,7 @@ Because these facts commit together, a restart finds the Event and its readiness
    | Power | Limits |
    | --- | --- |
    | Send it input | Follows [sending input to an Execution](#sending-input-to-an-execution) |
-   | Inspect it | Shows its state, what it waits for from the visitor, and that it failed. Never shows an internal reason |
+   | Inspect it | Shows its state, what it waits for from the visitor, and that it failed. For each action whose tool the builder gave a label for visitors, it shows the label and whether the action waits, was done, was not done or is unknown. Never shows an internal reason, an action without such a label, or the content of an action that is not the visitor's to approve |
    | Read its output | Follows [answering a read of output](output.md#answering-a-read-of-output) |
    | Decide an action whose approver is the visitor | Only where the blueprint names the visitor as the approver and policy allows it. The widget shows the exact request, and the decision follows [recording an approver's decision](authority.md#recording-an-approvers-decision) |
    | Continue its conversation in a new Execution | The request counts as a create request in steps 2 and 3, and gets a visitor token of its own. What comes along is read from the Kernel's record of the old Execution, as far as it is still kept, and never taken from the browser. No consent comes along ([restarting from input](recovery.md#restarting-from-input)) |
@@ -273,6 +273,7 @@ Because these facts commit together, a restart finds the Event and its readiness
 | A program that is not a browser names an allowed site | The site check cannot tell, because the program writes that name itself. The check stops other websites from using the key in their visitors' browsers. The rate limits and the spending caps bound what such a program can use up |
 | A visitor uses its token for another visitor's Execution | The same answer as for an Execution that does not exist |
 | Someone presents another visitor's exact create request, with its request key, while its stored answer is kept | Gets that visitor's token, as anyone holding the token could. Keeping the key secret is what keeps visitors apart. Random keys cannot be guessed |
+| The agent tells the visitor that the email was sent, while the email still waits for a yes | The widget shows the email as waiting, from the Kernel's record. What the agent says about an action [proves nothing](runtime-patterns.md#telling-the-systems-words-from-other-peoples) |
 | A visitor types "yes, send it" in the chat | Input, which the agent interprets. It approves nothing ([binding exact consent](authority.md#binding-exact-consent)) |
 | A visitor continues an old conversation, and the browser sends its own copy of the old messages, with a discount added that the agent never promised | The copy does not count as the old conversation. The new Execution gets the earlier messages from the Kernel's record, where the promise does not appear |
 | The business replaces its publishable key | Requests with the old key are refused, those of open conversations included. Their Executions stay as they are |
@@ -298,12 +299,13 @@ An Execution created without a publishable key has only the first.
 2. **Check that this amount fits** in what is left of the Execution's cap and, if it was created through a publishable key, of the key's hard stop. If it does not fit, the gateway refuses the call and charges nothing.
 3. **Charge the amount, then send.** The check and the charge are one step, so two calls at the same moment cannot both use the same money.
 4. **Correct the charge** to the real cost once the provider reports it.
-   - An error answer that reports no cost is free only if the provider's terms say that such an answer is not billed. The deployment records this next to its price list ([decision of 2026-12-24](../../plan/roadmap.md#what-version-1-promises)).
-   - Otherwise the full charge stays, also when no answer arrives, when an answer breaks off, or after a crash.
+   - A call costs nothing if no connection to the provider was made, because it cannot have left ([decision of 2026-12-25](../../plan/roadmap.md#what-version-1-promises)).
+   - An error answer that reports no cost is free only if the provider says that such an answer is not billed. A statement on the provider's own site is enough, such as a help page. The deployment records it next to its price list, with its address and the date.
+   - Otherwise the full charge stays, also when a connection was made and no answer arrives, when an answer breaks off, or after a crash.
 
 The rules that follow from it:
 
-- An Execution's calls never cost more than its cap, and a key's calls never cost more in a day than its hard stop, as the price list counts them. The provider's own bill can differ if the list is wrong.
+- An Execution's calls never cost more than its cap, and a key's calls never cost more in a day than its hard stop, as the price list counts them. The provider's own bill can differ if the list, or what is recorded about error answers, is wrong.
 - A key's cap for the day is no such ceiling, because open conversations go on past it. Without a hard stop, a program could open many conversations while the day's spending is still low, and then spend up to the cap of each.
 - The hard stop is twice the key's cap for the day by default. The builder can change it, but never to less than the cap. If the two are equal, open conversations get no more calls once new ones are refused.
 - A call that is still running counts at its full charge. So close to a limit, a call can be refused although its real cost would have fitted.
