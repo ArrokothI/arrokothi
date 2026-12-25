@@ -8,7 +8,7 @@ For the docs planner and the owner to decide. Until then the code follows the re
 
 **Recommendation, which the owner accepted on 2026-12-25 with the plan of milestone 3.** A private link, as in Jupyter, with no accounts and no passwords. The program makes a random key, keeps it in a file that only its user can read, and prints a link that ends in it. Whoever has the link is the one caller, the business owner. The service answers only on the computer that it runs on.
 
-**What speaks against it.** Whoever has the link can act as the owner. A second person needs a key of their own, and a service on a network needs encryption and a real sign-in. Both can come later without a change to the functions, because [service/door.py](service/door.py) is the only file that knows how a person signs in.
+**What speaks against it.** Whoever has the link can act as the owner. An open page sends the key to whatever answers on its port, so a program that takes the port of a stopped service learns it. Signing every request would prevent that, and is not worth it for a page on one's own computer. A second person needs a key of their own, and a service on a network needs encryption and a real sign-in. Both can come later without a change to the functions, because [service/door.py](service/door.py) is the only file that knows how a person signs in.
 
 **What is still open.** Where the rule goes, and its wording.
 

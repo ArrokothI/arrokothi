@@ -141,6 +141,7 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 
 - In the terminal commands, callers are plain names that this process trusts. Over HTTP there is one caller: whoever has the private link acts as the business owner, and plays the visitor too.
 - The web service answers only on the computer that it runs on. It has no encryption of its own and no limit on the number of requests, so do not put it on a network.
+- The key of the private link stays valid until you delete its file, and your browser may keep the link in its history. An open page sends the key to whatever answers on its port. So if the service is stopped and another program takes that port, close the page and delete the key file.
 - Whoever can write to the database can change the record, a yes included. The Docker command above opens it to every program on this computer, with a password that everyone knows. That is for trying things out only.
 - An open stream looks for news four times a second. That is enough for a few people, and too much for thousands.
 - The page lists the 30 newest conversations. Whatever waits for you is in the inbox, however old it is.
