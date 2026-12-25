@@ -198,7 +198,7 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 - Whoever can write to the database can change the record, a yes included. The Docker command above opens it to every program on this computer, with a password that everyone knows. That is for trying things out only.
 - An open stream looks for news four times a second. That is enough for a few people, and too much for thousands.
 - The page lists the 30 newest conversations. The inbox shows every request for your yes, however old it is. Of the conversations with an action whose result nobody knows it shows ten at a time, and the same number of those on hold. It says when there are more.
-- The page was tried by hand in a Chromium browser only. The automatic tests check its words and its clicks with a small stand-in for a browser, which knows nothing about layout.
+- Both pages were tried by hand in a Chromium browser, and with one conversation in Safari's engine on a Mac. Nobody has tried Firefox or a real phone yet. The automatic tests check words and clicks with a small stand-in for a browser, which knows nothing about layout.
 - The worker that sends and the Kernel share one process and one database user.
 - Some services treat repeats with the same key as one request, but only for a time. A send may start at most 60 seconds after its admission (`ARROKOTHI_SEND_WITHIN`), and no retry is admitted when less than that plus the email timeout is left. One case remains, and the owner accepted it on 2026-12-24: a send that starts in time and still arrives too late can become a second email.
 - A send that did not start in time goes again by itself, under the same yes, because nothing was sent.
