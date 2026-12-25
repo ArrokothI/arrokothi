@@ -2,6 +2,7 @@ import { argumentsOf, brief, events, exact, outcome, standing, text, timeline } 
 const KEY = /^#([A-Za-z0-9_-]{43})$/;
 const LOOK_AGAIN = 2000; // milliseconds, for the inbox and the list. The open conversation has a stream
 const REST = 700; // milliseconds in which a button that has just come or moved takes no click
+const MOST = 10; // conversations with a result that nobody knows, in the inbox at the same time
 // ------------------------------------------------------------------------------ asking
 class Refusal extends Error {
 }
@@ -107,6 +108,7 @@ let record = null; // what the Kernel last said about it
 let sending = null; // a message that is not confirmed yet
 let blueprint = "";
 let following = null;
+let uncertain = []; // the conversations in the inbox with a result that nobody knows
 let loading = false;
 let again = false;
 /** Ask for everything on the screen, and draw it. */
@@ -136,15 +138,18 @@ async function load() {
     const shown = open;
     const list = await ask("execution.list", { limit: 30 }); // alone, because the program may be down
     const [unknown, waiting, found, emails] = await Promise.all([
-        ask("execution.list", { limit: 10, unknown: true }),
+        ask("execution.list", { limit: MOST + 1, unknown: true }),
         ask("approval.list", {}),
         shown === null ? null : ask("execution.inspect", { execution_id: shown }),
         $("emails").hidden ? null : request("GET", "/lab/emails").then((reply) => reply.json()),
     ]);
-    const records = await Promise.all(unknown.executions.map((each) => ask("execution.inspect", { execution_id: each.id })));
+    // The list begins with the newest. What is in the inbox already stays there, and is not pushed out by newer ones.
+    const all = [...new Set([...uncertain, ...unknown.executions.map((each) => each.id)])];
+    const records = await Promise.all(all.slice(0, MOST).map((id) => ask("execution.inspect", { execution_id: id })));
+    uncertain = records.filter((each) => each.actions.some(isUncertain)).map((each) => each.id);
     const names = new Map(list.executions.map((summary) => [summary.id, title(summary.first_input)]));
     drawList(list.executions);
-    drawInbox(waiting.approvals, records, names);
+    drawInbox(waiting.approvals, records, names, all.length > MOST);
     if (emails)
         drawEmails(emails.emails);
     if (shown === open) {
@@ -311,6 +316,8 @@ function drawRequest(request, fixed = []) {
     ]);
     return h("dl", {}, ...rows);
 }
+/** Whether somebody still has to find out if this happened. */
+const isUncertain = (action) => action.state === "unknown" && action.responsible === "execution";
 const settled = new Set(); // what the person has put away. A list that was asked for earlier may still name it
 let resting = 0;
 /**
@@ -318,7 +325,7 @@ let resting = 0;
  *
  * What is new goes to the end. What is no longer asked stays where it is, until the person puts it away.
  */
-function drawInbox(approvals, records, names) {
+function drawInbox(approvals, records, names, more) {
     const from = (id) => h("p", { className: "who" }, "From the conversation ", button(names.get(id) ?? "Show it", () => go(id), "link"));
     const items = [
         ...approvals.map((item) => ({
@@ -326,7 +333,7 @@ function drawInbox(approvals, records, names) {
             draw: () => drawApproval(item, from(item.request.execution_id)),
         })),
         ...records.flatMap((each) => each.actions
-            .filter((action) => action.state === "unknown" && action.responsible === "execution")
+            .filter(isUncertain)
             .map((action) => ({ key: `${action.id} ${action.disputed}`, draw: () => drawUnknown(action, from(each.id)) }))),
     ];
     const place = $("waiting");
@@ -345,8 +352,12 @@ function drawInbox(approvals, records, names) {
         node.querySelector(".buttons").replaceChildren(h("p", { textContent: "This is no longer asked. If the agent changed it, the new request is below." }), button("Put away", () => putAway(node)));
         rest();
     }
+    if ($("more").hidden === more) {
+        $("more").hidden = !more;
+        rest();
+    }
     $("nothing").hidden = place.children.length > 0;
-    document.title = items.length > 0 ? `(${items.length}) ArrokothI` : "ArrokothI";
+    document.title = items.length > 0 ? `(${items.length}${more ? "+" : ""}) ArrokothI` : "ArrokothI";
 }
 function putAway(node) {
     settled.add(node.dataset["key"]);

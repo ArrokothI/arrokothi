@@ -43,6 +43,7 @@ class Stand {
   querySelector(what) { return this.querySelectorAll(what)[0] ?? null; }
   setAttribute() {}
   focus() {}
+  reportValidity() { return true; }
   addEventListener(kind, listener, first) { assert.deepEqual([kind, first], ["click", true]); this.listeners.push(listener); }
   /** A mouse, a finger or a key: for a button, a browser makes a click of each. Who listens around it hears it first. */
   click() {
@@ -174,6 +175,42 @@ test("an argument's name is shown exactly, and cannot pass for one that the blue
     names.map((each) => [each.nodes[0], each.querySelectorAll(".fixed").length]),
     [["to", 1], ["subject", 0], ["to fixed by the blueprint", 0], ["note⟨U+202E⟩", 0]],
   );
+});
+
+test("a result that nobody knows stays in the inbox until it is settled, and the page says if there are more", async (t) => {
+  const open = Array.from({ length: 11 }, (_, i) => i + 1); // 1 is the oldest
+  const numberOf = (id) => Number(id.split("-")[1]);
+  const page = await load(t, {
+    "/v1/execution.list": ({ unknown, limit }) => ({
+      executions: unknown ? open.toReversed().slice(0, limit).map((n) => ({ id: `execution-${n}` })) : [],
+    }),
+    "/v1/execution.inspect": ({ execution_id }) => {
+      const n = numberOf(execution_id);
+      const state = open.includes(n) ? "unknown" : "done";
+      const action = { id: `action-${n}`, operation: "send_email", arguments: { subject: `Lead ${n}` }, attempts: [], disputed: false };
+      return { id: execution_id, actions: [{ ...action, state, responsible: "execution" }] };
+    },
+    "/v1/effect.resolve_unknown": ({ action_id }) => { open.splice(open.indexOf(numberOf(action_id)), 1); return {}; },
+  });
+  const inbox = () => page.cards().map((card) => (card.names.has("gone") ? "gone" : card.querySelector("dd").textContent));
+  const settle = async (n) => {
+    await page.pass(REST);
+    await page.press(page.cards()[inbox().indexOf(`Lead ${n}`)], "It happened");
+    await page.pass(LOOK_AGAIN);
+  };
+  const leads = (...numbers) => numbers.map((n) => `Lead ${n}`);
+  assert.deepEqual(inbox(), leads(11, 10, 9, 8, 7, 6, 5, 4, 3, 2));
+  assert.deepEqual([page.ids["more"].hidden, document.title], [false, "(10+) ArrokothI"]);
+  open.push(12);
+  await page.pass(LOOK_AGAIN);
+  assert.deepEqual(inbox(), leads(11, 10, 9, 8, 7, 6, 5, 4, 3, 2)); // a newer one has pushed none out
+  await settle(11);
+  assert.deepEqual(inbox(), leads(10, 9, 8, 7, 6, 5, 4, 3, 2, 12));
+  assert.equal(page.ids["more"].hidden, false);
+  await settle(10);
+  await page.pass(LOOK_AGAIN);
+  assert.deepEqual(inbox(), leads(9, 8, 7, 6, 5, 4, 3, 2, 12, 1)); // the oldest came up in the end
+  assert.deepEqual([page.ids["more"].hidden, document.title], [true, "(10) ArrokothI"]);
 });
 
 test("the second half of a double click does not end a conversation", async (t) => {
