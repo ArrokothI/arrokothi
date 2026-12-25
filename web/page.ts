@@ -6,7 +6,7 @@
  */
 import type { paths } from "./api.js";
 import { type Action, type Entry, type Execution, type Summary } from "./words.js";
-import { argumentsOf, brief, events, exact, outcome, standing, text, timeline } from "./words.js";
+import { argumentsOf, brief, events, exact, fromWebsite, outcome, standing, text, timeline } from "./words.js";
 
 type NameOf<Path> = Path extends `/v1/${infer Name}` ? Name : never;
 type Name = NameOf<keyof paths>;
@@ -217,7 +217,8 @@ function drawList(summaries: Summary[]): void {
 
 function drawEntry(entry: Entry): HTMLElement {
   if (entry.who !== "record") {
-    const who = entry.who === "you" ? "You, as a visitor" : "The agent";
+    const visitor = record !== null && fromWebsite(record) ? "The visitor" : "You, as a visitor";
+    const who = entry.who === "you" ? visitor : "The agent";
     return h(
       "div", { className: `said ${entry.who}` },
       small(`${who}, ${time(entry.at)}`),
@@ -253,7 +254,7 @@ function drawChat(): void {
   const model = record?.model;
   $("cost").textContent = model ? `${model.name ?? "The model"}, calls: ${model.calls}, counted as ${model.charged}` : "";
   $("end").hidden = record === null || !live;
-  $("form").hidden = !live || Boolean(record?.held);
+  $("form").hidden = !live || Boolean(record?.held) || (record !== null && fromWebsite(record)); // it is the visitor's
   const example = open === null ? "Hello, I am Zoe. I need a new website." : "Your next message, as the visitor";
   $<HTMLTextAreaElement>("text").placeholder = example;
   $<HTMLButtonElement>("send").disabled = sending !== null;

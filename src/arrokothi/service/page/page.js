@@ -1,4 +1,4 @@
-import { argumentsOf, brief, events, exact, outcome, standing, text, timeline } from "./words.js";
+import { argumentsOf, brief, events, exact, fromWebsite, outcome, standing, text, timeline } from "./words.js";
 const KEY = /^#([A-Za-z0-9_-]{43})$/;
 const LOOK_AGAIN = 2000; // milliseconds, for the inbox and the list. The open conversation has a stream
 const REST = 700; // milliseconds in which a button that has just come or moved takes no click
@@ -180,7 +180,8 @@ function drawList(summaries) {
 }
 function drawEntry(entry) {
     if (entry.who !== "record") {
-        const who = entry.who === "you" ? "You, as a visitor" : "The agent";
+        const visitor = record !== null && fromWebsite(record) ? "The visitor" : "You, as a visitor";
+        const who = entry.who === "you" ? visitor : "The agent";
         return h("div", { className: `said ${entry.who}` }, small(`${who}, ${time(entry.at)}`), h("p", { className: "text", textContent: entry.text }));
     }
     const action = entry.action;
@@ -208,7 +209,7 @@ function drawChat() {
     const model = record?.model;
     $("cost").textContent = model ? `${model.name ?? "The model"}, calls: ${model.calls}, counted as ${model.charged}` : "";
     $("end").hidden = record === null || !live;
-    $("form").hidden = !live || Boolean(record?.held);
+    $("form").hidden = !live || Boolean(record?.held) || (record !== null && fromWebsite(record)); // it is the visitor's
     const example = open === null ? "Hello, I am Zoe. I need a new website." : "Your next message, as the visitor";
     $("text").placeholder = example;
     $("send").disabled = sending !== null;

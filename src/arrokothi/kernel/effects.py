@@ -85,13 +85,20 @@ async def declare_operation(db: Db, contract: Mapping[str, Any]) -> None:
 
 
 async def declare_definition(db: Db, name: str, content: Mapping[str, Any]) -> None:
-    """Store one blueprint version: its program, and the operations with their fixed arguments and approvers."""
+    """Store one blueprint version: its program, and its operations.
+
+    For each operation it can fix arguments, name the approver, and give a label under which a visitor sees the action.
+    """
     content = accept(dict(content))  # type: ignore[assignment]
     if not isinstance(content.get("runtime_contract"), str) or not isinstance(content.get("operations"), list):
         raise Refused("invalid", "a Definition names its runtime_contract and its operations")
     for use in content["operations"]:
-        if not {"name", "version"} <= set(use) <= {"name", "version", "fixed", "approver"}:
-            raise Refused("invalid", "an operation is given by name, version, fixed and approver")
+        if not {"name", "version"} <= set(use) <= {"name", "version", "fixed", "approver", "label"}:
+            raise Refused("invalid", "an operation is given by name, version, fixed, approver and label")
+        if "label" in use and not (isinstance(use["label"], str) and 0 < len(use["label"]) <= 100):
+            raise Refused("invalid", "a label for visitors is a text of 1 to 100 characters")
+        if use.get("approver") == consent.VISITOR and "label" not in use:
+            raise Refused("invalid", "what a visitor decides needs a label, or the visitor does not see it")
         if not await db.fetchval(
             "select true from operation where name = $1 and version = $2", use["name"], use["version"]
         ):

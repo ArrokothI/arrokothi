@@ -13,16 +13,18 @@ from decimal import Decimal, InvalidOperation
 from importlib.resources import files
 from typing import Any
 
-from ..errors import CallRefused
+from ..errors import CallRefused, Refused
 from ..kernel.store import Db, value
+from ..websites import SITE, Website
 
 log = logging.getLogger("arrokothi.gateway")
 
 DOLLAR = 10**9  # in nano-dollars
+TODAY = "(now() at time zone 'utc')::date"  # a website's day starts at 00:00 UTC
 
 
-def dollars(amount: int) -> str:
-    return f"${amount / DOLLAR:.4f}"
+def dollars(amount: int, places: int = 4) -> str:
+    return f"${amount / DOLLAR:.{places}f}"
 
 
 async def create_tables(db: Db) -> None:
@@ -45,8 +47,17 @@ async def _cap(db: Db, execution: uuid.UUID) -> int:
     return int(amount * DOLLAR)
 
 
+async def day_is_open(db: Db, website: Website) -> None:
+    """Refuse a new conversation once today's calls have cost the website's cap for a day."""
+    query = f"select charged from website_day where website = $1 and day = {TODAY}"
+    if (await db.fetchval(query, website.key) or 0) >= website.day_cap:
+        raise Refused("full", "no new conversations today: the website's cap for the day is reached")
+
+
 async def charge(db: Db, execution: uuid.UUID, call: uuid.UUID, model: str, most: Callable[[int], int]) -> None:
-    """Check that the call fits in what is left of the cap, and charge it, as one decision. Refused if not.
+    """Check that the call fits in what is left, and charge it, as one decision. Refused if it does not fit.
+
+    It has to fit in the Execution's cap and, if a website started the Execution, in that website's hard stop today.
 
     `most` says what it can cost, given how many tokens the model has written for this Execution so far.
     Charging the same call again changes nothing.
@@ -63,11 +74,36 @@ async def charge(db: Db, execution: uuid.UUID, call: uuid.UUID, model: str, most
                 f"the spending cap of {dollars(cap)} does not cover another model call: "
                 f"{dollars(spent['charged'])} is charged, and the call can cost {dollars(amount)}"
             )
+        site = await db.fetchrow(
+            "select w.key, w.hard_stop from website w join execution e on e.principal = $2 || w.key where e.id = $1",
+            execution, f"{SITE}:",
+        )  # fmt: skip
+        day = None
+        if site is not None:
+            today = await db.fetchrow(  # an update that changes nothing locks the row, and returns it
+                f"insert into website_day as d (website, day) values ($1, {TODAY}) "
+                "on conflict (website, day) do update set charged = d.charged returning day, charged",
+                site["key"],
+            )
+            assert today is not None
+            if today["charged"] + amount > site["hard_stop"]:
+                raise CallRefused(
+                    f"the website's hard stop of {dollars(site['hard_stop'])} a day does not cover another model call: "
+                    f"{dollars(today['charged'])} is charged today, and the call can cost {dollars(amount)}"
+                )
+            day = today["day"]
+            await _count(db, site["key"], day, amount)
         await db.execute("update spending set charged = charged + $2 where execution = $1", execution, amount)
         await db.execute(
-            "insert into model_call (id, execution, model, charged) values ($1, $2, $3, $4)",
-            call, execution, model, amount,
+            "insert into model_call (id, execution, model, charged, website, day) values ($1, $2, $3, $4, $5, $6)",
+            call, execution, model, amount, site and site["key"], day,
         )  # fmt: skip
+
+
+async def _count(db: Db, website: str, day: Any, amount: int) -> None:
+    await db.execute(
+        "update website_day set charged = charged + $3 where website = $1 and day = $2", website, day, amount
+    )
 
 
 async def settle(db: Db, call: uuid.UUID, *, cost: int | None, written: int = 0, failure: str | None = None) -> None:
@@ -75,9 +111,10 @@ async def settle(db: Db, call: uuid.UUID, *, cost: int | None, written: int = 0,
     async with db.transaction():
         execution = await value(db, "select execution from model_call where id = $1", call)
         await db.execute("select 1 from spending where execution = $1 for update", execution)
-        charged = await db.fetchval("select charged from model_call where id = $1 and state = 'sent'", call)
-        if charged is None:
+        row = await db.fetchrow("select * from model_call where id = $1 and state = 'sent'", call)
+        if row is None:
             return
+        charged = row["charged"]
         real = charged if cost is None else cost
         if real > charged:
             log.error("model call %s cost %s, more than the most it could: %s", call, dollars(real), dollars(charged))
@@ -89,6 +126,8 @@ async def settle(db: Db, call: uuid.UUID, *, cost: int | None, written: int = 0,
             "update spending set charged = charged + $2, written = written + $3 where execution = $1",
             execution, real - charged, written,
         )  # fmt: skip
+        if row["day"] is not None:  # the day on which it was charged, also if that is over
+            await _count(db, row["website"], row["day"], real - charged)
 
 
 async def report(db: Db, executions: Sequence[str]) -> dict[str, dict[str, Any]]:

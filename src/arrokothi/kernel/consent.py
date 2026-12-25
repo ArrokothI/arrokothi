@@ -17,6 +17,7 @@ from .store import Db, Row, as_id, check_key, lock, record, remember, stored_ans
 from .waits import add_event
 
 POWERS = ("create", "input", "inspect", "cancel", "decide", "resolve")
+VISITOR = "visitor"  # the approver that a blueprint names if the visitor of the conversation decides
 
 
 @dataclass(frozen=True)
@@ -32,14 +33,33 @@ class Policy:
 # ------------------------------------------------------------------ who is asking
 
 
+def visitor_of(execution: str) -> str:
+    """The caller who holds the visitor token of this Execution. To every other Execution it is nobody."""
+    return f"{VISITOR}:{execution}"
+
+
+def role(caller: str) -> str:
+    """The name under which the policy knows a caller. A website's key and a visitor say after it which one they are."""
+    return caller.partition(":")[0]
+
+
 def check_scope(policy: Policy, caller: str, scope: str, power: str) -> None:
-    if power not in policy.powers.get(scope, {}).get(caller, ()):
+    if power not in policy.powers.get(scope, {}).get(role(caller), ()):
         raise Refused("not_allowed", f"{caller} may not {power} here")
+
+
+def everywhere(policy: Policy, caller: str, power: str) -> list[str]:
+    """The scopes in which this caller may do this to every Execution. For a visitor there is none."""
+    if role(caller) == VISITOR:
+        return []
+    return [scope for scope, powers in policy.powers.items() if power in powers.get(caller, ())]
 
 
 def reach(policy: Policy, caller: str, execution: Row | None, power: str) -> Row:
     """The Execution, if this caller may do this to it. A hidden one looks like one that does not exist."""
-    if execution is None or not policy.powers.get(execution["scope"], {}).get(caller):
+    if execution is None or not policy.powers.get(execution["scope"], {}).get(role(caller)):
+        raise Refused("not_found", "no such Execution")
+    if role(caller) == VISITOR and caller != visitor_of(str(execution["id"])):
         raise Refused("not_found", "no such Execution")
     check_scope(policy, caller, execution["scope"], power)
     return execution
@@ -79,7 +99,9 @@ def whose_turn(policy: Policy, scope: str, program: str, action: Row) -> str | N
     return action["approver"]
 
 
-def exact_request(execution: Row, action: uuid.UUID, contract: Mapping[str, Any], arguments: Any) -> dict:
+def exact_request(
+    execution: Mapping[str, Any] | Row, action: uuid.UUID, contract: Mapping[str, Any], arguments: Any
+) -> dict:
     """Everything a yes binds to, and everything the approver is shown."""
     return {
         "execution_id": str(execution["id"]),
@@ -104,32 +126,31 @@ async def given(db: Db, policy: Policy, scope: str, action: Row, approver: str |
     return row["id"]
 
 
+def shown(action: Row, program: str, contract: str, execution: Mapping[str, Any] | Row) -> dict:
+    """What an approver is shown of an action that waits."""
+    use = used(program, action["operation"], action["version"]) or {}
+    return {
+        "request": exact_request(execution, action["id"], json.loads(contract), json.loads(action["arguments"])),
+        "request_hash": action["request_hash"],
+        "fixed_arguments": sorted(use.get("fixed", {})),
+        "asked_at": action["created_at"].isoformat(),
+    }
+
+
 async def waiting(db: Db, policy: Policy, caller: str) -> list[dict]:
-    """The actions that wait for this caller's decision, each with its exact request."""
-    scopes = [scope for scope, powers in policy.powers.items() if "decide" in powers.get(caller, ())]
+    """The actions that wait for this caller's decision, each with its exact request. Not for a visitor's token."""
     rows = await db.fetch(
         "select a.*, e.scope, e.principal, o.contract, d.content from action a "
         "join execution e on e.id = a.execution join definition d on d.id = e.definition "
         "join operation o on o.name = a.operation and o.version = a.version "
         "where a.disposition = 'waiting for approval' and e.scope = any($1) order by a.position",
-        scopes,
+        everywhere(policy, caller, "decide"),
     )
-    result = []
-    for row in rows:
-        if whose_turn(policy, row["scope"], row["content"], row) != caller:
-            continue
-        fixed = (used(row["content"], row["operation"], row["version"]) or {}).get("fixed", {})
-        execution = {"id": row["execution"], "principal": row["principal"]}
-        contract, arguments = json.loads(row["contract"]), json.loads(row["arguments"])
-        result.append(
-            {
-                "request": exact_request(execution, row["id"], contract, arguments),  # type: ignore[arg-type]
-                "request_hash": row["request_hash"],
-                "fixed_arguments": sorted(fixed),
-                "asked_at": row["created_at"].isoformat(),
-            }
-        )
-    return result
+    return [
+        shown(row, row["content"], row["contract"], {"id": row["execution"], "principal": row["principal"]})
+        for row in rows
+        if whose_turn(policy, row["scope"], row["content"], row) == caller
+    ]
 
 
 async def decide(
@@ -148,7 +169,8 @@ async def decide(
         if action["approver"] is None and action["disposition"] == "refused":  # nobody was ever asked
             raise Refused("ended", f"this action was refused: {action['reason']}")
         program = await value(db, "select content from definition where id = $1", execution["definition"])
-        if whose_turn(policy, execution["scope"], program, action) != caller:
+        approver = role(caller)  # a visitor: of this Execution, or `reach` would have refused
+        if whose_turn(policy, execution["scope"], program, action) != approver:
             raise Refused("not_allowed", "this action is not yours to decide")
         first = await db.fetchrow("select * from consent where action = $1", action["id"])
         if first is None:
@@ -161,14 +183,14 @@ async def decide(
             await db.execute(
                 "insert into consent (id, action, approver, approved, request_hash, policy) "
                 "values ($1, $2, $3, $4, $5, $6)",
-                decision, action["id"], caller, approve, request_hash, policy.name,
+                decision, action["id"], approver, approve, request_hash, policy.name,
             )  # fmt: skip
-            await record(db, execution["id"], "decided", action=action_id, approver=caller, approved=approve)
-            tried, no = action["certainty"] != "no attempt", f"{caller} said no"
+            await record(db, execution["id"], "decided", action=action_id, approver=approver, approved=approve)
+            tried, no = action["certainty"] != "no attempt", f"{approver} said no"
             disposition = "open" if approve else "stopped" if tried else "denied"
             await db.execute(
                 "update action set disposition = $2, reason = $3, approver = $4 where id = $1",
-                action["id"], disposition, None if approve else no, caller,
+                action["id"], disposition, None if approve else no, approver,
             )  # fmt: skip
             if not approve:  # a no to another attempt says nothing about the first one, which may have run
                 payload = (

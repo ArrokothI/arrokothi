@@ -216,6 +216,8 @@ export interface components {
             certainty: string;
             /** Responsible */
             responsible: string;
+            /** Approver */
+            approver: string | null;
             /** Position */
             position: number;
             /**
@@ -237,8 +239,6 @@ export interface components {
             reason: string | null;
             /** Disputed */
             disputed: boolean;
-            /** Approver */
-            approver: string | null;
             consent: components["schemas"]["Consent"] | null;
             /** Attempts */
             attempts: components["schemas"]["Attempt"][];
@@ -265,6 +265,8 @@ export interface components {
             certainty: string;
             /** Responsible */
             responsible: string;
+            /** Approver */
+            approver: string | null;
         };
         /** Activation */
         Activation: {
@@ -489,6 +491,8 @@ export interface components {
         ExecutionSummary: {
             /** Id */
             id: string;
+            /** Principal */
+            principal: string;
             /** Blueprint */
             blueprint: string;
             /** State */

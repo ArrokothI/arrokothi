@@ -6,7 +6,7 @@ import json
 from datetime import datetime
 from typing import Any
 
-from .consent import Policy, reach, whose_turn
+from .consent import Policy, everywhere, reach, role, shown, used, whose_turn
 from .effects import CLOSED
 from .store import Db, Row, as_id, value
 
@@ -34,7 +34,8 @@ def state_of(action: Row) -> str:
 
 
 def _brief(action: Row) -> dict[str, Any]:
-    return {"state": state_of(action), **_plain(action, "id", "operation", "disposition", "certainty", "responsible")}
+    fields = ("id", "operation", "disposition", "certainty", "responsible", "approver")
+    return {"state": state_of(action), **_plain(action, *fields)}
 
 
 def _waits_for(execution: Row, wait: Row | None) -> dict[str, Any] | None:
@@ -138,6 +139,50 @@ async def follow(db: Db, policy: Policy, caller: str, execution_id: str, after: 
         return [_emission(row) for row in output], now
 
 
+async def for_visitor(db: Db, policy: Policy, caller: str, execution_id: str, after: int = 0) -> dict:
+    """What the holder of a visitor token may see: the conversation after one position, and what became of the actions
+    (requests.md, "Accepting a request through a website widget").
+
+    It shows an action only if the blueprint has a label for it, and the content only if this visitor decides it now.
+    Everything else is internal, such as a reason, a hold, or an input that somebody else sent.
+    """
+    async with db.transaction(isolation="repeatable_read", readonly=True):
+        row = await db.fetchrow("select * from execution where id = $1", as_id(execution_id))
+        execution = reach(policy, caller, row, "inspect")
+        here = execution["id"]
+        program = await value(db, "select content from definition where id = $1", execution["definition"])
+        said = await db.fetch(
+            "select position, accepted_at, payload, 'visitor' who from event where execution = $1 and position > $2 "
+            "and source = 'input' and provenance = any($3) "
+            "union all select position, accepted_at, payload, 'agent' from emission where execution = $1 "
+            "and position > $2 order by position limit $4",
+            here, after, ["creation", f"input:{caller}"], LOOK,
+        )  # fmt: skip
+        wait = await db.fetchrow("select * from wait where id = $1", execution["wait"])
+        actions = []
+        for action in await db.fetch("select * from action where execution = $1 order by position", here):
+            label = (used(program, action["operation"], action["version"]) or {}).get("label")
+            if label is None:
+                continue
+            mine = whose_turn(policy, execution["scope"], program, action) == role(caller)
+            asked = None
+            if mine and action["disposition"] == "waiting for approval":
+                contract = await value(
+                    db, "select contract from operation where name = $1 and version = $2",
+                    action["operation"], action["version"],
+                )  # fmt: skip
+                asked = shown(action, program, contract, execution)
+            actions.append(
+                {"label": label, "state": state_of(action), "asked": asked, **_plain(action, "position", "created_at")}
+            )
+        return {
+            "state": execution["state"],
+            "waits_for_message": execution["state"] == "WAITING" and wait is not None and "message" in wait["inputs"],
+            "messages": [{**_plain(m, "position", "accepted_at", "who"), "payload": _json(m["payload"])} for m in said],
+            "actions": actions,
+        }
+
+
 async def executions(
     db: Db, policy: Policy, caller: str, limit: int = 50, *, definition: str | None = None, state: str | None = None,
     before: datetime | None = None, unknown: bool = False, held: bool = False,
@@ -147,21 +192,20 @@ async def executions(
     `before` goes on after an earlier list. `unknown` keeps those with an action whose result a person may have to
     find out, `held` those that go no further.
     """
-    scopes = [scope for scope, powers in policy.powers.items() if "inspect" in powers.get(caller, ())]
     rows = await db.fetch(
         "select e.*, (select payload from event where execution = e.id order by position limit 1) first_input "
         "from execution e where scope = any($1) and ($3::text is null or definition = $3) "
         "and ($4::text is null or state = $4) and ($5::timestamptz is null or created_at < $5) "
         "and (not $6 or exists (select 1 from action a where a.execution = e.id and a.certainty = 'unknown' "
         "  and a.responsible = 'execution')) and (not $7 or held is not null) order by created_at desc limit $2",
-        scopes, limit, definition, state, before, unknown, held,
+        everywhere(policy, caller, "inspect"), limit, definition, state, before, unknown, held,
     )  # fmt: skip
     actions = await db.fetch(
         "select * from action where execution = any($1) order by position", [row["id"] for row in rows]
     )
     return [
         {
-            **_plain(row, "id", "definition", "state", "held", "created_at"),
+            **_plain(row, "id", "principal", "definition", "state", "held", "created_at"),
             "first_input": _json(row["first_input"]),
             "actions": [_brief(action) for action in actions if action["execution"] == row["id"]],
         }

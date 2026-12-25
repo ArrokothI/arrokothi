@@ -57,7 +57,7 @@ class _Request(Request):
             raise HTTPException(422, no.message) from None
 
 
-class _Route(APIRoute):
+class StrictRoute(APIRoute):
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         handle = super().get_route_handler()
 
@@ -86,7 +86,7 @@ Here = Annotated[_Here, Depends(_here)]
 # ------------------------------------------------------------------- what goes in
 
 
-class _Ask(BaseModel):
+class Ask(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
@@ -95,38 +95,38 @@ Key = Annotated[
 ]
 
 
-class Create(_Ask):
+class Create(Ask):
     request_key: Key
     blueprint: str
     payload: Any = Field(description='The first input. A chat message is {"text": "..."}.')
     kind: str = "message"
 
 
-class SendInput(_Ask):
+class SendInput(Ask):
     request_key: Key
     execution_id: str
     payload: Any
     kind: str = "message"
 
 
-class Inspect(_Ask):
+class Inspect(Ask):
     execution_id: str
 
 
-class Cancel(_Ask):
+class Cancel(Ask):
     request_key: Key
     execution_id: str
     reason: str = ""
 
 
-class Stream(_Ask):
+class Stream(Ask):
     execution_id: str
     after: int = Field(
         default=0, ge=0, lt=2**63, description="Only output after this position. Use the id of the last event."
     )
 
 
-class ListExecutions(_Ask):
+class ListExecutions(Ask):
     blueprint: str | None = None
     state: str | None = None
     before: AwareDatetime | None = Field(default=None, strict=False, description="Go on after an earlier list.")
@@ -137,18 +137,18 @@ class ListExecutions(_Ask):
     limit: int = Field(default=50, ge=1, le=100)
 
 
-class ListApprovals(_Ask):
+class ListApprovals(Ask):
     pass
 
 
-class Decide(_Ask):
+class Decide(Ask):
     request_key: Key
     action_id: str
     request_hash: str = Field(description="Of the exact request that the person saw.")
     approve: bool
 
 
-class ResolveUnknown(_Ask):
+class ResolveUnknown(Ask):
     request_key: Key
     action_id: str
     answer: Literal["it happened", "the service rejected it", "nobody can tell"]
@@ -218,6 +218,7 @@ class ActionState(BaseModel):
     disposition: str
     certainty: str
     responsible: str
+    approver: str | None
 
 
 class Consent(BaseModel):
@@ -252,7 +253,6 @@ class Action(ActionState):
     request_hash: str
     reason: str | None
     disputed: bool
-    approver: str | None
     consent: Consent | None
     attempts: list[Attempt]
     evidence: list[Report]
@@ -313,6 +313,7 @@ class Execution(BaseModel):
 
 class ExecutionSummary(BaseModel):
     id: str
+    principal: str
     blueprint: str = Field(validation_alias="definition")
     state: str
     held: str | None
@@ -351,15 +352,15 @@ class Approvals(BaseModel):
 
 # ------------------------------------------------------------------ the nine functions
 
-router = APIRouter(prefix="/v1", route_class=_Route)
+router = APIRouter(prefix="/v1", route_class=StrictRoute)
 _PROBLEMS: dict[int | str, dict[str, Any]] = {
     status: {"model": Problem} for status in (401, 403, 404, 409, 413, 422, 429, 503)
 }
 
 
-def function(name: str, **more: Any) -> Callable[[Any], Any]:
+def function(name: str, *, on: APIRouter = router, **more: Any) -> Callable[[Any], Any]:
     """Register one function of the catalog under its own name."""
-    return router.post(f"/{name}", operation_id=name, responses=_PROBLEMS, **more)
+    return on.post(f"/{name}", operation_id=name, responses=_PROBLEMS, **more)
 
 
 @function("execution.create", response_model=Created)
@@ -484,31 +485,43 @@ async def stream(
 
 # --------------------------------------------------------------------- how it says no
 
-_STATUS = {"not_allowed": 403, "not_found": 404, "conflict": 409, "ended": 409, "invalid": 422, "full": 429}
+_STATUS = {
+    "not_allowed": 403,
+    "not_found": 404,
+    "conflict": 409,
+    "ended": 409,
+    "invalid": 422,
+    "full": 429,
+    "too_many": 429,
+}
 _CODE = {404: "not_found", 405: "not_found", 413: "too_large", 422: "invalid"}
 
 
-def _problem(status: int, code: str, why: str) -> JSONResponse:
+def problem(status: int, code: str, why: str) -> JSONResponse:
     return JSONResponse({"code": code, "why": why}, status)
 
 
+def refusal(no: Refused, why: str | None = None) -> JSONResponse:
+    return problem(_STATUS.get(no.code, 409), no.code, why or no.message)
+
+
 async def _refused(_: Request, no: Any) -> JSONResponse:
-    return _problem(_STATUS.get(no.code, 409), no.code, no.message)
+    return refusal(no)
 
 
 async def _misshapen(_: Request, error: Any) -> JSONResponse:
     first = error.errors()[0]
     where = ".".join(str(part) for part in first["loc"] if part != "body")
-    return _problem(422, "invalid", f"{where or 'the request'}: {first['msg']}")
+    return problem(422, "invalid", f"{where or 'the request'}: {first['msg']}")
 
 
 async def _http(_: Request, error: Any) -> JSONResponse:
-    return _problem(error.status_code, _CODE.get(error.status_code, "invalid"), str(error.detail))
+    return problem(error.status_code, _CODE.get(error.status_code, "invalid"), str(error.detail))
 
 
 async def _lost(_: Request, error: Any) -> JSONResponse:
     why = "the database gave no answer, so this may or may not be accepted. Send exactly the same request again"
-    return _problem(503, "no_answer", why)
+    return problem(503, "no_answer", why)
 
 
 _ABOUT = """Every request is a POST with a JSON body and the header `Authorization: Bearer KEY`.
@@ -519,13 +532,18 @@ accepted: send exactly the same request again. Its request key makes that safe."
 
 def create_app(on: Deployment) -> FastAPI:
     """The nine functions. It has no lock of its own: put it behind the door."""
+    return build(on, router, title="ArrokothI execution layer", description=_ABOUT)
+
+
+def build(
+    on: Deployment, router: APIRouter, *, refused: Any = _refused, max_body: int = MAX_BODY, **about: Any
+) -> FastAPI:
     app = FastAPI(
-        title="ArrokothI execution layer", version="1", description=_ABOUT, max_body_size=MAX_BODY,
-        docs_url=None, redoc_url=None, redirect_slashes=False,
+        version="1", max_body_size=max_body, docs_url=None, redoc_url=None, redirect_slashes=False, **about
     )  # fmt: skip
     app.state.on = on
     app.include_router(router)
-    app.add_exception_handler(Refused, _refused)
+    app.add_exception_handler(Refused, refused)
     app.add_exception_handler(RequestValidationError, _misshapen)
     app.add_exception_handler(AnyHTTPException, _http)
     for error in LOST:

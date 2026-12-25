@@ -3,6 +3,7 @@
     arrokothi serve [--model NAME]      the same in your browser: a chat, and an inbox for your yes or no
     arrokothi play [--model NAME]       play the visitor and the business owner in the terminal
     arrokothi key gemini|claude         store your key for a real model. It asks for it, and does not show it
+    arrokothi website add SITE...       put the agent on a website. `arrokothi website --help` says more
 
 The other commands do one thing each and print JSON. Tests use them.
 
@@ -25,6 +26,7 @@ once), ARROKOTHI_EMAIL_CAN_LOOK_UP=1 (it can be asked what it sent).
 ARROKOTHI_MODEL=gemini-3.5-flash-lite puts a real model in the scripted agent's place, as `--model` does. A
 conversation keeps the model that it started with.
 ARROKOTHI_SPENDING_CAP is the most that the model calls of one conversation may cost, in dollars (0.50).
+ARROKOTHI_VISITORS_ADDRESS is where the visitors of websites reach this program, such as https://chat.example.com.
 The key is in a file (~/.config/arrokothi/gemini.key or claude.key), never in a setting. For the provider of
 ARROKOTHI_MODEL, ARROKOTHI_MODEL_KEY_FILE names another file, and ARROKOTHI_MODEL_URL another address.
 """
@@ -50,6 +52,7 @@ from typing import Any
 
 import asyncpg
 
+from . import websites
 from .adapters.email import EmailAdapter
 from .agents.scripted import ScriptedLeadAgent
 from .errors import CallRefused, Refused
@@ -127,7 +130,12 @@ class Lab:
         self.policy = consent.Policy(
             name="lab/1",
             powers={
-                SCOPE: {VISITOR: {"create", "input", "inspect"}, OWNER: {"inspect", "cancel", "decide", "resolve"}}
+                SCOPE: {
+                    VISITOR: {"create", "input", "inspect"},
+                    OWNER: {"inspect", "cancel", "decide", "resolve"},
+                    websites.SITE: {"create"},  # whoever comes with a website's key
+                    consent.VISITOR: {"input", "inspect", "decide"},  # and then with the token of one conversation
+                }
             },
             operations={SCOPE: {f"send_email@{version}"}},
         )
@@ -196,6 +204,7 @@ class Lab:
             if await db.fetchval("select to_regclass('execution')") is None:
                 await create_tables(db)
             await upgrade_tables(db)
+            await websites.create_tables(db)
             await spending.create_tables(db)
             await effects.declare_operation(db, self.operation)
             await effects.declare_definition(db, self.definition, self.blueprint)
@@ -285,6 +294,7 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument("--model", type=str.lower, choices=list(MODELS))
         if name == "serve":
             command.add_argument("--port", type=int, default=8000)
+            command.add_argument("--visitors-port", type=int, default=8001)
         if name == "key":
             command.add_argument("provider", choices=list(PROVIDERS))
         if name == "new":
@@ -296,7 +306,30 @@ def _parser() -> argparse.ArgumentParser:
         if name == "resolve":
             command.add_argument("answer", choices=list(effects.ANSWERS))
             command.add_argument("looked_at")
+    _website_parser(commands)
     return parser
+
+
+def _website_parser(commands: Any) -> None:
+    from . import embed
+
+    website = commands.add_parser(
+        "website", description=embed.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    ).add_subparsers(dest="what", required=True)
+    website.add_parser("list")
+    website.add_parser("end").add_argument("key")
+    add, deploy = website.add_parser("add"), website.add_parser("deploy")
+    add.add_argument("site", nargs="+")
+    add.add_argument("--message", required=True, help="what a visitor reads when the chat cannot go on")
+    add.add_argument("--a-day", default="1", help="dollars. After that no new conversations start (1)")
+    add.add_argument("--hard-stop", help="dollars a day. After that the open ones stop too (twice --a-day)")
+    add.add_argument("--an-hour", type=int, default=30, help="new conversations (30)")
+    add.add_argument("--a-minute", type=int, default=10, help="messages in one conversation (10)")
+    deploy.add_argument("key")
+    for command in (add, deploy):
+        command.add_argument("--model", type=str.lower, choices=list(MODELS))
+        command.add_argument("--yes", choices=["visitor", "owner"], default="visitor", help="who approves the email")
+        command.add_argument("--a-conversation", default="0.10", help="dollars, for its model calls (0.10)")
 
 
 def choose_model(name: str) -> None:
@@ -312,14 +345,18 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s", stream=sys.stderr)
     try:
-        if args.command in ("play", "serve") and args.model:
+        if getattr(args, "model", None):
             choose_model(args.model)
         if args.command == "play":
             asyncio.run(_play())
         elif args.command == "serve":
             from . import serve  # slow to import, so only here
 
-            serve.main(args.port)
+            serve.main(args.port, args.visitors_port)
+        elif args.command == "website":
+            from . import embed
+
+            print(asyncio.run(embed.run(Lab(), args)))
         elif args.command == "key":
             key = getpass.getpass(f"Paste your {args.provider} key and press Enter (it is not shown): ")
             print(json.dumps(Lab().store_key(args.provider, key)))
@@ -327,7 +364,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(asyncio.run(_command(Lab(), args)), ensure_ascii=False))
     except Refused as refusal:
         answer = {"refused": refusal.code, "why": refusal.message}
-        print(refusal.message if args.command == "serve" else json.dumps(answer, ensure_ascii=False))
+        plain = args.command in ("serve", "website")
+        print(refusal.message if plain else json.dumps(answer, ensure_ascii=False))
         return 2
     except KeyboardInterrupt:
         return 130

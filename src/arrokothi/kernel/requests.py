@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -23,14 +24,19 @@ def _kind(kind: Any) -> str:
 async def create(
     db: Db, policy: Policy, caller: str, *, key: str, scope: str, definition: str, payload: Any,
     kind: str = "message", principal: str | None = None, deadline: datetime | timedelta | None = None,
+    deployed: bool = False, check: Callable[[Db], Awaitable[None]] | None = None,
 ) -> dict:  # fmt: skip
     """Create one Execution. The same request under the same key returns the same one.
 
     A deadline is a point in time, or a time counted from now. A repeat does not start the count again.
+    With `deployed`, the caller's publishable key chose the Definition, and not the request. So a repeat gets its answer
+    although a newer version was deployed meanwhile. `check` may refuse a new request, but never a repeat.
     """
     check_scope(policy, caller, scope, "create")
     check_key(key)
-    content: dict[str, Any] = {"definition": definition, "kind": _kind(kind), "payload": accept(payload)}
+    content: dict[str, Any] = {"kind": _kind(kind), "payload": accept(payload)}
+    if not deployed:
+        content["definition"] = definition
     if principal is not None:
         content["principal"] = principal
     if isinstance(deadline, timedelta):
@@ -44,6 +50,8 @@ async def create(
     async with db.transaction():
         if (answer := await stored_answer(db, caller, target, key, content)) is not None:
             return answer
+        if check is not None:
+            await check(db)
         new = uuid.uuid4()
         answer = {"execution_id": str(new)}
         # Two equal requests at the same moment: the second waits here for the first, then finds its answer.

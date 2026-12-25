@@ -408,16 +408,18 @@ class Program:
     """`arrokothi serve` as a process of its own."""
 
     def __init__(self, b: Bench, folder: Path, **more: str) -> None:
-        self.port = serve.listen(0)
-        self.base = f"http://127.0.0.1:{self.port.getsockname()[1]}"
+        self.ports = serve.listen(0), serve.listen(0)
+        self.base, self.for_visitors = (f"http://127.0.0.1:{port.getsockname()[1]}" for port in self.ports)
         self.env = os.environ | more | {
             "ARROKOTHI_DATABASE": b.dsn, "ARROKOTHI_SIGN_IN_KEY_FILE": str(folder / "sign-in.key"), "HOME": str(folder),
         }  # fmt: skip
 
     async def start(self) -> asyncio.subprocess.Process:
-        self.port.close()
+        for port in self.ports:
+            port.close()
         process = await asyncio.create_subprocess_exec(
             sys.executable, "-m", "arrokothi", "serve", "--port", self.base.rpartition(":")[2],
+            "--visitors-port", self.for_visitors.rpartition(":")[2],
             env=self.env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
         )  # fmt: skip
         async with asyncio.timeout(20), httpx2.AsyncClient() as client:
@@ -456,6 +458,9 @@ def test_killed_and_started_again(dsn: str, tmp_path: Path) -> None:
             await until(b, made, lambda record: record["state"] == "COMPLETED")
             sent = (await client.get("/lab/emails")).json()["emails"]
             assert [email["idempotency_key"] for email in sent] == [yes["action_id"]]
+            for path, status in {"execution.create": 403, "execution.cancel": 404}.items():  # nothing of the owner's
+                body = {"request_key": "x" * 32, "text": LEAD}
+                assert (await client.post(f"{program.for_visitors}/v1/{path}", json=body)).status_code == status
             process.send_signal(signal.SIGINT)
             async with asyncio.timeout(10):
                 await process.wait()
@@ -523,7 +528,7 @@ async def test_a_worker_that_fails_ends_the_program(b: Bench) -> None:
     b.worker = lambda **_: Broken()  # type: ignore[method-assign, assignment]
     with pytest.raises(RuntimeError, match="a mistake in the worker"):
         async with asyncio.timeout(10):
-            await serve._run(b, None, KEY, serve.listen(0))
+            await serve._run(b, None, KEY, serve.listen(0), serve.listen(0))
 
 
 def test_nobody_else_writes_to_the_test_emails(tmp_path: Path) -> None:

@@ -236,7 +236,7 @@ test("a conversation on hold is in the inbox with its reason, until a person end
 });
 
 test("the second half of a double click does not end a conversation", async (t) => {
-  const summary = { id: "execution-1", state: "WAITING", first_input: { text: "Hello" }, actions: [] };
+  const summary = { id: "execution-1", principal: "business-owner", state: "WAITING", first_input: { text: "Hello" }, actions: [] };
   const page = await load(t, {
     "/v1/execution.list": ({ unknown }) => ({ executions: unknown ? [] : [summary] }),
     "/v1/execution.inspect": { ...summary, events: [], emissions: [], actions: [] },
@@ -257,4 +257,18 @@ test("the second half of a double click does not end a conversation", async (t) 
   end.click();
   await page.pass(0);
   assert.equal(cancelled(), 1);
+});
+
+test("nobody writes in a website visitor's place", async (t) => {
+  const summary = { id: "execution-1", principal: "site:a-key", state: "WAITING", first_input: { text: "Hello" }, actions: [] };
+  const said = { source: "input", position: 1, accepted_at: "2026-12-25T12:00:00Z", payload: { text: "Hello" } };
+  const page = await load(t, {
+    "/v1/execution.list": ({ unknown, held }) => ({ executions: unknown || held ? [] : [summary] }),
+    "/v1/execution.inspect": { ...summary, events: [said], emissions: [], actions: [] },
+  });
+  assert.equal(page.ids["form"].hidden, false); // a new test chat
+  page.ids["list"].children[0].click();
+  await page.pass(0);
+  assert.equal(page.ids["form"].hidden, true);
+  assert.match(page.ids["log"].textContent, /^The visitor, /);
 });

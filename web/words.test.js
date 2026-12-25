@@ -25,10 +25,12 @@ test("the page says that something was done only if the record does", () => {
   for (const [given, said] of [
     [action("done", "open", "success"), /^Done\.$/],
     [action("waits", "waiting for approval", "no attempt"), /^Waits for your yes\.$/],
+    [action("waits", "waiting for approval", "no attempt", { approver: "visitor" }), /^Waits for the visitor's yes\.$/],
     [action("waits", "open", "no attempt"), /^About to go out\.$/],
     [action("waits", "open", "may have run"), /^On its way\. There is no answer yet\.$/],
     [action("not done", "open", "failure"), /^Not done\. The service rejected it\.$/],
     [action("not done", "denied", "no attempt"), /^Not done\. You said no\.$/],
+    [action("not done", "denied", "no attempt", { approver: "visitor" }), /^Not done\. The visitor said no\.$/],
     [action("not done", "withdrawn", "no attempt"), /^Not done\. The agent took it back\.$/],
     [action("not done", "cancelled", "no attempt"), /^Not done\. The conversation ended first\.$/],
     [action("not done", "refused", "no attempt", { reason: "too long" }), /^Not done\. It is not allowed: too long\.$/],
@@ -50,10 +52,12 @@ test("where a conversation stands", () => {
   assert.match(standing({ state: "FAILED", result: { reason: "the cap is reached" } }), /failed: the cap is reached$/);
   assert.match(standing({ state: "CANCELLED", end_reason: "its deadline passed" }), /its deadline passed/);
 
-  assert.equal(brief({ state: "WAITING", actions: [] }), "Your turn");
+  const [principal, done] = ["business-owner", action("done", "open", "success")];
+  assert.equal(brief({ principal, state: "WAITING", actions: [] }), "Your turn");
+  assert.equal(brief({ principal: "site:a-key", state: "WAITING", actions: [done] }), "Waits for the visitor");
   assert.equal(brief({ state: "WAITING", actions: [action("unknown", "open", "unknown")] }), "Nobody knows whether this happened");
-  assert.equal(brief({ state: "WAITING", actions: [action("done", "open", "success")] }), "Your turn");
-  assert.equal(brief({ state: "COMPLETED", actions: [action("done", "open", "success")] }), "Done");
+  assert.equal(brief({ principal, state: "WAITING", actions: [done] }), "Your turn");
+  assert.equal(brief({ state: "COMPLETED", actions: [done] }), "Done");
   assert.equal(brief({ state: "RUNNING", actions: [], model }), "The model gives no answer");
 });
 

@@ -35,9 +35,13 @@ export function timeline(record: Execution): Entry[] {
   return [...said, ...answered, ...done].sort((a, b) => a.position - b.position);
 }
 
+/** Whether a visitor of a website started this conversation, and not the person who tries the agent on this page. */
+export const fromWebsite = (record: { principal: string }): boolean => record.principal.startsWith("site:");
+
 /** What became of an action, in one sentence for the person who runs the agent. */
 export function outcome(action: Schemas["ActionState"] & { reason?: string | null; disputed?: boolean }): string {
   const why = action.reason ? `: ${action.reason}` : "";
+  const visitor = action.approver === "visitor";
   switch (action.state) {
     case "done":
       return "Done.";
@@ -48,14 +52,14 @@ export function outcome(action: Schemas["ActionState"] & { reason?: string | nul
     case "not done":
       return (
         {
-          denied: "Not done. You said no.",
+          denied: `Not done. ${visitor ? "The visitor" : "You"} said no.`,
           withdrawn: "Not done. The agent took it back.",
           cancelled: "Not done. The conversation ended first.",
           refused: `Not done. It is not allowed${why}.`,
         }[action.disposition] ?? "Not done. The service rejected it."
       );
     case "waits":
-      if (action.disposition === "waiting for approval") return "Waits for your yes.";
+      if (action.disposition === "waiting for approval") return `Waits for ${visitor ? "the visitor's" : "your"} yes.`;
       return action.certainty === "may have run" ? "On its way. There is no answer yet." : "About to go out.";
   }
 }
@@ -88,7 +92,8 @@ export function brief(summary: Summary): string {
   if (summary.held) return "On hold";
   if (summary.model?.no_answer) return "The model gives no answer";
   if (last && (last.state !== "done" || summary.state === "COMPLETED")) return outcome(last).split(".", 1)[0]!;
-  return { READY: "Waits for the agent", RUNNING: "Writing…", WAITING: "Your turn", FAILED: "Failed" }[summary.state] ?? "Ended";
+  if (summary.state === "WAITING") return fromWebsite(summary) ? "Waits for the visitor" : "Your turn";
+  return { READY: "Waits for the agent", RUNNING: "Writing…", FAILED: "Failed" }[summary.state] ?? "Ended";
 }
 
 const HIDDEN = String.raw`[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}]`;

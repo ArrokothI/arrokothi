@@ -72,6 +72,26 @@ curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.
 
 `--port` names another port. The [page](../../web/page.ts) uses only these functions, and decides nothing itself. The demo adds three routes of its own: `GET /lab/about` names the blueprint that a new chat runs, `GET /lab/emails` lists what the test email service really sent, and `POST /lab/lose` makes it lose its next answer.
 
+### For the visitors of a website
+
+Beside the owner's page, `arrokothi serve` has a second web service, for visitors, on a port of its own (`--visitors-port`, 8001). It is the only one that may be reached from the internet, through a tunnel or a proxy that does the encryption. It has nothing of the owner's and does not accept the owner's key. The [rules](../../docs/architecture/rules/requests.md#accepting-a-request-through-a-website-widget) say what a visitor may do.
+
+`arrokothi website` manages the publishable keys. This makes one for a website, tells what its limits cover with your model, and warns if that is too little:
+
+```bash
+uv run arrokothi website add https://www.example.com --message "Please call us: 555-0100" --model gemini-3.5-flash-lite
+```
+
+`--yes owner` gives the yes to the email to you instead of the visitor. `--a-conversation`, `--a-day`, `--hard-stop`, `--an-hour` and `--a-minute` change the limits. A new day starts at 00:00 UTC. `website list` shows what each key spent today, `website deploy KEY` gives new conversations the agent as it is now, and `website end KEY` refuses the key from now on.
+
+The service has four functions: `execution.create`, `execution.send_input`, `execution.inspect` and `approval.decide`. Each does less than the owner's function of the same name. In particular, `execution.inspect` returns only what a visitor may see, and no reason of a refusal is told. A request brings:
+
+- `Website-Key`, the publishable key, and `Website`, the website that shows the chat, such as `https://www.example.com`.
+- `Authorization: Bearer TOKEN` with the visitor token, which `execution.create` returned. It reaches that one conversation, and only with the same key.
+- `Sec-Fetch-Site` or `Origin`, which a browser adds by itself. They have to say that a page of this service made the request. So no other website can use the key in its visitors' browsers.
+
+A request beyond a limit gets 429, with `too_many` and the header `Retry-After`. When the money of the day is spent, a new conversation gets 429 with `full`.
+
 ### Changing the page
 
 The page is written in TypeScript, in [web/](../../web/). The browser gets the built files in [service/page/](service/page/), which are in the repository, so running the page needs no Node. To change it, edit `web/` and build:
@@ -98,12 +118,15 @@ After a change of the web service, `npm run types` makes the page's types again.
 | [worker.py](worker.py) | Runs agents and sends |
 | [service/api.py](service/api.py) | The nine functions over HTTP |
 | [service/door.py](service/door.py) | Who may come in: the private link |
+| [service/visitors.py](service/visitors.py) | The visitors' entry: four functions, a website's key, a visitor's token, limits |
+| [websites.py](websites.py), [websites.sql](websites.sql) | The publishable keys, and the tokens made with them |
+| [embed.py](embed.py) | The commands of `arrokothi website`, and what the limits cover |
 | [service/page/](service/page/) | The page as the browser gets it, built from [web/](../../web/) |
 | [serve.py](serve.py) | Worker, web service and test email service in one process |
 | [adapters/email.py](adapters/email.py) | The email service |
 | [agents/scripted.py](agents/scripted.py) | The lead agent, with fixed rules instead of a model |
 | [agents/loop.py](agents/loop.py) | The agent with a model, run by Pydantic AI. A tool call sends nothing: it records a request, which leaves in the Outcome |
-| [gateway/spending.py](gateway/spending.py) | The spending cap of an Execution |
+| [gateway/spending.py](gateway/spending.py) | The spending cap of an Execution, and a website's money for the day |
 | [gateway/prices.py](gateway/prices.py) | The price list: every model that may be called |
 | [gateway/base.py](gateway/base.py) | The way out to a provider: charge, add the key, send, correct the charge |
 | [gateway/anthropic.py](gateway/anthropic.py), [gateway/google.py](gateway/google.py) | What differs for Claude and for Gemini: the requests that have a known price, and what an answer cost |
@@ -139,8 +162,10 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 
 ## Known limits
 
-- In the terminal commands, callers are plain names that this process trusts. Over HTTP there is one caller: whoever has the private link acts as the business owner, and plays the visitor too.
-- The web service answers only on the computer that it runs on. It has no encryption of its own and no limit on the number of requests, so do not put it on a network.
+- In the terminal commands, callers are plain names that this process trusts. On the owner's page there is one caller: whoever has the private link acts as the business owner, and plays the visitor of the test chat too.
+- Both web services answer only on the computer that they run on, and have no encryption of their own. Never lead the internet to the owner's port: it has no limit on the number of requests.
+- The visitors' entry counts requests in memory, so a restart begins a new count. A flood of requests without a valid token is not counted for each sender. Stopping one is the work of the proxy in front of it.
+- A visitor's conversation stays open until it ends, however long nobody writes, and nothing deletes old ones yet.
 - The key of the private link stays valid until you delete its file, and your browser may keep the link in its history. An open page sends the key to whatever answers on its port. So if the service is stopped and another program takes that port, close the page and delete the key file.
 - Whoever can write to the database can change the record, a yes included. The Docker command above opens it to every program on this computer, with a password that everyone knows. That is for trying things out only.
 - An open stream looks for news four times a second. That is enough for a few people, and too much for thousands.
