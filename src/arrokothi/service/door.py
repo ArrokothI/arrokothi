@@ -4,7 +4,8 @@ The person who runs the service opens a private link. It ends in a key, after a 
 itself: it is in no request line and in no log. The page sends it in a header of each request. A cookie would go along
 with requests that another website makes, and to every other program that answers on the same computer. This does not.
 
-No rule covers this yet (QUESTIONS.md, number 11), so nothing outside this file knows how a person signs in.
+Whoever has the key is the business owner to the Kernel (docs/architecture/rules/authority.md, "Establishing who is
+asking"). Nothing outside this file knows how a person signs in.
 """
 
 from __future__ import annotations
