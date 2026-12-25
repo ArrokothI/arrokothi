@@ -504,15 +504,20 @@ async def test_text_that_nothing_can_hold_is_refused_politely(b: Bench) -> None:
             assert reply.status_code in (200, 422), reply.text
 
 
-def test_the_example_website_keeps_its_key(dsn: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_example_website_keeps_its_key(
+    dsn: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     monkeypatch.setenv("ARROKOTHI_DATABASE", dsn)
-    monkeypatch.delenv("ARROKOTHI_MODEL", raising=False)
+    monkeypatch.setenv("ARROKOTHI_MODEL", "")  # none. After the test, it is again as it was before
     shown: list[str] = []
     monkeypatch.setattr(embed, "_show_example", shown.append)
     for yes in ("visitor", "owner"):
         assert lab.main(["website", "example", "--yes", yes]) == 0
     first, second = shown
     assert first == second and first.startswith('<script src="http://127.0.0.1:8001/widget.js" data-key="')
+    assert "calls no model" in capsys.readouterr().out
+    assert lab.main(["website", "example", "--model", "claude-opus-5-6"]) == 0
+    assert shown[2] == first and "WARNING: $0.10 is too little" in capsys.readouterr().out
 
 
 def test_the_address_of_a_website() -> None:

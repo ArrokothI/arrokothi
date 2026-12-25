@@ -183,6 +183,7 @@ async def _example(lab: Lab, db: Db, args: argparse.Namespace) -> str:
     """The key of the made-up website: the same one each time, with the agent as it is now."""
     name, content = blueprint(lab, args.yes, money(args.a_conversation))
     await effects.declare_definition(db, name, content)
+    print(*estimate(content, DOLLAR), sep="\n")
     query = "select key from website where sites = $1 and ended_at is null order by created_at desc limit 1"
     if (key := await db.fetchval(query, [EXAMPLE])) is not None:
         await websites.deploy(db, key, name)
