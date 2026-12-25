@@ -141,6 +141,7 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 
 - In the terminal commands, callers are plain names that this process trusts. Over HTTP there is one caller: whoever has the private link acts as the business owner, and plays the visitor too.
 - The web service answers only on the computer that it runs on. It has no encryption of its own and no limit on the number of requests, so do not put it on a network.
+- Whoever can write to the database can change the record, a yes included. The Docker command above opens it to every program on this computer, with a password that everyone knows. That is for trying things out only.
 - An open stream looks for news four times a second. That is enough for a few people, and too much for thousands.
 - The page lists the 30 newest conversations. Whatever waits for you is in the inbox, however old it is.
 - The page was tried by hand, in a Chromium browser only. The automatic tests check what it says and that it is built from its source, not its clicks.
