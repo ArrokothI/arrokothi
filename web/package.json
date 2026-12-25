@@ -2,7 +2,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "types": "cd .. && uv run --no-sync python -m arrokothi.service.describe > web/openapi.json && openapi-typescript web/openapi.json --default-non-nullable=false -o web/api.d.ts && rm web/openapi.json",
+    "types": "npm run -s types-of --name=api && npm run -s types-of --name=visitors",
+    "types-of": "uv run --no-sync python -m arrokothi.service.describe $npm_config_name | openapi-typescript --default-non-nullable=false -o $npm_config_name.d.ts",
     "build": "tsc"
   },
   "devDependencies": {

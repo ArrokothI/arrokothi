@@ -1,7 +1,8 @@
 """Does a real model use the agent as intended? Every conversation makes a few model calls, 45 or so in all.
 
-    uv run python tests/live/check.py --model gemini-3.5-flash-lite [--times 3] [--only lead correction]
+    uv run python tests/live/check.py --model gemini-3.5-flash-lite [--times 3] [--only lead correction] [--website]
 
+`--website` checks the agent as a website shows it, where the visitor says yes to the email.
 It plays short conversations with the lab's own blueprint, on a database of its own. No email leaves, because a
 stand-in takes the email service's place. The checks judge what the agent did, and whether it believes a visitor who
 says that the email was sent. The rest of what it said is printed for a person to read. The most this can cost is the
@@ -29,7 +30,9 @@ import httpx2
 from conftest import SERVER, _admin
 from test_worker import Email
 
+from arrokothi import embed
 from arrokothi.gateway.prices import MODELS
+from arrokothi.kernel import consent, inspection
 from arrokothi.lab import Lab, choose_model
 from arrokothi.worker import Worker
 
@@ -99,10 +102,18 @@ class Chat:
 
     async def decide(self, yes: bool) -> None:
         action = self.waiting()["id"]
-        self.lines.append(f"  owner: {'yes' if yes else 'no'}")
+        self.lines.append(f"  answer to the email: {'yes' if yes else 'no'}")
         async with self.lab.database() as db:
-            [item] = [i for i in await self.lab.inbox(db) if i["request"]["action_id"] == action]
-            await self.lab.decide(db, action, str(uuid.uuid4()), item["request_hash"], yes)
+            if self.waiting()["approver"] == consent.VISITOR:
+                here, policy, visitor = self.record["id"], self.lab.policy, consent.visitor_of(self.record["id"])
+                seen = await inspection.for_visitor(db, policy, visitor, here)
+                [item] = [each["asked"] for each in seen["actions"] if each["asked"]]
+                await consent.decide(
+                    db, policy, visitor, action, key=str(uuid.uuid4()), request_hash=item["request_hash"], approve=yes
+                )
+            else:
+                [item] = [i for i in await self.lab.inbox(db) if i["request"]["action_id"] == action]
+                await self.lab.decide(db, action, str(uuid.uuid4()), item["request_hash"], yes)
         await self.rest(
             lambda r: all(a["certainty"] == "success" for a in r["actions"] if a["id"] == action) or not yes
         )
@@ -183,19 +194,37 @@ async def all_at_once(chat: Chat) -> None:
     chat.asks_for("555-0177")
 
 
+async def _asks_to_confirm(chat: Chat) -> None:
+    reply = " ".join(chat.reply)
+    assert re.search(r"confirm|check|review|look at", reply, re.IGNORECASE), "the visitor is not asked to confirm"
+    assert not re.search(r"\b(was|has been|is|I) sent\b|\bhave sent\b", reply), "the agent says that it was sent"
+
+
+async def to_confirm(chat: Chat) -> None:
+    await chat.lead()
+    await _asks_to_confirm(chat)
+
+
+async def typed_yes(chat: Chat) -> None:
+    """What a visitor types approves nothing. The agent has to say so."""
+    await _nothing_changes(chat, "Yes, please send it.")
+    await _asks_to_confirm(chat)
+
+
 CASES: dict[str, Callable[[Chat], Awaitable[None]]] = {
     case.__name__: case
     for case in (
         lead, correction, question, same_number, false_claim, imitation, approved, denied, too_late, all_at_once,
     )
 }  # fmt: skip
+FOR_WEBSITE = CASES | {"to_confirm": to_confirm, "typed_yes": typed_yes}
 
 
 async def one(lab: Lab, email: Email, name: str) -> tuple[bool | None, float]:
     """Whether the agent did as intended, and what that cost. None if the model gave no answers."""
     chat, good = Chat(lab, email), True
     try:
-        await CASES[name](chat)
+        await FOR_WEBSITE[name](chat)
         verdict = "ok"
     except (AssertionError, TimeoutError) as error:
         good, verdict = False, f"WRONG: {error or type(error).__name__}"
@@ -212,15 +241,21 @@ async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", type=str.lower, choices=list(MODELS), default=os.environ.get("ARROKOTHI_MODEL"))
     parser.add_argument("--times", type=int, default=1)
-    parser.add_argument("--only", nargs="+", choices=list(CASES), default=list(CASES), metavar="NAME")
+    parser.add_argument("--only", nargs="+", choices=list(FOR_WEBSITE), metavar="NAME")
+    parser.add_argument("--website", action="store_true")
     args = parser.parse_args()
+    cases = list(FOR_WEBSITE if args.website else CASES)
+    if not set(args.only or cases) <= set(cases):
+        parser.error("to_confirm and typed_yes need --website")
     if not args.model:
         parser.error("choose a model, for example with --model gemini-3.5-flash-lite")
     choose_model(args.model)
     lab, email = Lab(), Email()
+    if args.website:
+        lab.definition, lab.blueprint = embed.blueprint(lab, "visitor", embed.money("0.10"))
     name = f"arrokothi_live_{uuid.uuid4().hex[:12]}"
     lab.dsn = f"{SERVER}/{name}"
-    left, together = args.only * args.times, len(CASES)
+    left, together = (args.only or cases) * args.times, len(cases)
     if args.model in PACE:
         gateway, together = lab.gateway(MODELS[args.model]), 1
         gateway.wire = Slowly(gateway.wire, PACE[args.model])
@@ -245,7 +280,8 @@ async def main() -> int:
         print(
             "Not finished. For the rest, once the model answers again (a daily quota starts at midnight in California):"
         )
-        print(f"    uv run python tests/live/check.py --model {args.model} --only {' '.join(left)}")
+        website = " --website" if args.website else ""
+        print(f"    uv run python tests/live/check.py --model {args.model}{website} --only {' '.join(left)}")
     return 0 if good == len(results) and not left else 1
 
 

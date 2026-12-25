@@ -15,13 +15,13 @@ from bench import Bench, case, refused
 from test_service import KEY, LEAD, serving
 from test_worker import Email, until, worker
 
-from arrokothi import embed, serve, websites
+from arrokothi import embed, lab, serve, websites
 from arrokothi.agents.scripted import ScriptedLeadAgent
 from arrokothi.errors import CallRefused
 from arrokothi.gateway import spending
 from arrokothi.kernel import consent, effects, inspection, lifecycle, recovery, requests
 from arrokothi.kernel.store import pool
-from arrokothi.service import visitors
+from arrokothi.service import files, visitors
 
 HERE, ELSEWHERE = "https://www.example.com", "https://elsewhere.example"
 CENT = spending.DOLLAR // 100
@@ -448,6 +448,71 @@ async def test_the_entry_has_four_functions_and_nothing_of_the_owners(b: Bench) 
 
 
 # --------------------------------------------------------------------------- the commands
+
+
+@case
+async def test_the_window_shows_on_its_own_website_only(b: Bench) -> None:
+    site = await website(b, message='Call "us" <b>now</b>')
+    async with entry(b) as client:
+
+        async def window(key: str = site.key, at: str = HERE, frame: str = "iframe") -> httpx2.Response:
+            return await client.get(f"/chat/{key}", params={"site": at}, headers={"sec-fetch-dest": frame})
+
+        page = await window()
+        policy = page.headers["content-security-policy"]
+        assert policy.startswith("default-src 'none'; ") and policy.endswith(f"; frame-ancestors {HERE}")
+        assert 'data-message="Call &quot;us&quot; &lt;b&gt;now&lt;/b&gt;"' in page.text  # text, and never HTML
+        refusals = [
+            await window(at=ELSEWHERE), await window(at=""), await window(at=f"{HERE} {ELSEWHERE}"),
+            await window(at="*"), await window(frame="document"), await window(key="x" * 22), await window(key="%00"),
+            await window(key="%ff%ed%a0%80"),
+        ]  # fmt: skip
+        await websites.end(b.db, site.key)
+        for no in [*refusals, await window()]:
+            assert (no.status_code, no.text) == (403, "This chat is not set up for this website.")
+
+
+@case
+async def test_the_entry_serves_the_chats_files_and_no_others(b: Bench) -> None:
+    async with entry(b) as client:
+        for name in files.FOR_VISITORS:
+            file = await client.get(f"/{name}")
+            assert file.status_code == 200 and file.headers["x-content-type-options"] == "nosniff"
+            from_all = file.headers["cross-origin-resource-policy"] == "cross-origin"
+            assert from_all == (name == "widget.js")  # a website loads this one, and no other
+        for name in ("", "index.html", "page.js", "page.css", "chat.html", "lab/about", "lab/emails", "docs"):
+            assert (await client.get(f"/{name}")).status_code == 404
+
+
+@case
+async def test_text_that_nothing_can_hold_is_refused_politely(b: Bench) -> None:
+    site = await website(b)
+    async with entry(b) as client:
+        here = await Window(client, site).start()
+        for odd in ("\ud800", "a\x00b"):
+            for name, body in {
+                "execution.create": {"request_key": odd * 32, "text": LEAD},
+                "execution.send_input": {"request_key": odd, "text": LEAD, "execution_id": here.execution},
+                "execution.inspect": {"execution_id": odd},
+            }.items():
+                sent = json.dumps(body)  # a client can write these with \\u
+                headers = {**here.headers, "authorization": f"Bearer {here.token}", "content-type": "application/json"}
+                reply = await client.post(f"/v1/{name}", content=sent, headers=headers)
+                assert 400 <= reply.status_code < 500, (name, odd, reply.text)
+            sent = json.dumps({"request_key": "k" * 32, "text": odd})
+            reply = await client.post("/v1/execution.create", content=sent, headers=headers)
+            assert reply.status_code in (200, 422), reply.text
+
+
+def test_the_example_website_keeps_its_key(dsn: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ARROKOTHI_DATABASE", dsn)
+    monkeypatch.delenv("ARROKOTHI_MODEL", raising=False)
+    shown: list[str] = []
+    monkeypatch.setattr(embed, "_show_example", shown.append)
+    for yes in ("visitor", "owner"):
+        assert lab.main(["website", "example", "--yes", yes]) == 0
+    first, second = shown
+    assert first == second and first.startswith('<script src="http://127.0.0.1:8001/widget.js" data-key="')
 
 
 def test_the_address_of_a_website() -> None:

@@ -1,7 +1,8 @@
-import { argumentsOf, brief, events, exact, fromWebsite, outcome, standing, text, timeline } from "./words.js";
+import { $, button, drawRequest, h, resting, show, small, time } from "./parts.js";
+import { brief, events, exact, fromWebsite, outcome, standing, text, timeline } from "./words.js";
 const KEY = /^#([A-Za-z0-9_-]{43})$/;
 const LOOK_AGAIN = 2000; // milliseconds, for the inbox and the list. The open conversation has a stream
-const REST = 700; // milliseconds in which a button that has just come or moved takes no click
+const REST = 700; // milliseconds in which a second click is no answer
 const MOST = 10; // conversations of one kind in the inbox at the same time: with an unknown result, or on hold
 // ------------------------------------------------------------------------------ asking
 class Refusal extends Error {
@@ -58,35 +59,6 @@ async function act(name, body) {
     }
 }
 // ----------------------------------------------------------------------------- drawing
-const $ = (id) => document.getElementById(id);
-function h(tag, props = {}, ...children) {
-    const node = Object.assign(document.createElement(tag), props);
-    node.append(...children);
-    return node;
-}
-const button = (label, press, className = "") => {
-    const self = h("button", { type: "button", className, textContent: label });
-    self.onclick = () => press(self);
-    return self;
-};
-const small = (words) => h("p", { className: "who", textContent: words });
-/** Show these items, and leave alone what has not changed: somebody may be typing there. */
-function show(place, items, key, draw) {
-    const before = new Map([...place.children].map((child) => [child.dataset["key"], child]));
-    const keys = items.map(key);
-    if (keys.length === before.size && keys.every((name) => before.has(name)))
-        return;
-    place.replaceChildren(...items.map((item, i) => {
-        const node = before.get(keys[i]) ?? draw(item);
-        node.dataset["key"] = keys[i];
-        return node;
-    }));
-}
-function time(at) {
-    const date = new Date(at);
-    const today = date.toDateString() === new Date().toDateString();
-    return date.toLocaleString([], today ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" });
-}
 const title = (payload) => [...text(payload).replace(/\s+/g, " ")].slice(0, 70).join("") || "(nothing)";
 const named = (operation) => operation.replaceAll("_", " ");
 function silent(yes) {
@@ -321,18 +293,11 @@ async function attempt(place, doing) {
     }
     await refresh();
 }
-function drawRequest(request, fixed = []) {
-    const rows = argumentsOf(request, fixed).flatMap((item) => [
-        h("dt", {}, exact(item.name), item.fixed ? h("span", { className: "fixed", textContent: "fixed by the blueprint" }) : ""),
-        h("dd", { textContent: exact(item.value) }),
-    ]);
-    return h("dl", {}, ...rows);
-}
 /** Whether somebody still has to find out if this happened. */
 const isUncertain = (action) => action.state === "unknown" && action.responsible === "execution";
 const GONE = "This is no longer asked. If the agent changed it, the new request is below.";
 const settled = new Set(); // what the person has put away. A list that was asked for earlier may still name it
-let resting = 0;
+const rest = resting($("inbox"));
 /**
  * Show what waits for a person, and keep it still: a click must not land on something else than the person read.
  *
@@ -378,13 +343,6 @@ function putAway(node) {
     settled.add(node.dataset["key"]);
     node.remove();
     rest();
-}
-/** Something in the inbox moved. For a moment it takes no click or key, which was meant for what stood there before. */
-function rest() {
-    const inbox = $("inbox");
-    inbox.classList.add("resting");
-    clearTimeout(resting);
-    resting = setTimeout(() => inbox.classList.remove("resting"), REST);
 }
 function drawApproval(item, from) {
     const place = h("article", {});
@@ -455,10 +413,6 @@ async function start() {
     $("app").hidden = false;
     go(open);
 }
-$("inbox").addEventListener("click", (event) => {
-    if ($("inbox").classList.contains("resting"))
-        event.stopPropagation(); // before it reaches a button
-}, true);
 $("new").onclick = () => go(null);
 $("end").onclick = () => end();
 $("form").onsubmit = (event) => {

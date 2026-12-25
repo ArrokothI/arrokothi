@@ -1,0 +1,290 @@
+import { $, button, drawRequest, h, resting, show, small, time } from "./parts.js";
+import { text } from "./words.js";
+const SOON = 1000; // milliseconds until the next look, while something is about to happen
+const LATER = 3000; // and while the visitor thinks
+const JUST = 10_000; // milliseconds after something new, in which more of it is likely
+const PATIENCE = 30_000; // without an answer, until the visitor reads the builder's message
+const key = decodeURIComponent(location.pathname.split("/").at(-1));
+const website = new URLSearchParams(location.search).get("site") ?? "";
+const message = document.body.dataset["message"] ?? "";
+// ------------------------------------------------------------------------------ asking
+class NoAnswer extends Error {
+}
+class No extends Error {
+    code;
+    wait;
+    constructor(code, wait) {
+        super(code);
+        this.code = code;
+        this.wait = wait;
+    }
+}
+async function ask(name, body, token) {
+    const headers = { "Content-Type": "application/json", "Website-Key": key, Website: website };
+    if (token)
+        headers["Authorization"] = `Bearer ${token}`;
+    let reply;
+    let answer;
+    try {
+        reply = await fetch(`../v1/${name}`, {
+            method: "POST", credentials: "omit", redirect: "error", headers, body: JSON.stringify(body),
+        });
+        answer = await reply.json();
+    }
+    catch {
+        throw new NoAnswer();
+    }
+    if (reply.ok)
+        return answer;
+    if (reply.status >= 500)
+        throw new NoAnswer();
+    throw new No(answer.code ?? "", Number(reply.headers.get("Retry-After") ?? 0));
+}
+/** The same request again, with the same key, until there is an answer. That is safe, however often it arrives. */
+async function until(name, body, token) {
+    for (let pause = 500;; pause = Math.min(pause * 2, 5000)) {
+        try {
+            return await ask(name, body, token);
+        }
+        catch (error) {
+            const wait = error instanceof No && error.code === "too_many" ? error.wait * 1000 : 0;
+            if (!(error instanceof NoAnswer) && (wait === 0 || wait > PATIENCE * 2))
+                throw error;
+            await new Promise((done) => setTimeout(done, Math.max(pause, wait)));
+        }
+    }
+}
+// ----------------------------------------------------------------------------- keeping
+const PLACE = `chat ${key}`;
+let mine = null;
+function recall() {
+    try {
+        return JSON.parse(localStorage.getItem(PLACE) ?? "null");
+    }
+    catch {
+        return null; // the browser keeps nothing for a page in a frame
+    }
+}
+/** Keep it for the website's next page. Where a browser forbids that, it lasts as long as this window. */
+function keep(what) {
+    mine = what;
+    try {
+        if (what === null)
+            localStorage.removeItem(PLACE);
+        else
+            localStorage.setItem(PLACE, JSON.stringify(what));
+    }
+    catch {
+        // as above
+    }
+}
+// ----------------------------------------------------------------------------- drawing
+const rest = resting($("log"));
+let messages = [];
+let actions = [];
+let state = null;
+let sending = ""; // the visitor's words, until it is confirmed that they arrived
+let heard = Date.now(); // when there was something new for the last time
+let refused = false; // no conversation can be started or reached now
+const over = () => state !== null && ["COMPLETED", "FAILED", "CANCELLED"].includes(state);
+const writing = () => sending !== "" || state === "READY" || state === "RUNNING";
+/** The visitor waits, and is told so. While an action waits for somebody else, the conversation goes on. */
+const waits = () => writing() || (mine !== null && state === null);
+function draw() {
+    const log = $("log");
+    const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    const entries = [
+        ...messages.map((each) => ({
+            position: each.position, key: `${each.position}`,
+            draw: () => said(each.who === "visitor" ? "you" : "agent", text(each.payload), time(each.accepted_at)),
+        })),
+        ...actions.map((each) => ({
+            position: each.position, key: `${each.position} ${each.state} ${each.asked?.request_hash ?? ""}`,
+            draw: () => drawAction(each),
+        })),
+    ];
+    if (sending !== "") {
+        entries.push({
+            position: Infinity, key: `sending ${sending}`,
+            draw: () => {
+                const node = said("you", sending, "Sending…");
+                node.classList.add("unconfirmed");
+                return node;
+            },
+        });
+    }
+    const keys = [...log.children].map((child) => child.dataset["key"]);
+    show(log, entries.sort((a, b) => a.position - b.position), (each) => each.key, (each) => each.draw());
+    const now = [...log.children];
+    if (now.length !== keys.length || now.some((child, i) => child.dataset["key"] !== keys[i])) {
+        const fresh = now.filter((child) => !keys.includes(child.dataset["key"]));
+        const question = fresh.find((child) => child.querySelector("button"));
+        if (question)
+            log.scrollTop = question.offsetTop; // whoever is asked reads from the first line
+        else if (atEnd || fresh.some((child) => child.classList.contains("unconfirmed")))
+            log.scrollTop = log.scrollHeight;
+        rest();
+    }
+    const sorry = refused || state === "FAILED" || (waits() && Date.now() - heard > PATIENCE);
+    $("sorry").hidden = !sorry;
+    $("sorry").textContent = sorry ? `The chat cannot answer right now. ${message}` : "";
+    const finished = over() ? "This conversation is finished." : "";
+    $("standing").textContent = sorry ? "" : writing() ? "The assistant is writing…" : waits() ? "One moment…" : finished;
+    $("form").hidden = over();
+    $("new").hidden = mine === null || !over();
+}
+function said(who, words, when) {
+    return h("div", { className: `said ${who}` }, small(`${who === "you" ? "You" : "Assistant"}, ${when}`), h("p", { className: "text", textContent: words }));
+}
+/** What became of an action, from the Kernel's record and never from what the agent says. */
+const BECAME = {
+    waits: "This is not done yet.",
+    done: "This is done.",
+    "not done": "This was not done.",
+    unknown: `We cannot tell whether this arrived. ${message}`,
+};
+function drawAction(action) {
+    const place = h("article", { className: `action ${action.state.replace(" ", "-")}` }, h("h2", { textContent: action.label }));
+    const asked = action.asked;
+    if (!asked) {
+        place.append(h("p", { textContent: BECAME[action.state] }));
+        return place;
+    }
+    const decide = async (approve) => {
+        const buttons = [...place.querySelectorAll("button")];
+        buttons.forEach((each) => (each.disabled = true));
+        const { execution_id, action_id } = asked.request;
+        const decision = { execution_id, action_id, request_hash: asked.request_hash, approve, request_key: crypto.randomUUID() };
+        try {
+            await until("approval.decide", decision, token());
+        }
+        catch (error) {
+            if (!(error instanceof No))
+                throw error; // it was changed or decided meanwhile. The next look shows how it is now
+        }
+        heard = Date.now(); // so that it looks again soon
+        buttons.forEach((each) => (each.disabled = false));
+        await look();
+    };
+    place.append(h("p", { textContent: "Please check it. It goes out only if you say yes, exactly as you see it here." }), drawRequest(asked.request.arguments), h("div", { className: "buttons" }, button("Yes, send exactly this", () => decide(true)), button("No", () => decide(false))));
+    return place;
+}
+// ----------------------------------------------------------------------------- looking
+let timer = 0;
+let looking = false;
+let again = false;
+const token = () => (mine !== null && "token" in mine ? mine.token : "");
+let shown = true; // whether the website shows this window, or has closed it
+const visible = () => !document.hidden && shown;
+/** Ask what is new, draw it, and come back soon. */
+async function look() {
+    again = true;
+    if (looking)
+        return;
+    looking = true;
+    while (again) {
+        again = false;
+        if (mine !== null && "token" in mine && visible())
+            await news(mine);
+    }
+    looking = false;
+    draw();
+    clearTimeout(timer);
+    if (over() || refused)
+        return;
+    timer = setTimeout(() => void look(), waits() || Date.now() - heard < JUST ? SOON : LATER);
+}
+async function news(of) {
+    let found;
+    try {
+        const after = messages.at(-1)?.position ?? 0;
+        found = await ask("execution.inspect", { execution_id: of.execution_id, after }, of.token);
+    }
+    catch (error) {
+        if (error instanceof No && error.code === "not_found")
+            forget();
+        else if (error instanceof No && error.code !== "too_many")
+            refused = true;
+        return; // without an answer, it asks again
+    }
+    if (token() !== of.token)
+        return; // the visitor has started another one
+    if (found.messages.length > 0 || found.state !== state)
+        heard = Date.now();
+    [state, actions] = [found.state, found.actions];
+    messages.push(...found.messages);
+    again ||= found.messages.length > 0; // there may be more
+}
+/** The conversation cannot be reached any more, or the visitor wants another one. */
+function forget() {
+    keep(null);
+    [messages, actions, state, refused] = [[], [], null, false];
+    draw();
+}
+// ----------------------------------------------------------------------------- sending
+async function start(first) {
+    keep(first); // before it is sent, so that the website's next page repeats it, and starts no second conversation
+    const made = await until("execution.create", first);
+    keep({ execution_id: made.execution_id, token: made.visitor_token });
+}
+async function send(words, first) {
+    const box = $("text");
+    mine ??= recall(); // somebody may have begun in another tab
+    [sending, refused, heard] = [words, false, Date.now()];
+    draw();
+    const slow = setInterval(draw, SOON); // says it if nothing answers for long
+    try {
+        if (mine !== null && "token" in mine) {
+            const input = { execution_id: mine.execution_id, request_key: crypto.randomUUID(), text: words };
+            await until("execution.send_input", input, mine.token);
+        }
+        else {
+            await start(first ?? { request_key: crypto.randomUUID(), text: words });
+        }
+    }
+    catch (error) {
+        if (!(error instanceof No))
+            throw error;
+        if (!token())
+            keep(null);
+        refused = error.code !== "ended" && error.code !== "invalid";
+        box.value = [words, box.value].filter(Boolean).join("\n");
+    }
+    finally {
+        clearInterval(slow);
+        sending = "";
+    }
+    await look();
+}
+$("form").onsubmit = (event) => {
+    event.preventDefault();
+    const box = $("text");
+    const words = box.value;
+    if (words.trim() === "" || sending !== "")
+        return; // one at a time, so that they arrive in their order
+    box.value = "";
+    void send(words);
+};
+$("text").onkeydown = (event) => {
+    const composing = event.isComposing || event.keyCode === 229; // an input method. Safari says so only in the code
+    if (event.key === "Enter" && !event.shiftKey && !composing) {
+        event.preventDefault();
+        $("form").requestSubmit();
+    }
+};
+$("new").onclick = () => {
+    forget();
+    $("text").focus();
+};
+document.onvisibilitychange = () => void (visible() && look());
+new IntersectionObserver((changes) => {
+    shown = changes.at(-1).isIntersecting;
+    if (visible())
+        void look();
+}).observe(document.body);
+mine = recall();
+if (mine !== null && "request_key" in mine)
+    void send(mine.text, mine); // the last page was left before the answer
+else
+    void look();
+$("text").focus();

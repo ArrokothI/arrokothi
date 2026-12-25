@@ -14,6 +14,7 @@ that. A program that is not a browser can write what it likes. The limits bound 
 
 from __future__ import annotations
 
+import html
 import math
 import time
 from collections import OrderedDict, deque
@@ -22,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -32,6 +33,7 @@ from ..errors import Refused
 from ..gateway import spending
 from ..kernel import consent, inspection, requests
 from ..kernel.store import Db
+from . import files
 from .api import Approval, Ask, At, Decide, Deployment, StrictRoute, build, function, refusal
 
 LOOKS = 120  # inspections of one conversation in a minute. An open chat window asks about once a second
@@ -242,6 +244,37 @@ async def decide(here: Here, ask: DecideHere) -> Any:
     )  # fmt: skip
 
 
+# ---------------------------------------------------------------------- the chat window
+
+_POLICY = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; "
+    "form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'; frame-ancestors "
+)
+# The website itself loads this file, each time somebody opens one of its pages. The others belong to the chat alone.
+_FOR_ALL = {"cross-origin-resource-policy": "cross-origin", "cache-control": "public, max-age=300"}
+
+
+def _window() -> APIRouter:
+    router, empty = APIRouter(include_in_schema=False), files.read("chat.html").decode()
+    for name in files.FOR_VISITORS:
+        files.add(router, name, _FOR_ALL if name == "widget.js" else None)
+
+    @router.get("/chat/{key}")
+    async def chat(request: Request, key: str, site: str = "") -> Response:
+        """The chat window for one website. The browser shows it in a frame of that website, and nowhere else."""
+        try:
+            if request.headers.get("sec-fetch-dest", "iframe") != "iframe":
+                raise Refused("not_allowed", "a window of its own belongs to no website")
+            async with request.app.state.on.pool.acquire(timeout=5) as db:
+                website = await websites.find(cast(Db, db), key, site)
+        except Refused:
+            return PlainTextResponse("This chat is not set up for this website.", status_code=403)
+        page = empty.replace("{message}", html.escape(website.message))
+        return HTMLResponse(page, headers={"content-security-policy": _POLICY + site})
+
+    return router
+
+
 async def _refused(_: Request, no: Any) -> JSONResponse:
     answer = refusal(no, _WHY.get(no.code, "this request is not valid"))
     if isinstance(no, TooMany):
@@ -252,6 +285,7 @@ async def _refused(_: Request, no: Any) -> JSONResponse:
 def create_app(on: Entry) -> FastAPI:
     title = "ArrokothI, for the visitors of a website"
     app = build(on, router, refused=_refused, max_body=MAX_BODY, title=title, openapi_url=None)
+    app.include_router(_window())
     app.add_middleware(_Headers)
     return app
 

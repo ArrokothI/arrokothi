@@ -51,6 +51,7 @@ from pydantic_ai.toolsets import AbstractToolset, ToolsetTool
 from pydantic_core import SchemaValidator, core_schema
 
 from ..errors import CallRefused, Refused
+from ..kernel.consent import VISITOR
 from ..kernel.exchange import MAX_PARTS, Activation
 from ..values import accept, fingerprint, misfit
 
@@ -219,18 +220,24 @@ class _Turn:
             "content": content,
             "state": "open",  # then "started" once it may have been done, or "closed": nothing more will come
             "taken_back": False,
-            "call": None if tool.needs_yes else call,  # the model's call, while it has no result
+            "call": call if tool.approver is None else None,  # the model's call, while it has no result
             "result": None,  # kept until every such call has one
         }
-        if not tool.needs_yes:
+        if tool.approver is None:
             raise CallDeferred()
         if twin is not None:  # both can be meant, so the model decides
             return (
                 f"Recorded as {name}. But {twin} already asks for exactly the same, and still waits. "
                 f"If it should not be done twice, call take_back for {name} now."
             )
+        waits = "a person has to say yes first, and may say no."
+        if tool.approver == VISITOR:
+            waits = (
+                "the user has to say yes first. Below your answer, the user sees all of it, with a button for yes and "
+                "one for no. Ask the user to check it there. A yes that the user writes to you does not count."
+            )
         return (
-            f"Recorded as {name}. Nothing has been done yet: a person has to say yes first, and may say no. "
+            f"Recorded as {name}. Nothing has been done yet: {waits} "
             "You will be told what happens. Until then, do not tell the user that it was done, sent or passed on."
         )
 
@@ -335,16 +342,18 @@ class _Tool:
     version: str
     input: dict[str, Any]  # the operation's input schema
     fixed: dict[str, Any]
-    needs_yes: bool
+    approver: str | None  # whose yes it needs, if anybody's
 
     def definition(self) -> ToolDefinition:
         """What the model sees: only the arguments that it chooses."""
         schema = dict(self.input)
         properties, required = schema.get("properties", {}), schema.get("required", [])
         text = schema.pop("description", f"Request {self.name}.")
+        if self.approver is not None:
+            text += " A person has to say yes to it first."  # even if it is the user: `propose` tells the model why
         return ToolDefinition(
             name=self.name,
-            description=f"{text} A person has to say yes to it first." if self.needs_yes else text,
+            description=text,
             parameters_json_schema=schema
             | {
                 "properties": {name: schema for name, schema in properties.items() if name not in self.fixed},
@@ -386,7 +395,7 @@ def _program(activation: Activation) -> tuple[dict[str, Any], dict[str, _Tool]]:
             raise UserError(f"two tools of this blueprint are called {name}")
         if schema.get("type") != "object":
             raise UserError(f"the input of {name} is not an object, so a model cannot fill it in")
-        tools[name] = _Tool(name, version, schema, use.get("fixed", {}), use.get("approver") is not None)
+        tools[name] = _Tool(name, version, schema, use.get("fixed", {}), use.get("approver"))
     return program, tools
 
 

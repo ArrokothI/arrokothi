@@ -4,6 +4,7 @@ Rules: docs/architecture/rules/catalog.md (the nine functions), output.md ("Answ
 """
 
 import asyncio
+import contextlib
 import dataclasses
 import json
 import os
@@ -414,12 +415,13 @@ class Program:
             "ARROKOTHI_DATABASE": b.dsn, "ARROKOTHI_SIGN_IN_KEY_FILE": str(folder / "sign-in.key"), "HOME": str(folder),
         }  # fmt: skip
 
-    async def start(self) -> asyncio.subprocess.Process:
+    async def start(self, *, usual: bool = False) -> asyncio.subprocess.Process:
+        """`usual` leaves the visitors' port to the program."""
         for port in self.ports:
             port.close()
+        for_visitors = [] if usual else ["--visitors-port", self.for_visitors.rpartition(":")[2]]
         process = await asyncio.create_subprocess_exec(
-            sys.executable, "-m", "arrokothi", "serve", "--port", self.base.rpartition(":")[2],
-            "--visitors-port", self.for_visitors.rpartition(":")[2],
+            sys.executable, "-m", "arrokothi", "serve", "--port", self.base.rpartition(":")[2], *for_visitors,
             env=self.env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
         )  # fmt: skip
         async with asyncio.timeout(20), httpx2.AsyncClient() as client:
@@ -466,6 +468,21 @@ def test_killed_and_started_again(dsn: str, tmp_path: Path) -> None:
                 await process.wait()
             output = (await process.stdout.read()).decode()  # type: ignore[union-attr]
             assert "Traceback" not in output and "ERROR" not in output, output
+
+    case(body)(dsn)
+
+
+def test_a_second_program_starts_without_the_visitors_entry(dsn: str, tmp_path: Path) -> None:
+    async def body(b: Bench) -> None:
+        with contextlib.suppress(serve.Refused):  # taken already, if you have the program open
+            taken = serve.listen(serve.VISITORS_PORT)  # noqa: F841
+        process = await Program(b, tmp_path).start(usual=True)
+        assert process.returncode is None
+        process.send_signal(signal.SIGINT)
+        async with asyncio.timeout(10):
+            output = (await process.communicate())[0].decode()
+        assert f"no website can show its chat now, because port {serve.VISITORS_PORT} is not free" in output
+        assert "The visitors of your websites" not in output and "Traceback" not in output
 
     case(body)(dsn)
 

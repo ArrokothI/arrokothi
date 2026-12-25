@@ -24,7 +24,7 @@ Things worth trying:
 
 The cards in the chat come from the Kernel's record, and not from the agent: they say what really became of each email. In the inbox, a sign such as ⟨U+200B⟩ stands for a character that you could not see.
 
-`uv run arrokothi play` is the same story in the terminal, and `uv run arrokothi --help` lists the single commands.
+`uv run arrokothi play` is the same story in the terminal, and `uv run arrokothi --help` lists the single commands. The same agent can also [answer on a website](#the-chat-on-a-website).
 
 ### With a real model
 
@@ -72,19 +72,42 @@ curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.
 
 `--port` names another port. The [page](../../web/page.ts) uses only these functions, and decides nothing itself. The demo adds three routes of its own: `GET /lab/about` names the blueprint that a new chat runs, `GET /lab/emails` lists what the test email service really sent, and `POST /lab/lose` makes it lose its next answer.
 
-### For the visitors of a website
+## The chat on a website
 
-Beside the owner's page, `arrokothi serve` has a second web service, for visitors, on a port of its own (`--visitors-port`, 8001). It is the only one that may be reached from the internet, through a tunnel or a proxy that does the encryption. It has nothing of the owner's and does not accept the owner's key. The [rules](../../docs/architecture/rules/requests.md#accepting-a-request-through-a-website-widget) say what a visitor may do.
+A visitor of your website can talk to the agent in a small chat window. When the agent wants to send its email, the visitor sees that exact email in the window, and it goes out only after the visitor's yes.
 
-`arrokothi website` manages the publishable keys. This makes one for a website, tells what its limits cover with your model, and warns if that is too little:
+To see it, start the program in one terminal and a made-up website in another one. Then open <http://localhost:8002>:
+
+```bash
+uv run arrokothi serve
+```
+
+```bash
+uv run arrokothi website example
+```
+
+Things worth trying:
+
+1. Leave a name and a number, then correct the number before you say yes. The window asks again, for the corrected email.
+2. Click on another page of the website, and open the chat there. The conversation goes on.
+3. Stop the program with Ctrl-C and write something. After half a minute the window shows a number to call instead. Start the program again, and your message arrives, once.
+4. Look at the same conversation on the owner's page.
+
+This makes a key for a real website. It prints the line for the website's pages, tells what the limits cover with your model, and warns if that is too little:
 
 ```bash
 uv run arrokothi website add https://www.example.com --message "Please call us: 555-0100" --model gemini-3.5-flash-lite
 ```
 
-`--yes owner` gives the yes to the email to you instead of the visitor. `--a-conversation`, `--a-day`, `--hard-stop`, `--an-hour` and `--a-minute` change the limits. A new day starts at 00:00 UTC. `website list` shows what each key spent today, `website deploy KEY` gives new conversations the agent as it is now, and `website end KEY` refuses the key from now on.
+`--message` is what visitors read when the chat cannot go on. `--yes owner` gives the yes to you instead of the visitor. `--a-conversation`, `--a-day`, `--hard-stop`, `--an-hour` and `--a-minute` change the limits. A new day starts at 00:00 UTC. `website list` shows what each key spent today, `website deploy KEY` gives new conversations the agent as it is now, and `website end KEY` refuses the key from now on.
 
-The service has four functions: `execution.create`, `execution.send_input`, `execution.inspect` and `approval.decide`. Each does less than the owner's function of the same name. In particular, `execution.inspect` returns only what a visitor may see, and no reason of a refusal is told. A request brings:
+The line names the address at which visitors reach this program. Set it with `ARROKOTHI_VISITORS_ADDRESS`, such as `https://chat.example.com`. If the website has a content security policy, it has to allow that address in `script-src` and `frame-src`.
+
+### The visitors' web service
+
+Beside the owner's page, `arrokothi serve` has a second web service, for visitors, on a port of its own (`--visitors-port`, 8001). It is the only one that may be reached from the internet, through a tunnel or a proxy that does the encryption. It has nothing of the owner's and does not accept the owner's key. The [rules](../../docs/architecture/rules/requests.md#accepting-a-request-through-a-website-widget) say what a visitor may do.
+
+It serves the chat window (`GET /chat/KEY?site=WEBSITE`), which a browser shows on that one website and nowhere else. The window uses four functions: `execution.create`, `execution.send_input`, `execution.inspect` and `approval.decide`. Each does less than the owner's function of the same name. In particular, `execution.inspect` returns only what a visitor may see, and no reason of a refusal is told. A request brings:
 
 - `Website-Key`, the publishable key, and `Website`, the website that shows the chat, such as `https://www.example.com`.
 - `Authorization: Bearer TOKEN` with the visitor token, which `execution.create` returned. It reaches that one conversation, and only with the same key.
@@ -92,15 +115,15 @@ The service has four functions: `execution.create`, `execution.send_input`, `exe
 
 A request beyond a limit gets 429, with `too_many` and the header `Retry-After`. When the money of the day is spent, a new conversation gets 429 with `full`.
 
-### Changing the page
+## Changing the pages
 
-The page is written in TypeScript, in [web/](../../web/). The browser gets the built files in [service/page/](service/page/), which are in the repository, so running the page needs no Node. To change it, edit `web/` and build:
+The owner's page and the chat window are written in TypeScript, in [web/](../../web/). The browser gets the built files in [service/page/](service/page/), which are in the repository, so running them needs no Node. To change them, edit `web/` and build:
 
 ```bash
 cd web && npm ci && npm run build
 ```
 
-After a change of the web service, `npm run types` makes the page's types again. `uv run pytest tests/test_page.py` runs the page's tests. It fails too when the built files or the types are older than their source. The program reads the files at its start, so start it again to see a change.
+After a change of a web service, `npm run types` makes the pages' types again. `uv run pytest tests/test_page.py` runs the pages' tests. It fails too when the built files or the types are older than their source. The program reads the files at its start, so start it again to see a change.
 
 ## Where things are
 
@@ -121,7 +144,8 @@ After a change of the web service, `npm run types` makes the page's types again.
 | [service/visitors.py](service/visitors.py) | The visitors' entry: four functions, a website's key, a visitor's token, limits |
 | [websites.py](websites.py), [websites.sql](websites.sql) | The publishable keys, and the tokens made with them |
 | [embed.py](embed.py) | The commands of `arrokothi website`, and what the limits cover |
-| [service/page/](service/page/) | The page as the browser gets it, built from [web/](../../web/) |
+| [service/page/](service/page/) | The owner's page and the chat window as the browser gets them, built from [web/](../../web/) |
+| [service/files.py](service/files.py) | Which of these files each web service has |
 | [serve.py](serve.py) | Worker, web service and test email service in one process |
 | [adapters/email.py](adapters/email.py) | The email service |
 | [agents/scripted.py](agents/scripted.py) | The lead agent, with fixed rules instead of a model |
@@ -158,14 +182,18 @@ In all of these, a stand-in answers for the model, so they cost nothing. One che
 uv run python tests/live/check.py --model gemini-3.5-flash-lite
 ```
 
-With Gemini it takes a few minutes, because the free tier allows few requests a minute. When the requests of the day are used up, it stops and prints the command for the conversations that are left. With Claude it can cost up to ten times the spending cap. `--only correction` repeats one conversation, for example with another model, to see whether the model or this code is at fault.
+With Gemini it takes a few minutes, because the free tier allows few requests a minute. When the requests of the day are used up, it stops and prints the command for the conversations that are left. With Claude it can cost up to ten times the spending cap. `--only correction` repeats one conversation, for example with another model, to see whether the model or this code is at fault. `--website` checks the agent as a website shows it, where the visitor says yes.
 
 ## Known limits
 
 - In the terminal commands, callers are plain names that this process trusts. On the owner's page there is one caller: whoever has the private link acts as the business owner, and plays the visitor of the test chat too.
 - Both web services answer only on the computer that they run on, and have no encryption of their own. Never lead the internet to the owner's port: it has no limit on the number of requests.
 - The visitors' entry counts requests in memory, so a restart begins a new count. A flood of requests without a valid token is not counted for each sender. Stopping one is the work of the proxy in front of it.
-- A visitor's conversation stays open until it ends, however long nobody writes, and nothing deletes old ones yet.
+- A visitor's conversation stays open until it ends, however long nobody writes, and nothing deletes old ones yet. After it has ended, the visitor starts an empty one.
+- The emails of the chat go to the test email service, as all others do. So no real company gets them yet.
+- The window's own words are English. It shows no pictures and no links, and asks for news every one to three seconds while it is open.
+- The browser keeps the way back to a conversation for each website. Where it keeps nothing for a frame, as in some private windows, the conversation is out of reach once the visitor leaves the page.
+- If the database dies in the few milliseconds after it recorded that an email may go out, and before the program knows it, nothing is sent, and the action still says that nobody knows. The owner settles it by hand.
 - The key of the private link stays valid until you delete its file, and your browser may keep the link in its history. An open page sends the key to whatever answers on its port. So if the service is stopped and another program takes that port, close the page and delete the key file.
 - Whoever can write to the database can change the record, a yes included. The Docker command above opens it to every program on this computer, with a password that everyone knows. That is for trying things out only.
 - An open stream looks for news four times a second. That is enough for a few people, and too much for thousands.
@@ -182,7 +210,7 @@ With a real model:
 
 - Claude and Gemini are the only providers so far. The agent and the spending cap do not depend on them. Another provider needs a module of its own in `gateway/`, and its prices in the price list.
 - The cap counts what the price list in the code says. A Claude workspace that allows only inference in the US pays 10% more. A Gemini call counts at the price of the paid tier even when it was free, because the answer does not say which tier it came from.
-- A model can say something untrue, for example that a request was passed on while it still waits for a yes. Nothing is sent without the yes, whatever the model says. Small models err more often: in our checks, Gemini 3.5 Flash-Lite needed several rewordings of what an agent is told.
+- A model can say something untrue. It can say that a request was passed on while it still waits for a yes. Nothing is sent without the yes, whatever the model says. Worse, it can promise a call back and never write the email, and then nobody learns about the visitor. Small models err more often. Gemini 3.5 Flash-Lite did that in 3 of 12 of our conversations, until we let it think more. Look through the conversations on the owner's page before you rely on an agent.
 - A small model sometimes requests the same email twice. It is told so, and can take one back. If it does not, both wait for the owner.
 - A conversation whose model does not answer keeps one of the worker's 16 places until it does. `arrokothi list` shows the reason.
 - An answer that comes out garbled, such as a broken tool call, is asked for again, at most three times in a row. Then the conversation ends as `FAILED`.

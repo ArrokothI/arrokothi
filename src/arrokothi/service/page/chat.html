@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chat</title>
+    <link rel="stylesheet" href="../chat.css" />
+    <script type="module" src="../chat.js"></script>
+  </head>
+  <body data-message="{message}">
+    <header>
+      <h1>Chat</h1>
+      <p>An AI assistant answers here. It can make mistakes.</p>
+    </header>
+    <div id="log" role="log" aria-label="Conversation" tabindex="0"></div>
+    <p id="sorry" role="alert" hidden></p>
+    <p id="standing" role="status"></p>
+    <button id="new" type="button" hidden>Start a new conversation</button>
+    <form id="form">
+      <textarea id="text" rows="2" maxlength="4000" aria-label="Your message" placeholder="Write a message"></textarea>
+      <button id="send">Send</button>
+    </form>
+    <noscript>This chat needs JavaScript.</noscript>
+  </body>
+</html>

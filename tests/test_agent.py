@@ -109,6 +109,22 @@ async def test_story_one_with_a_model(b: Bench):
 
 
 @case
+async def test_the_visitor_who_decides_is_sent_to_the_button(b: Bench):
+    """The model hears of the button only in the answer to its request. When it was told earlier, a small one asked for
+    a yes to an email that it had not written, or did not write one."""
+    seen = []
+    for approver in ("business-owner", "visitor"):
+        await blueprint(b, approver=approver)
+        provider = Provider(answer(email_to("555-0100")), answer(say("Please check it below.")))
+        await b.new(b.db, approver, "I am Zoë, 555-0100")
+        await run(b, provider)
+        seen.append(provider.seen)
+    [[owner, _], [visitor, after]] = seen
+    assert visitor["tools"] == owner["tools"] and visitor["system"] == owner["system"]
+    assert "with a button for yes and one for no. Ask the user to check it there." in str(after["messages"][-1])
+
+
+@case
 async def test_the_model_sees_only_what_it_may_choose(b: Bench):
     await blueprint(b)
     provider = Provider(answer(say("Hi.")))

@@ -77,6 +77,9 @@ You know nothing about the company, its prices or its opening hours. If the visi
 somebody calls them back.
 
 Write in the visitor's language. Write one to three short sentences, without headings or lists."""
+# At "low", Flash-Lite promised a call back in 3 of 12 conversations without writing the email. At "medium" it wrote
+# it in 8 of 8 (2026-12-25). For Haiku, "medium" is the provider's own choice. We have not tried it.
+EFFORT = {"gemini-3.5-flash-lite": "medium", "claude-haiku-5-5": "medium"}
 
 
 class Lab:
@@ -123,7 +126,7 @@ class Lab:
             self.blueprint |= {
                 "runtime_contract": "agent/1",
                 "instructions": INSTRUCTIONS,
-                "model": {"name": self.model, "max_tokens": 4096, "effort": "low"},
+                "model": {"name": self.model, "max_tokens": 4096, "effort": EFFORT.get(self.model, "low")},
                 "spending_cap_usd": env("ARROKOTHI_SPENDING_CAP", "0.50"),
             }
             self.definition = f"lead-chat@{fingerprint(self.blueprint)[:12]}"  # changed content is a new version
@@ -294,7 +297,7 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument("--model", type=str.lower, choices=list(MODELS))
         if name == "serve":
             command.add_argument("--port", type=int, default=8000)
-            command.add_argument("--visitors-port", type=int, default=8001)
+            command.add_argument("--visitors-port", type=int)
         if name == "key":
             command.add_argument("provider", choices=list(PROVIDERS))
         if name == "new":
@@ -318,7 +321,7 @@ def _website_parser(commands: Any) -> None:
     ).add_subparsers(dest="what", required=True)
     website.add_parser("list")
     website.add_parser("end").add_argument("key")
-    add, deploy = website.add_parser("add"), website.add_parser("deploy")
+    add, deploy, example = (website.add_parser(name) for name in ("add", "deploy", "example"))
     add.add_argument("site", nargs="+")
     add.add_argument("--message", required=True, help="what a visitor reads when the chat cannot go on")
     add.add_argument("--a-day", default="1", help="dollars. After that no new conversations start (1)")
@@ -326,7 +329,7 @@ def _website_parser(commands: Any) -> None:
     add.add_argument("--an-hour", type=int, default=30, help="new conversations (30)")
     add.add_argument("--a-minute", type=int, default=10, help="messages in one conversation (10)")
     deploy.add_argument("key")
-    for command in (add, deploy):
+    for command in (add, deploy, example):
         command.add_argument("--model", type=str.lower, choices=list(MODELS))
         command.add_argument("--yes", choices=["visitor", "owner"], default="visitor", help="who approves the email")
         command.add_argument("--a-conversation", default="0.10", help="dollars, for its model calls (0.10)")
@@ -356,7 +359,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "website":
             from . import embed
 
-            print(asyncio.run(embed.run(Lab(), args)))
+            embed.main(args)
         elif args.command == "key":
             key = getpass.getpass(f"Paste your {args.provider} key and press Enter (it is not shown): ")
             print(json.dumps(Lab().store_key(args.provider, key)))

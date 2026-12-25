@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from arrokothi.service.api import create_app
+from arrokothi.service.describe import describe
 
 WEB = Path(__file__).parent.parent / "web"
 PAGE = WEB.parent / "src/arrokothi/service/page"
@@ -37,17 +37,12 @@ def test_the_built_page_belongs_to_its_source(tmp_path: Path) -> None:
 
 
 @needs_tools
-def test_the_types_of_the_page_belong_to_the_service(tmp_path: Path) -> None:
-    (tmp_path / "openapi.json").write_text(json.dumps(create_app(None).openapi()))  # type: ignore[arg-type]
-    run(
-        "npx",
-        "openapi-typescript",
-        tmp_path / "openapi.json",
-        "--default-non-nullable=false",
-        "-o",
-        tmp_path / "api.d.ts",
-    )
-    assert (tmp_path / "api.d.ts").read_text() == (WEB / "api.d.ts").read_text(), "run `npm run types` in web/"
+@pytest.mark.parametrize("name", ["api", "visitors"])
+def test_the_types_of_a_page_belong_to_its_service(tmp_path: Path, name: str) -> None:
+    (given, made) = tmp_path / "openapi.json", tmp_path / f"{name}.d.ts"
+    given.write_text(json.dumps(describe(name)))
+    run("npx", "openapi-typescript", given, "--default-non-nullable=false", "-o", made)
+    assert made.read_text() == (WEB / made.name).read_text(), "run `npm run types` in web/"
 
 
 def test_the_page_makes_no_html_from_text() -> None:

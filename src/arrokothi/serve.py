@@ -19,25 +19,23 @@ import socket
 import sys
 import threading
 from collections.abc import Iterator
-from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
 import asyncpg
 import uvicorn
 from fastapi import APIRouter
-from fastapi.responses import Response
 
 from .errors import Refused
 from .kernel.consent import POWERS, Policy
 from .kernel.store import LOST, pool
 from .lab import OWNER, SCOPE, Lab
-from .service import visitors
+from .service import files, visitors
 from .service.api import Deployment, create_app
 from .service.door import Caller, behind_door, key_in
 
 HOME = Path("~/.config/arrokothi")
-_TYPES = {"html": "text/html", "js": "text/javascript", "css": "text/css"}
+VISITORS_PORT = 8001
 _SETTINGS: dict[str, Any] = {
     "log_level": "warning", "access_log": False, "server_header": False, "timeout_graceful_shutdown": 5,
     "lifespan": "off", "ws": "none",
@@ -96,19 +94,6 @@ class EmailStandIn:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
 
-def _page(router: APIRouter) -> list[str]:
-    """The page's own files. They hold no secret, so they are the only thing that needs no key."""
-    paths = []
-    for file in files(__package__).joinpath("service/page").iterdir():
-        kind, content = _TYPES.get(file.name.rpartition(".")[2]), file.read_bytes()
-        if kind is None:
-            continue
-        path = "/" if file.name == "index.html" else f"/{file.name}"
-        router.add_api_route(path, lambda c=content, k=kind: Response(c, media_type=k), include_in_schema=False)
-        paths.append(path)
-    return paths
-
-
 def _about(router: APIRouter, lab: Lab, emails: EmailStandIn | None) -> None:
     """What only this demo has. The factory will know the blueprints, and a real email service has a list of its own."""
 
@@ -142,8 +127,14 @@ def listen(port: int, option: str = "--port") -> socket.socket:
     return listener
 
 
-def main(port: int, visitors_port: int) -> None:
-    listener, for_visitors = listen(port), listen(visitors_port, "--visitors-port")
+def main(port: int, visitors_port: int | None) -> None:
+    listener, for_visitors = listen(port), None
+    try:
+        for_visitors = listen(visitors_port or VISITORS_PORT, "--visitors-port")
+    except Refused as no:
+        if visitors_port is not None:
+            raise
+        print(f"Note: no website can show its chat now, because {no}.\n")  # as while a second program is tried out
     home = HOME.expanduser()
     emails = None
     if "ARROKOTHI_EMAIL_URL" not in os.environ:
@@ -166,7 +157,7 @@ def web(lab: Lab, connections: asyncpg.Pool, key: str, emails: EmailStandIn | No
     """The whole web service: the nine functions, the page, what the demo adds, and the door in front of it all."""
     on = Deployment(connections, lab.policy)
     app, extra = create_app(on), APIRouter()
-    open_paths = _page(extra)
+    open_paths = [files.add(extra, name) for name in files.FOR_OWNER]  # they hold no secret, so they need no key
     _about(extra, lab, emails)
     app.include_router(extra)
     door = behind_door(app, key, Caller(OWNER, SCOPE), open_paths=open_paths)
@@ -180,7 +171,7 @@ def web_for_visitors(lab: Lab, connections: asyncpg.Pool) -> Server:
 
 
 async def _run(
-    lab: Lab, emails: EmailStandIn | None, key: str, listener: socket.socket, for_visitors: socket.socket
+    lab: Lab, emails: EmailStandIn | None, key: str, listener: socket.socket, for_visitors: socket.socket | None
 ) -> None:
     try:
         await lab.setup()
@@ -188,13 +179,16 @@ async def _run(
         why = f"Postgres gave no answer. src/arrokothi/README.md says how to start one ({error})"
         raise Refused("no_answer", why) from None
     async with pool(lab.dsn) as connections, pool(lab.dsn) as more:
-        servers = {web(lab, connections, key, emails): listener, web_for_visitors(lab, more): for_visitors}
+        servers = {web(lab, connections, key, emails): listener}
+        if for_visitors is not None:
+            servers[web_for_visitors(lab, more)] = for_visitors
         worker = lab.worker(every_agent=True)
         works = asyncio.create_task(worker.run())
         answers = [asyncio.create_task(server.serve(sockets=[on])) for server, on in servers.items()]
         link = f"http://127.0.0.1:{listener.getsockname()[1]}/#{key}"
         print(f"Open this link. It is private: whoever has it can act as you.\n\n  {link}\n")
-        print(f"The visitors of your websites come to port {for_visitors.getsockname()[1]} of this computer.")
+        if for_visitors is not None:
+            print(f"The visitors of your websites come to port {for_visitors.getsockname()[1]} of this computer.")
         print("Press Ctrl-C to stop. What was accepted stays in the database, and the link stays the same.", flush=True)
 
         def stop(number: int) -> None:

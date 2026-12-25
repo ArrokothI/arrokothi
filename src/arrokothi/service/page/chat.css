@@ -1,0 +1,46 @@
+:root {
+  color-scheme: light dark;
+  --back: light-dark(#ffffff, #1d1f22);
+  --sheet: light-dark(#f1f1ee, #2a2d31);
+  --line: light-dark(#d9d9d4, #43474d);
+  --ink: light-dark(#1d1e20, #ececea);
+  --soft: light-dark(#5e6167, #a7abb2);
+  --main: light-dark(#1f5fbf, #8ab4f8);
+  --mine: light-dark(#e4edfb, #263850);
+  --waits: light-dark(#9a5b00, #f0b95a);
+  --done: light-dark(#1d7a3a, #7fd197);
+  --bad: light-dark(#b3261e, #f2a29b);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; margin: 0; padding: 0.8rem; background: var(--back); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; }
+header { padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
+h1 { margin: 0; font-size: 1.05rem; }
+h2 { margin: 0 0 0.3rem; font-size: 1rem; }
+p { margin: 0; }
+header p, .who, #standing { color: var(--soft); font-size: 0.85rem; }
+button, textarea { font: inherit; color: inherit; }
+button { border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); padding: 0.45rem 0.8rem; cursor: pointer; }
+button:hover:enabled { border-color: var(--main); }
+button:disabled, .resting button { opacity: 0.55; cursor: default; }
+:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; }
+
+#log { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0.8rem 0; }
+.said { width: fit-content; max-width: 88%; margin-bottom: 0.7rem; padding: 0.5rem 0.7rem; border-radius: 10px; background: var(--sheet); }
+.said.you { margin-left: auto; background: var(--mine); }
+.said .text, dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.unconfirmed { opacity: 0.6; }
+.action { margin-bottom: 0.7rem; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-left: 4px solid var(--waits); border-radius: 4px; }
+.action.done { border-left-color: var(--done); }
+.action.not-done { border-left-color: var(--soft); }
+.action.unknown { border-left-color: var(--bad); }
+dl { margin: 0.6rem 0; }
+dt { color: var(--soft); font-size: 0.85rem; }
+dd { margin: 0 0 0.5rem; }
+.buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+#sorry { margin-bottom: 0.4rem; padding: 0.5rem 0.7rem; border-left: 4px solid var(--bad); background: var(--sheet); }
+#standing { min-height: 1.45em; margin-bottom: 0.3rem; }
+#form { display: flex; gap: 0.5rem; align-items: end; }
+textarea { flex: 1; min-width: 0; resize: none; padding: 0.5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--back); }

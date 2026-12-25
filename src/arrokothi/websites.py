@@ -20,6 +20,7 @@ from .errors import Refused
 from .kernel.store import Db, Row
 
 SITE = "site"  # the policy's name for whoever comes with a publishable key
+_KEY = re.compile(r"[\w-]{22}", re.ASCII)
 _HOST = re.compile(r"(?!-)[a-z0-9-]+(\.[a-z0-9-]+)*")
 _LOCAL = ("localhost", "127.0.0.1")
 
@@ -46,11 +47,11 @@ class Website:
 
         It cannot be guessed without this website's secret, so it fits no other Execution and no other key.
         """
-        made = hmac.digest(self.secret, execution.encode(), "sha256")
+        made = hmac.digest(self.secret, execution.encode("utf-8", "surrogatepass"), "sha256")
         return base64.urlsafe_b64encode(made).rstrip(b"=").decode()
 
     def fits(self, token: str, execution: str) -> bool:
-        return hmac.compare_digest(token.encode(), self.token(execution).encode())
+        return hmac.compare_digest(token.encode(), self.token(execution).encode())  # neither says how much is right
 
 
 async def create_tables(db: Db) -> None:
@@ -105,8 +106,8 @@ def _as_website(row: Row) -> Website:
 
 async def find(db: Db, key: str, site: str) -> Website:
     """The key and the site of a request, settled before anything else. Both are read again at every request."""
-    row = await db.fetchrow("select * from website where key = $1 and ended_at is null", key)
-    if row is None:
+    query = "select * from website where key = $1 and ended_at is null"
+    if not _KEY.fullmatch(key) or (row := await db.fetchrow(query, key)) is None:
         raise Refused("not_allowed", "this chat key is not valid, or it is no longer used")
     if site not in row["sites"]:
         raise Refused("not_allowed", "this chat key does not allow this website")

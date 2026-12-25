@@ -12,5 +12,5 @@
     "newLine": "lf",
     "outDir": "../src/arrokothi/service/page"
   },
-  "files": ["page.ts"]
+  "files": ["page.ts", "chat.ts", "widget.ts"]
 }

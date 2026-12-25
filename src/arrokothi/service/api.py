@@ -21,7 +21,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from fastapi.sse import EventSourceResponse, ServerSentEvent
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 from starlette.exceptions import HTTPException as AnyHTTPException
 
 from ..errors import Refused
@@ -88,6 +88,13 @@ Here = Annotated[_Here, Depends(_here)]
 
 class Ask(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+
+    @field_validator("*")
+    @classmethod
+    def can_be_stored(cls, given: Any) -> Any:
+        if isinstance(given, str) and "\0" in given:
+            raise ValueError("Postgres cannot store the character U+0000")
+        return given
 
 
 Key = Annotated[

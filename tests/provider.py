@@ -229,7 +229,7 @@ async def blueprint(
         "runtime_contract": AgentLoop.contract,
         "instructions": "Collect a lead.",
         "model": {"name": model(), "max_tokens": 1000, "effort": "low"},
-        "operations": [use | ({"approver": approver} if approver else {})],
+        "operations": [use | ({"approver": approver, "label": "Your message"} if approver else {})],
         "spending_cap_usd": cap,
     } | more
     b.definition = f"chat@{uuid.uuid4().hex}"
