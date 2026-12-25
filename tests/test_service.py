@@ -448,7 +448,8 @@ def test_killed_and_started_again(dsn: str, tmp_path: Path) -> None:
     case(body)(dsn)
 
 
-def test_a_planned_stop_waits_for_the_email_on_its_way(dsn: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM])
+def test_a_planned_stop_waits_for_the_email_on_its_way(dsn: str, tmp_path: Path, stop: signal.Signals) -> None:
     async def body(b: Bench) -> None:
         emails = serve.EmailStandIn(tmp_path / "emails.db")
         program = Program(b, tmp_path, ARROKOTHI_EMAIL_URL=emails.url, ARROKOTHI_EMAIL_TIMEOUT="5")
@@ -464,9 +465,9 @@ def test_a_planned_stop_waits_for_the_email_on_its_way(dsn: str, tmp_path: Path)
         emails.state.commit_send = slowly
         await b.yes(record["actions"][0]["id"])
         await until(b, made, lambda record: record["actions"][0]["certainty"] == "may have run")
-        process.send_signal(signal.SIGINT)
+        process.send_signal(stop)
         async with asyncio.timeout(10):
-            await process.wait()
+            assert await process.wait() == 0
         assert (await b.record(made))["actions"][0]["certainty"] == "success"
 
     case(body)(dsn)

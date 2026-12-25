@@ -7,12 +7,15 @@ ARROKOTHI_EMAIL_URL names another service.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import importlib.util
 import os
+import signal
 import socket
 import sys
 import threading
+from collections.abc import Iterator
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -37,6 +40,10 @@ class Server(uvicorn.Server):
     def __init__(self, config: uvicorn.Config, on: Deployment) -> None:
         super().__init__(config)
         self.on = on
+
+    @contextlib.contextmanager
+    def capture_signals(self) -> Iterator[None]:
+        yield  # `_run` listens to them, because it has more to stop than this server
 
     async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
         self.on.stopping.set()  # an open stream would keep the program from stopping
@@ -154,6 +161,8 @@ async def _run(lab: Lab, emails: EmailStandIn | None, key: str, listener: socket
         link = f"http://127.0.0.1:{listener.getsockname()[1]}/#{key}"
         print(f"Open this link. It is private: whoever has it can act as you.\n\n  {link}\n")
         print("Press Ctrl-C to stop. What was accepted stays in the database, and the link stays the same.", flush=True)
+        for stop in (signal.SIGINT, signal.SIGTERM):
+            asyncio.get_running_loop().add_signal_handler(stop, server.handle_exit, stop, None)
         try:
             await asyncio.wait({works, answers}, return_when=asyncio.FIRST_COMPLETED)
             if works.done():
