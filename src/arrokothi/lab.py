@@ -1,6 +1,7 @@
 """Try the execution layer from a terminal: story S1, with a scripted agent or a real model.
 
-    arrokothi play [--model NAME]       play the visitor and the business owner yourself
+    arrokothi serve [--model NAME]      the same in your browser: a chat, and an inbox for your yes or no
+    arrokothi play [--model NAME]       play the visitor and the business owner in the terminal
     arrokothi key gemini|claude         store your key for a real model. It asks for it, and does not show it
 
 The other commands do one thing each and print JSON. Tests use them.
@@ -270,15 +271,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     for name, fields in {
-        "play": [], "key": [], "setup": [], "inbox": [], "list": [], "show": ["execution"], "work": [],
+        "serve": [], "play": [], "key": [], "setup": [], "inbox": [], "list": [], "show": ["execution"], "work": [],
         "new": ["key", "text"], "say": ["execution", "key", "text"], "cancel": ["execution", "key"],
         "decide": ["action", "key", "request_hash"], "resolve": ["action", "key"],
     }.items():  # fmt: skip
         command = commands.add_parser(name)
         for field in fields:
             command.add_argument(field)
-        if name == "play":
+        if name in ("play", "serve"):
             command.add_argument("--model", type=str.lower, choices=list(MODELS))
+        if name == "serve":
+            command.add_argument("--port", type=int, default=8000)
         if name == "key":
             command.add_argument("provider", choices=list(PROVIDERS))
         if name == "new":
@@ -306,17 +309,22 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s", stream=sys.stderr)
     try:
+        if args.command in ("play", "serve") and args.model:
+            choose_model(args.model)
         if args.command == "play":
-            if args.model:
-                choose_model(args.model)
             asyncio.run(_play())
+        elif args.command == "serve":
+            from . import serve  # slow to import, so only here
+
+            serve.main(args.port)
         elif args.command == "key":
             key = getpass.getpass(f"Paste your {args.provider} key and press Enter (it is not shown): ")
             print(json.dumps(Lab().store_key(args.provider, key)))
         else:
             print(json.dumps(asyncio.run(_command(Lab(), args)), ensure_ascii=False))
     except Refused as refusal:
-        print(json.dumps({"refused": refusal.code, "why": refusal.message}, ensure_ascii=False))
+        answer = {"refused": refusal.code, "why": refusal.message}
+        print(refusal.message if args.command == "serve" else json.dumps(answer, ensure_ascii=False))
         return 2
     except KeyboardInterrupt:
         return 130

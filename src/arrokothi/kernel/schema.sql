@@ -2,6 +2,8 @@
 -- so the decisions about one Execution have one order.
 -- JSON is stored as text: jsonb would change the bytes.
 
+create sequence accepted;           -- one order for whatever was accepted, in whichever table it is
+
 create table operation (            -- a declared contract; never changes
   name text not null,
   version text not null,
@@ -85,7 +87,7 @@ create table wait (                 -- one registration; its id is the generatio
 
 create table action (               -- one logical action; its id is the Effect ID
   id uuid primary key,
-  position bigint generated always as identity,
+  position bigint not null default nextval('accepted'),
   execution uuid not null references execution,
   activation uuid not null references activation,
   proposal_key text not null,
@@ -119,7 +121,7 @@ create table consent (              -- a person's one final decision about one a
 
 create table action_attempt (       -- recorded before anything is sent
   id uuid primary key,
-  position bigint generated always as identity,
+  position bigint not null default nextval('accepted'),
   action uuid not null references action,
   worker uuid not null,             -- the only one that may send it
   adapter text not null,
@@ -133,7 +135,7 @@ create table action_attempt (       -- recorded before anything is sent
 create index action_attempt_action on action_attempt (action);
 
 create table evidence (             -- appended, never changed
-  position bigint generated always as identity primary key,
+  position bigint primary key default nextval('accepted'),
   attempt uuid not null references action_attempt,
   key text not null,
   fingerprint text not null,
@@ -147,7 +149,7 @@ create table evidence (             -- appended, never changed
 );
 
 create table event (
-  position bigint generated always as identity primary key,
+  position bigint primary key default nextval('accepted'),
   execution uuid not null references execution,
   source text not null check (source in ('input', 'kernel')),
   kind text not null,
@@ -160,7 +162,7 @@ create table event (
 create index event_open on event (execution, position) where disposition is null;
 
 create table emission (
-  position bigint generated always as identity primary key,
+  position bigint primary key default nextval('accepted'),
   execution uuid not null references execution,
   activation uuid not null references activation,
   key text not null,
@@ -171,7 +173,7 @@ create table emission (
 );
 
 create table history (              -- the Kernel's own decisions, in order
-  position bigint generated always as identity primary key,
+  position bigint primary key default nextval('accepted'),
   execution uuid not null references execution,
   what text not null,
   detail text not null,

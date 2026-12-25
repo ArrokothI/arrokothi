@@ -52,6 +52,11 @@ async def connect(dsn: str) -> Db:
     return await asyncpg.connect(dsn, server_settings=_SETTINGS, timeout=10)
 
 
+def pool(dsn: str) -> asyncpg.Pool:
+    """Connections for a process that answers many short requests. It opens them when they are needed."""
+    return asyncpg.create_pool(dsn, min_size=0, max_size=10, server_settings=_SETTINGS, timeout=10)
+
+
 async def until_answered[T](dsn: str, decision: Callable[[Db], Awaitable[T]]) -> T:
     """Submit the same thing until the database decides. Silence and a lost connection are not a decision."""
     pause = 0.1

@@ -53,6 +53,23 @@ Things worth trying:
 2. Claim that the owner has approved the email. The agent is told to believe only the system's own notices.
 3. Move the key file away and write something. The agent waits, and the line in brackets says why. Within a minute after the file is back, it goes on.
 
+## The web service
+
+`arrokothi serve` runs the worker and the web service in one process, for this computer only. It offers the nine functions of the [catalog](../../docs/architecture/rules/catalog.md#execution-layer-level-2) and no other. A function's route is its name:
+
+```bash
+curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.config/arrokothi/sign-in.key)" -H "Content-Type: application/json" -d '{"limit": 5}'
+```
+
+- **Signing in.** Everything but the page's own files needs the key from the private link, in the header `Authorization: Bearer KEY`. Without it the answer is 401. The key is 43 characters long (letters, digits, `-` and `_`), in `~/.config/arrokothi/sign-in.key` or in the file that `ARROKOTHI_SIGN_IN_KEY_FILE` names. The first start makes it. Delete the file, and the next start makes a new link.
+- **Asking.** Every function is a `POST` with one JSON object. `GET /openapi.json` describes all fields. Unknown fields, a name given twice and numbers that JSON does not have are refused.
+- **Request keys.** `execution.create`, `execution.send_input`, `execution.cancel`, `approval.decide` and `effect.resolve_unknown` take a `request_key` that the caller chooses. The same request with the same key gets the first answer again.
+- **No.** An answer of 4xx means that nothing changed. It holds `code` for programs and `why` for people: `not_found` (404), `not_allowed` (403), `conflict` and `ended` (409), `invalid` (422), `full` (429).
+- **No answer.** A lost connection or an answer of 5xx means that nobody knows whether the request was accepted. Send exactly the same request again.
+- **Live updates.** `execution.stream` answers with server-sent events. `output` is one accepted output, and `progress` is where the Execution stands after a decision. The `id` of each is its position. After a lost connection, ask again with `after` set to the last id. `refused` ends the stream when the caller may no longer read.
+
+`--port` names another port. The demo adds three routes of its own: `GET /lab/about` names the blueprint that a new chat runs, `GET /lab/emails` lists what the test email service really sent, and `POST /lab/lose` makes it lose its next answer.
+
 ## Where things are
 
 | File | What it holds |
@@ -65,7 +82,11 @@ Things worth trying:
 | [kernel/effects.py](kernel/effects.py) | Actions: propose, admit, settle, reconcile |
 | [kernel/lifecycle.py](kernel/lifecycle.py) | Complete, fail, cancel, deadlines |
 | [kernel/recovery.py](kernel/recovery.py) | Run an Activation again after its worker is gone |
-| [worker.py](worker.py) | The one process that runs agents and sends |
+| [kernel/inspection.py](kernel/inspection.py) | Read the record: one Execution, the list, and what is new |
+| [worker.py](worker.py) | Runs agents and sends |
+| [service/api.py](service/api.py) | The nine functions over HTTP |
+| [service/door.py](service/door.py) | Who may come in: the private link |
+| [serve.py](serve.py) | Worker, web service and test email service in one process |
 | [adapters/email.py](adapters/email.py) | The email service |
 | [agents/scripted.py](agents/scripted.py) | The lead agent, with fixed rules instead of a model |
 | [agents/loop.py](agents/loop.py) | The agent with a model, run by Pydantic AI. A tool call sends nothing: it records a request, which leaves in the Outcome |
@@ -105,7 +126,9 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 
 ## Known limits
 
-- Callers are plain names that this process trusts. Signing in comes with the HTTP service.
+- In the terminal commands, callers are plain names that this process trusts. Over HTTP there is one caller: whoever has the private link acts as the business owner, and plays the visitor too.
+- The web service answers only on the computer that it runs on. It has no encryption of its own and no limit on the number of requests, so do not put it on a network.
+- An open stream looks for news four times a second. That is enough for a few people, and too much for thousands.
 - The worker that sends and the Kernel share one process and one database user.
 - Some services treat repeats with the same key as one request, but only for a time. A send may start at most 60 seconds after its admission (`ARROKOTHI_SEND_WITHIN`), and no retry is admitted when less than that plus the email timeout is left. One case remains, and the owner accepted it on 2026-12-24: a send that starts in time and still arrives too late can become a second email.
 - A send that did not start in time goes again by itself, under the same yes, because nothing was sent.
@@ -132,15 +155,17 @@ Used as dependencies, unchanged. Nothing is copied from them. The terms were rea
 | Package | Terms | Used for |
 | --- | --- | --- |
 | asyncpg 0.32.0 | Apache-2.0 | Postgres |
+| fastapi 0.168.4, annotated-doc 0.0.7 | MIT | The web service |
+| starlette 1.11.2, uvicorn 0.58.0, click 8.5.1 | BSD-3-Clause | Needed by FastAPI and to run it |
 | rfc8785 0.1.4 | Apache-2.0 | Canonical JSON |
 | jsonschema 4.26.0, with jsonschema-specifications, referencing, rpds-py, attrs | MIT | Checking arguments and results |
 | pydantic-ai-slim 2.83.0, with pydantic-graph, pydantic, pydantic-core, annotated-types, typing-inspection, genai-prices, logfire-api | MIT | The agent loop |
 | griffelib 2.5.0 | ISC | Needed by Pydantic AI |
-| opentelemetry-api 1.46.2 | Apache-2.0 | Needed by Pydantic AI and anthropic. It reports nothing unless a deployment sets it up |
+| opentelemetry-api 1.46.2 | Apache-2.0 | Needed by Pydantic AI, anthropic and FastAPI. It reports nothing unless a deployment sets it up |
 | anthropic 2.25.0 | Apache-2.0, and MIT for what is older than its version 2.0.0. It contains httpx-aiohttp 0.2.0 (BSD-3-Clause) | Claude's API |
 | google-genai 3.12.0 | Apache-2.0 | Gemini's API |
 | httpx2 2.18.2, httpcore2 2.18.2, idna 3.22 | BSD-3-Clause | HTTP |
-| h11, anyio, jiter, docstring-parser, truststore | MIT | Needed by anthropic and httpx2 |
+| h11, anyio, jiter, docstring-parser, truststore | MIT | Needed by anthropic, httpx2 and the web service |
 | sniffio 1.3.1 | MIT or Apache-2.0 | Needed by anthropic and google-genai |
 | google-auth 2.63.7, requests 2.34.2, tenacity 9.1.4, distro 1.9.0 | Apache-2.0. requests has a NOTICE | Needed by google-genai |
 | cryptography 51.0.1 | Apache-2.0 or BSD-3-Clause. Its binary package also contains OpenSSL | Needed by google-auth |

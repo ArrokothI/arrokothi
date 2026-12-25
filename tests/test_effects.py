@@ -2,10 +2,11 @@
 
 import asyncio
 import dataclasses
+from typing import Any
 
 from bench import CONTRACT, Bench, case, refused
 
-from arrokothi.kernel import consent, effects
+from arrokothi.kernel import consent, effects, inspection
 from arrokothi.kernel.effects import Send
 from arrokothi.kernel.store import connect
 
@@ -392,3 +393,25 @@ async def test_contracts_never_change(b: Bench):
             await effects.declare_operation(b.db, {**b.operation, "version": "2", "input": schema})
     async with refused("conflict"):
         await effects.declare_definition(b.db, b.definition, {**b.blueprint, "operations": []})
+
+
+def test_what_a_page_may_say_about_an_action() -> None:
+    """The four words of requests.md, "Accepting a request through a website widget"."""
+    for disposition, certainty, word in [
+        ("waiting for approval", "no attempt", "waits"),
+        ("open", "no attempt", "waits"),
+        ("open", "may have run", "waits"),
+        ("stopped", "may have run", "waits"),
+        ("open", "success", "done"),
+        ("stopped", "success", "done"),
+        ("open", "failure", "not done"),
+        ("refused", "no attempt", "not done"),
+        ("denied", "no attempt", "not done"),
+        ("withdrawn", "no attempt", "not done"),
+        ("cancelled", "no attempt", "not done"),
+        ("open", "unknown", "unknown"),
+        ("waiting for approval", "unknown", "unknown"),
+        ("stopped", "unknown", "unknown"),
+    ]:
+        action: Any = {"disposition": disposition, "certainty": certainty}
+        assert inspection.state_of(action) == word, (disposition, certainty)

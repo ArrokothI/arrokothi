@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import Any
 
 from .consent import Policy, reach, whose_turn
+from .effects import CLOSED
 from .store import Db, Row, as_id, value
+
+LOOK = 50  # Emissions that one look returns at most
 
 
 def _plain(row: Row, *fields: str) -> dict[str, Any]:
@@ -20,6 +24,27 @@ def _plain(row: Row, *fields: str) -> dict[str, Any]:
 
 def _json(text: str | None) -> Any:
     return None if text is None else json.loads(text)
+
+
+def state_of(action: Row) -> str:
+    """What became of an action: waits, done, not done or unknown (requests.md, what a visitor's token shows)."""
+    if action["certainty"] in ("success", "unknown"):
+        return "done" if action["certainty"] == "success" else "unknown"
+    return "not done" if action["certainty"] == "failure" or action["disposition"] in CLOSED else "waits"
+
+
+def _brief(action: Row) -> dict[str, Any]:
+    return {"state": state_of(action), **_plain(action, "id", "operation", "disposition", "certainty", "responsible")}
+
+
+def _waits_for(execution: Row, wait: Row | None) -> dict[str, Any] | None:
+    if wait is None or execution["state"] != "WAITING":
+        return None
+    return {"inputs": wait["inputs"], "actions": [str(action) for action in wait["actions"]]}
+
+
+def _emission(row: Row) -> dict[str, Any]:
+    return {**_plain(row, "position", "accepted_at", "key", "kind"), "payload": _json(row["payload"])}
 
 
 async def inspect(db: Db, policy: Policy, caller: str, execution_id: str) -> dict:
@@ -46,9 +71,10 @@ async def inspect(db: Db, policy: Policy, caller: str, execution_id: str) -> dic
             )
             actions.append(
                 {
+                    "state": state_of(action),
                     **_plain(
-                        action, "id", "activation", "proposal_key", "operation", "version", "request_hash",
-                        "disposition", "reason", "certainty", "disputed", "responsible",
+                        action, "id", "position", "created_at", "activation", "proposal_key", "operation", "version",
+                        "request_hash", "disposition", "reason", "certainty", "disputed", "responsible",
                     ),
                     "approver": whose_turn(policy, execution["scope"], program, action),
                     "arguments": _json(action["arguments"]),
@@ -72,23 +98,72 @@ async def inspect(db: Db, policy: Policy, caller: str, execution_id: str) -> dic
             "result": _json(execution["result"]),
             "permitted_next": ["cancel"] if execution["held"] else [],
             "activation": activation and _plain(activation, "id", "runs"),
-            "waits_for": wait and execution["state"] == "WAITING"
-            and {"inputs": wait["inputs"], "actions": [str(a) for a in wait["actions"]]} or None,
+            "waits_for": _waits_for(execution, wait),
             "events": [
-                {**_plain(e, "position", "source", "kind", "provenance", "action", "disposition"),
+                {**_plain(e, "position", "accepted_at", "source", "kind", "provenance", "action", "disposition"),
                  "payload": _json(e["payload"])}
                 for e in events
             ],
-            "emissions": [{**_plain(m, "position", "key", "kind"), "payload": _json(m["payload"])} for m in emissions],
+            "emissions": [_emission(m) for m in emissions],
             "actions": actions,
-            "history": [{**_plain(h, "what", "at"), "detail": _json(h["detail"])} for h in history],
+            "history": [{**_plain(h, "position", "what", "at"), "detail": _json(h["detail"])} for h in history],
         }  # fmt: skip
 
 
-async def executions(db: Db, policy: Policy, caller: str, limit: int = 50) -> list[dict]:
-    """The Executions this caller may inspect, newest first."""
+async def follow(db: Db, policy: Policy, caller: str, execution_id: str, after: int = 0) -> tuple[list[dict], dict]:
+    """The accepted output after one position, and where the Execution stands (output.md, "Answering a read of output").
+
+    Call it again with the last position to go on. A position gives no right to read: the caller is checked each time.
+    Positions come from one order for the whole Execution, so the position of anything that was accepted will do.
+    """
+    async with db.transaction(isolation="repeatable_read", readonly=True):
+        execution = await db.fetchrow("select * from execution where id = $1", as_id(execution_id))
+        execution = reach(policy, caller, execution, "inspect")
+        here = execution["id"]
+        output = await db.fetch(
+            "select * from emission where execution = $1 and position > $2 order by position limit $3",
+            here,
+            after,
+            LOOK,
+        )
+        wait = await db.fetchrow("select * from wait where id = $1", execution["wait"])
+        actions = await db.fetch("select * from action where execution = $1 order by position", here)
+        now = {
+            # Every decision writes to the history, so this changes with each one.
+            "position": await value(db, "select max(position) from history where execution = $1", here),
+            **_plain(execution, "state", "held", "end_reason"),
+            "waits_for": _waits_for(execution, wait),
+            "actions": [_brief(action) for action in actions],
+        }
+        return [_emission(row) for row in output], now
+
+
+async def executions(
+    db: Db, policy: Policy, caller: str, limit: int = 50, *, definition: str | None = None, state: str | None = None,
+    before: datetime | None = None, unknown: bool = False,
+) -> list[dict]:  # fmt: skip
+    """The Executions this caller may inspect, newest first.
+
+    `before` goes on after an earlier list. `unknown` keeps those with an action whose result a person may have to
+    find out.
+    """
     scopes = [scope for scope, powers in policy.powers.items() if "inspect" in powers.get(caller, ())]
     rows = await db.fetch(
-        "select * from execution where scope = any($1) order by created_at desc limit $2", scopes, limit
+        "select e.*, (select payload from event where execution = e.id order by position limit 1) first_input "
+        "from execution e where scope = any($1) and ($3::text is null or definition = $3) "
+        "and ($4::text is null or state = $4) and ($5::timestamptz is null or created_at < $5) "
+        "and (not $6 or exists (select 1 from action a where a.execution = e.id and a.certainty = 'unknown' "
+        "  and a.responsible = 'execution')) order by created_at desc limit $2",
+        scopes, limit, definition, state, before, unknown,
+    )  # fmt: skip
+    actions = await db.fetch(
+        "select * from action where execution = any($1) order by position", [row["id"] for row in rows]
     )
-    return [_plain(row, "id", "definition", "state", "held", "created_at") for row in rows]
+    return [
+        {
+            **_plain(row, "id", "definition", "state", "held", "created_at"),
+            "first_input": _json(row["first_input"]),
+            "actions": [_brief(action) for action in actions if action["execution"] == row["id"]],
+        }
+        for row in rows
+    ]
