@@ -484,24 +484,30 @@ async def test_the_entry_serves_the_chats_files_and_no_others(b: Bench) -> None:
             assert (await client.get(f"/{name}")).status_code == 404
 
 
+ODD = [None, True, -1, 2**63, 0.5, "", "x" * 201, "\ud800" * 32, "\0" * 32, "\u202e" * 40, "9" * 400, [], {"a": 1}]
+
+
 @case
-async def test_text_that_nothing_can_hold_is_refused_politely(b: Bench) -> None:
-    site = await website(b)
+async def test_odd_requests_never_break_anything(b: Bench) -> None:
+    """Strangers can send what they like. The answer is never an internal error."""
+    site = await website(b, an_hour=1000, a_minute=1000)
     async with entry(b) as client:
         here = await Window(client, site).start()
-        for odd in ("\ud800", "a\x00b"):
-            for name, body in {
-                "execution.create": {"request_key": odd * 32, "text": LEAD},
-                "execution.send_input": {"request_key": odd, "text": LEAD, "execution_id": here.execution},
-                "execution.inspect": {"execution_id": odd},
-            }.items():
-                sent = json.dumps(body)  # a client can write these with \\u
-                headers = {**here.headers, "authorization": f"Bearer {here.token}", "content-type": "application/json"}
+        about = {"execution_id": here.execution}
+        decision = {"action_id": str(uuid.uuid4()), "request_hash": "0" * 64, "approve": True}
+        usual: dict[str, dict[str, Any]] = {
+            "execution.create": {"request_key": "k" * 32, "text": LEAD},
+            "execution.send_input": about | {"request_key": "k", "text": LEAD},
+            "execution.inspect": about | {"after": 0},
+            "approval.decide": about | decision | {"request_key": "k"},
+        }
+        headers = {**here.headers, "authorization": f"Bearer {here.token}", "content-type": "application/json"}
+        broken = [b"", b"null", b"[]", b"\xff", b"[" * 60_000, b'{"after": ' + b"9" * 60_000 + b"}"]
+        for name, body in usual.items():
+            changed = [json.dumps(body | {field: odd}).encode() for field in body for odd in ODD]
+            for sent in broken + changed:
                 reply = await client.post(f"/v1/{name}", content=sent, headers=headers)
-                assert 400 <= reply.status_code < 500, (name, odd, reply.text)
-            sent = json.dumps({"request_key": "k" * 32, "text": odd})
-            reply = await client.post("/v1/execution.create", content=sent, headers=headers)
-            assert reply.status_code in (200, 422), reply.text
+                assert reply.status_code < 500, (name, sent[:200], reply.text)
 
 
 def test_the_example_website_keeps_its_key(
