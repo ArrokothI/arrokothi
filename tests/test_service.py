@@ -23,6 +23,7 @@ from test_worker import Email, until, worker
 from arrokothi import serve
 from arrokothi.agents.scripted import ScriptedLeadAgent
 from arrokothi.kernel.store import pool
+from arrokothi.lab import Lab
 from arrokothi.service.door import key_in
 
 KEY = "k" * 43
@@ -448,6 +449,28 @@ def test_killed_and_started_again(dsn: str, tmp_path: Path) -> None:
     case(body)(dsn)
 
 
+def test_every_conversation_goes_on_with_its_own_model(
+    dsn: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`--model` says what a new conversation gets, and nothing about the others."""
+
+    async def body(b: Bench) -> None:
+        with monkeypatch.context() as earlier:
+            earlier.setenv("ARROKOTHI_MODEL", "gemini-3.5-flash-lite")
+            lab = Lab()
+        lab.dsn = dsn
+        await lab.setup()
+        made = (await lab.new(b.db, "new", "Hello"))["execution_id"]
+        process = await Program(b, tmp_path).start()  # without a model, and without its key
+        record = await until(b, made, lambda record: record["model"] and record["model"]["no_answer"])
+        assert "there is no key in" in record["model"]["no_answer"]["reason"] and record["state"] == "RUNNING"
+        process.send_signal(signal.SIGINT)
+        async with asyncio.timeout(10):
+            await process.wait()
+
+    case(body)(dsn)
+
+
 @pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM])
 def test_a_planned_stop_waits_for_the_email_on_its_way(dsn: str, tmp_path: Path, stop: signal.Signals) -> None:
     async def body(b: Bench) -> None:
@@ -481,7 +504,7 @@ async def test_a_worker_that_fails_ends_the_program(b: Bench) -> None:
         async def run(self) -> None:
             raise RuntimeError("a mistake in the worker")
 
-    b.worker = Broken  # type: ignore[method-assign, assignment]
+    b.worker = lambda **_: Broken()  # type: ignore[method-assign, assignment]
     with pytest.raises(RuntimeError, match="a mistake in the worker"):
         async with asyncio.timeout(10):
             await serve._run(b, None, KEY, serve.listen(0))

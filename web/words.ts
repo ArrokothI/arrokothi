@@ -66,6 +66,7 @@ export function standing(record: Pick<Execution, "state" | "held" | "end_reason"
   const trouble = record.model?.no_answer;
   switch (record.state) {
     case "READY":
+      return "Waits for the agent to start…";
     case "RUNNING":
       return trouble ? `The model gives no answer, and is asked again. ${trouble.reason ?? ""}` : "The agent is writing…";
     case "COMPLETED":
@@ -87,7 +88,7 @@ export function brief(summary: Summary): string {
   if (summary.held) return "On hold";
   if (summary.model?.no_answer) return "The model gives no answer";
   if (last && (last.state !== "done" || summary.state === "COMPLETED")) return outcome(last).split(".", 1)[0]!;
-  return { READY: "Writing…", RUNNING: "Writing…", WAITING: "Your turn", FAILED: "Failed" }[summary.state] ?? "Ended";
+  return { READY: "Waits for the agent", RUNNING: "Writing…", WAITING: "Your turn", FAILED: "Failed" }[summary.state] ?? "Ended";
 }
 
 const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}]+/gu;

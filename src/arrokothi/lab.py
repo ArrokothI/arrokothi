@@ -132,19 +132,21 @@ class Lab:
             operations={SCOPE: {f"send_email@{version}"}},
         )
 
-    def worker(self) -> Worker:
+    def worker(self, *, every_agent: bool = False) -> Worker:
         adapter = EmailAdapter(self.email_url, ACCOUNT, timeout=self.timeout)
         return Worker(
-            self.dsn, self.policy, self.programs(), [adapter],
+            self.dsn, self.policy, self.programs(every_agent=every_agent), [adapter],
             retry_pause=self.retry_pause, send_within=self.send_within,
         )  # fmt: skip
 
-    def programs(self) -> list[Program]:
-        if not self.model:
+    def programs(self, *, every_agent: bool = False) -> list[Program]:
+        """With `every_agent`, also what goes on with conversations that started with a model, whatever it is now."""
+        if not self.model and not every_agent:
             return [ScriptedLeadAgent()]
         from .agents.loop import AgentLoop  # slow to import, so only where a model runs
 
-        self.gateway(MODELS[self.model])  # the same: better now than while something is being sent
+        if self.model:
+            self.gateway(MODELS[self.model])  # the same: better now than while something is being sent
         return [ScriptedLeadAgent(), AgentLoop(self.model_for)]
 
     def model_for(self, execution: str, model: str) -> Any:

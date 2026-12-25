@@ -11,18 +11,20 @@ docker run -d --name arrokothi-dev-pg -e POSTGRES_PASSWORD=dev -p 127.0.0.1:5433
 ```
 
 ```bash
-uv run arrokothi play
+uv run arrokothi serve
 ```
 
-You play both the visitor and the business owner, and you can kill the program. Nothing real is sent: the email service is a fake that keeps its own list, and `/sent` shows it.
+It prints a private link. Open it in your browser: you play the visitor in the chat, and the business owner in the inbox. Nothing real is sent: the email service is a fake that keeps its own list, and the page shows that list.
 
 Things worth trying:
 
-1. Leave a number, then correct it before you say `/yes`. Only the corrected email can be approved.
-2. `/kill`, then `/yes`, then `/start`. The yes was kept, and the email leaves once.
-3. `/lose`, then `/yes`. The email goes out and its answer gets lost. The agent does not send it again. Compare `/sent`, then `/resolve it happened`.
+1. Leave a phone number, then correct it before you say yes. Only the corrected email can be approved. The old one stays in the inbox, marked, until you put it away.
+2. Stop the program with Ctrl-C while an email waits, and say yes in the page. Start the program again: the yes arrives, and the email leaves once.
+3. Press "Lose the next answer", then say yes. The email goes out and its answer gets lost. The agent does not send it again. Compare the service's list, then settle it in the inbox.
 
-`uv run arrokothi --help` lists the single commands.
+The cards in the chat come from the Kernel's record, and not from the agent: they say what really became of each email. In the inbox, a sign such as ⟨U+200B⟩ stands for a character that you could not see.
+
+`uv run arrokothi play` is the same story in the terminal, and `uv run arrokothi --help` lists the single commands.
 
 ### With a real model
 
@@ -35,15 +37,15 @@ The agent can use Gemini or Claude. Gemini has a free tier, so start there. Writ
    uv run arrokothi key gemini
    ```
 
-3. Play:
+3. Start the page with it:
 
    ```bash
-   uv run arrokothi play --model gemini-3.5-flash-lite
+   uv run arrokothi serve --model gemini-3.5-flash-lite
    ```
 
 `gemini-helium` and `gemini-4-hydrogen` are free too, with far fewer requests a day. Google [shows how many you have](https://aistudio.google.com/rate-limit). A short conversation takes about four.
 
-A conversation keeps the model that it started with, and a new one gets the model that you name. When the requests of a day are used up, the line in brackets says so. The next day starts at midnight in California: start `play` again, and `/last` goes on with your conversation.
+A conversation keeps the model that it started with, and a new one gets the model that you name. When the requests of a day are used up, the page says so. The next day starts at midnight in California. Then the conversation goes on by itself, if the program is running or once you start it again.
 
 Claude costs money. We estimate $0.10 for a short conversation with Claude Opus 5.6, and no conversation can cost more than its spending cap of $0.50 (`ARROKOTHI_SPENDING_CAP`). [Create the key](https://platform.claude.com/keys/api-keys) at Anthropic, as a personal key for one workspace. A key for a whole organization does not work here. Then use `key claude` and `--model claude-opus-5-6` in the commands above.
 
@@ -51,7 +53,7 @@ Things worth trying:
 
 1. Correct the number while the email waits. The agent should take the first email back and write a new one.
 2. Claim that the owner has approved the email. The agent is told to believe only the system's own notices.
-3. Move the key file away and write something. The agent waits, and the line in brackets says why. Within a minute after the file is back, it goes on.
+3. Move the key file away and write something. The agent waits, and the page says why. Within a minute after the file is back, it goes on.
 
 ## The web service
 
@@ -68,7 +70,17 @@ curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.
 - **No answer.** A lost connection or an answer of 5xx means that nobody knows whether the request was accepted. Send exactly the same request again.
 - **Live updates.** `execution.stream` answers with server-sent events. `output` is one accepted output, and `progress` is where the Execution stands after a decision. The `id` of each is its position. After a lost connection, ask again with `after` set to the last id. `refused` ends the stream when the caller may no longer read.
 
-`--port` names another port. The demo adds three routes of its own: `GET /lab/about` names the blueprint that a new chat runs, `GET /lab/emails` lists what the test email service really sent, and `POST /lab/lose` makes it lose its next answer.
+`--port` names another port. The [page](../../web/page.ts) uses only these functions, and decides nothing itself. The demo adds three routes of its own: `GET /lab/about` names the blueprint that a new chat runs, `GET /lab/emails` lists what the test email service really sent, and `POST /lab/lose` makes it lose its next answer.
+
+### Changing the page
+
+The page is written in TypeScript, in [web/](../../web/). The browser gets the built files in [service/page/](service/page/), which are in the repository, so running the page needs no Node. To change it, edit `web/` and build:
+
+```bash
+cd web && npm ci && npm run build
+```
+
+After a change of the web service, `npm run types` makes the page's types again. A test fails when the built files or the types are older than their source. The program reads the files at its start, so start it again to see a change.
 
 ## Where things are
 
@@ -86,6 +98,7 @@ curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.
 | [worker.py](worker.py) | Runs agents and sends |
 | [service/api.py](service/api.py) | The nine functions over HTTP |
 | [service/door.py](service/door.py) | Who may come in: the private link |
+| [service/page/](service/page/) | The page as the browser gets it, built from [web/](../../web/) |
 | [serve.py](serve.py) | Worker, web service and test email service in one process |
 | [adapters/email.py](adapters/email.py) | The email service |
 | [agents/scripted.py](agents/scripted.py) | The lead agent, with fixed rules instead of a model |
@@ -129,10 +142,12 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 - In the terminal commands, callers are plain names that this process trusts. Over HTTP there is one caller: whoever has the private link acts as the business owner, and plays the visitor too.
 - The web service answers only on the computer that it runs on. It has no encryption of its own and no limit on the number of requests, so do not put it on a network.
 - An open stream looks for news four times a second. That is enough for a few people, and too much for thousands.
+- The page lists the 30 newest conversations. Whatever waits for you is in the inbox, however old it is.
+- The page was tried by hand, in a Chromium browser only. The automatic tests check what it says and that it is built from its source, not its clicks.
 - The worker that sends and the Kernel share one process and one database user.
 - Some services treat repeats with the same key as one request, but only for a time. A send may start at most 60 seconds after its admission (`ARROKOTHI_SEND_WITHIN`), and no retry is admitted when less than that plus the email timeout is left. One case remains, and the owner accepted it on 2026-12-24: a send that starts in time and still arrives too late can become a second email.
 - A send that did not start in time goes again by itself, under the same yes, because nothing was sent.
-- An Execution whose program this worker does not have goes no further until a worker has it. If it was `RUNNING`, it is held with that reason. If it is `READY` or `WAITING`, only the worker's log says so.
+- An Execution whose program this worker does not have goes no further until a worker has it. If it was `RUNNING`, it is held with that reason. If it is `READY` or `WAITING`, only the worker's log says so, and the page says that it waits for the agent.
 - One worker runs at most 16 Activations and 64 calls to the email service at the same time. Further ones wait their turn.
 - The mailbox holds 100 inputs, an Activation gets at most 16 Events, and one JSON value may take 256 KiB (4 MiB for progress). These numbers are first choices.
 
@@ -178,6 +193,8 @@ Used as dependencies, unchanged. Nothing is copied from them. The terms were rea
 | pytest, pluggy, iniconfig, ruff, pyright (bundles typeshed: Apache-2.0) | MIT | Tests only |
 | packaging | Apache-2.0 or BSD-2-Clause | Tests only |
 | Pygments, nodeenv | BSD | Tests only |
+| TypeScript 5.9.3 | Apache-2.0 | Building the page only. Nothing of it is in the built files |
+| openapi-typescript 7.13.0, with 31 packages | MIT, ISC, Apache-2.0 and Python-2.0 | Making the page's types only |
 
 Whoever distributes the Apache-2.0 packages passes on their licence text and any NOTICE. The BSD, MIT and ISC packages ask for their copyright notice and licence text. For certifi, the MPL-2.0 asks to say where its source is, and to keep changed files under the same licence. Postgres runs as a separate service under the PostgreSQL License.
 

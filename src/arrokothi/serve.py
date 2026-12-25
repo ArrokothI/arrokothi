@@ -155,7 +155,7 @@ async def _run(lab: Lab, emails: EmailStandIn | None, key: str, listener: socket
         raise Refused("no_answer", why) from None
     async with pool(lab.dsn) as connections:
         server = web(lab, connections, key, emails)
-        worker = lab.worker()
+        worker = lab.worker(every_agent=True)
         works = asyncio.create_task(worker.run())
         answers = asyncio.create_task(server.serve(sockets=[listener]))
         link = f"http://127.0.0.1:{listener.getsockname()[1]}/#{key}"

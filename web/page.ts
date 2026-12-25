@@ -18,6 +18,7 @@ type Email = { seq: number; committed_at: string; to: string; subject: string; b
 
 const KEY = /^#([A-Za-z0-9_-]{43})$/;
 const LOOK_AGAIN = 2000; // milliseconds, for the inbox and the list. The open conversation has a stream
+const REST = 700; // milliseconds in which a button that has just come or moved takes no click
 
 // ------------------------------------------------------------------------------ asking
 
@@ -46,9 +47,10 @@ async function request(method: "GET" | "POST", path: string, body?: unknown, sig
     throw new NoAnswer();
   }
   if (reply.ok) return reply;
+  if (reply.status >= 500) throw new NoAnswer();
   if (reply.status === 401) signedOut();
-  const problem = reply.status < 500 ? ((await reply.json().catch(() => null)) as { why: string } | null) : null;
-  throw problem ? new Refusal(problem.why) : new NoAnswer();
+  const problem = (await reply.json().catch(() => null)) as { why?: string } | null;
+  throw new Refusal(problem?.why ?? (reply.status === 413 ? "this is too long" : `the program refused it (${reply.status})`));
 }
 
 async function ask<N extends Name>(name: N, body: Body<N>): Promise<Answer<N>> {
@@ -88,6 +90,8 @@ const button = (label: string, press: (self: HTMLButtonElement) => unknown, clas
   return self;
 };
 
+const small = (words: string): HTMLElement => h("p", { className: "who", textContent: words });
+
 /** Show these items, and leave alone what has not changed: somebody may be typing there. */
 function show<T>(place: HTMLElement, items: T[], key: (item: T) => string, draw: (item: T) => HTMLElement): void {
   const before = new Map([...place.children].map((child) => [(child as HTMLElement).dataset["key"]!, child as HTMLElement]));
@@ -108,7 +112,7 @@ function time(at: string): string {
   return date.toLocaleString([], today ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" });
 }
 
-const title = (payload: unknown): string => text(payload).replace(/\s+/g, " ").slice(0, 70) || "(nothing)";
+const title = (payload: unknown): string => [...text(payload).replace(/\s+/g, " ")].slice(0, 70).join("") || "(nothing)";
 const named = (operation: string): string => operation.replaceAll("_", " ");
 
 function silent(yes: boolean): void {
@@ -196,16 +200,22 @@ function drawList(summaries: Summary[]): void {
 
 function drawEntry(entry: Entry): HTMLElement {
   if (entry.who !== "record") {
-    const who = `${entry.who === "you" ? "You, as a visitor" : "The agent"}, ${time(entry.at)}`;
-    return h("div", { className: `said ${entry.who}` }, h("p", { className: "who", textContent: who }), h("p", { className: "text", textContent: entry.text }));
+    const who = entry.who === "you" ? "You, as a visitor" : "The agent";
+    return h(
+      "div", { className: `said ${entry.who}` },
+      small(`${who}, ${time(entry.at)}`),
+      h("p", { className: "text", textContent: entry.text }),
+    );
   }
   const action = entry.action;
   const note = action.evidence.at(-1)?.note;
+  const more = h("details", {}, h("summary", { textContent: "Show the request" }), drawRequest(action.arguments));
+  if (note) more.append(small(`Last report: ${exact(note)}`));
   return h(
     "div", { className: `action ${action.state.replace(" ", "-")}` },
-    h("p", { className: "who", textContent: "From the record, not from the agent" }),
+    small("From the record, not from the agent"),
     h("p", {}, h("b", { textContent: `${named(action.operation)}: ` }), outcome(action)),
-    h("details", {}, h("summary", { textContent: "Show the request" }), drawRequest(action.arguments), ...(note ? [h("p", { className: "who", textContent: `Last report: ${exact(note)}` })] : [])),
+    more,
   );
 }
 
@@ -215,17 +225,20 @@ function drawChat(): void {
   const entries: Entry[] = record === null ? [] : timeline(record);
   const unconfirmed = sending !== null && sending.to === open;
   if (sending !== null && unconfirmed) entries.push({ who: "you", position: -1, at: sending.at, text: sending.words });
-  show(log, entries, (entry) => (entry.who === "record" ? JSON.stringify(entry.action) : `${entry.who} ${entry.position}`), drawEntry);
+  const key = (entry: Entry): string => (entry.who === "record" ? JSON.stringify(entry.action) : `${entry.who} ${entry.position}`);
+  show(log, entries, key, drawEntry);
   log.lastElementChild?.classList.toggle("unconfirmed", unconfirmed);
   if (atEnd) log.scrollTop = log.scrollHeight;
 
   const live = record === null || ["READY", "RUNNING", "WAITING"].includes(record.state);
   const first = open === null && !unconfirmed ? "Write the first message, as a visitor of the website would." : "";
   $("standing").textContent = record === null ? first : standing(record);
-  $("cost").textContent = record?.model ? `${record.model.name}, calls: ${record.model.calls}, counted as ${record.model.charged}` : "";
+  const model = record?.model;
+  $("cost").textContent = model ? `${model.name ?? "The model"}, calls: ${model.calls}, counted as ${model.charged}` : "";
   $("end").hidden = record === null || !live;
   $("form").hidden = !live || Boolean(record?.held);
-  $<HTMLTextAreaElement>("text").placeholder = open === null ? "Hello, I am Zoe. I need a new website." : "Your next message, as the visitor";
+  const example = open === null ? "Hello, I am Zoe. I need a new website." : "Your next message, as the visitor";
+  $<HTMLTextAreaElement>("text").placeholder = example;
   $<HTMLButtonElement>("send").disabled = sending !== null;
 }
 
@@ -236,6 +249,7 @@ function go(id: string | null): void {
   following?.abort();
   notice("");
   $("log").replaceChildren();
+  sure(false);
   drawChat();
   void refresh();
   if (id !== null) void follow(id);
@@ -283,23 +297,33 @@ async function send(): Promise<void> {
     }
   } catch (error) {
     notice(`Not sent: ${why(error)}`);
-    box.value ||= words;
+    box.value = [words, box.value].filter(Boolean).join("\n");
   }
   sending = null;
   await refresh();
 }
 
-async function end(self: HTMLButtonElement): Promise<void> {
-  if (open === null) return;
-  if (self.textContent === "End") {
-    self.textContent = "End it for good?";
-    setTimeout(() => (self.textContent = "End"), 4000);
-    return;
-  }
-  await attempt(self.parentElement!, async () => {
-    await act("execution.cancel", { execution_id: open! });
-  });
-  self.textContent = "End";
+let asking = 0;
+
+/** Ask "End it for good?" on the button itself. The second half of a double click is no answer. */
+function sure(ask: boolean): void {
+  const self = $<HTMLButtonElement>("end");
+  clearTimeout(asking);
+  self.textContent = ask ? "End it for good?" : "End";
+  self.disabled = ask;
+  if (!ask) return;
+  asking = setTimeout(() => {
+    self.disabled = false;
+    asking = setTimeout(() => sure(false), 4000);
+  }, REST);
+}
+
+async function end(): Promise<void> {
+  const id = open;
+  if (id === null) return;
+  if ($("end").textContent === "End") return sure(true);
+  await attempt($("end").parentElement!, () => act("execution.cancel", { execution_id: id }));
+  sure(false);
 }
 
 // ------------------------------------------------------------------------------- inbox
@@ -380,7 +404,7 @@ function rest(): void {
   const inbox = $("inbox");
   inbox.classList.add("resting");
   clearTimeout(resting);
-  resting = setTimeout(() => inbox.classList.remove("resting"), 700);
+  resting = setTimeout(() => inbox.classList.remove("resting"), REST);
 }
 
 function drawApproval(item: Approval, from: HTMLElement): HTMLElement {
@@ -395,7 +419,7 @@ function drawApproval(item: Approval, from: HTMLElement): HTMLElement {
   place.append(
     h("h2", { textContent: `May the agent do this: ${named(item.request.operation)}?` }),
     drawRequest(item.request.arguments, item.fixed_arguments),
-    h("p", { className: "who", textContent: `Account: ${item.request.account}. Asked at ${time(item.asked_at)}.` }),
+    small(`Account: ${item.request.account}. Asked at ${time(item.asked_at)}.`),
     from,
     h("div", { className: "buttons" }, button("Yes, exactly this", () => decide(true)), button("No", () => decide(false))),
   );
@@ -403,7 +427,8 @@ function drawApproval(item: Approval, from: HTMLElement): HTMLElement {
 }
 
 function drawUnknown(action: Action, from: HTMLElement): HTMLElement {
-  const looked = h("input", { type: "text", required: true, placeholder: "For example: the service's list of sent emails" });
+  const example = "For example: the service's list of sent emails";
+  const looked = h("input", { type: "text", required: true, placeholder: example });
   const place = h("article", {});
   const settle = (answer: "it happened" | "the service rejected it" | "nobody can tell"): Promise<void> | void => {
     if (!looked.reportValidity()) return;
@@ -413,18 +438,19 @@ function drawUnknown(action: Action, from: HTMLElement): HTMLElement {
     });
   };
   const last = action.attempts.at(-1);
+  const tried = `The agent tried it${last ? ` at ${time(last.admitted_at)}` : ""}, and no answer came back.`;
+  const sure = [
+    button("It happened", () => settle("it happened")),
+    button("The service rejected it", () => settle("the service rejected it")),
+  ];
   place.append(
     h("h2", { textContent: `Did this happen: ${named(action.operation)}?` }),
-    h("p", { textContent: `The agent tried it${last ? ` at ${time(last.admitted_at)}` : ""}, and no answer came back. Please look in the service's own records.` }),
+    h("p", { textContent: `${tried} Please look in the service's own records.` }),
     drawRequest(action.arguments),
     from,
     h("label", {}, "Where did you look?", looked),
-    h("p", { className: "who", textContent: "If you cannot find it, nobody can tell: it may still arrive." }),
-    h(
-      "div", { className: "buttons" },
-      ...(action.disputed ? [] : [button("It happened", () => settle("it happened")), button("The service rejected it", () => settle("the service rejected it"))]),
-      button("Nobody can tell", () => settle("nobody can tell")),
-    ),
+    small("If you cannot find it, nobody can tell: it may still arrive."),
+    h("div", { className: "buttons" }, ...(action.disputed ? [] : sure), button("Nobody can tell", () => settle("nobody can tell"))),
   );
   return place;
 }
@@ -464,13 +490,14 @@ async function start(): Promise<void> {
 }
 
 $("new").onclick = () => go(null);
-$("end").onclick = () => end($<HTMLButtonElement>("end"));
+$("end").onclick = () => end();
 $("form").onsubmit = (event) => {
   event.preventDefault();
   void send();
 };
 $("text").onkeydown = (event) => {
-  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+  const composing = event.isComposing || event.keyCode === 229; // an input method. Safari says so only in the code
+  if (event.key === "Enter" && !event.shiftKey && !composing) {
     event.preventDefault();
     void send();
   }

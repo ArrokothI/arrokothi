@@ -43,6 +43,7 @@ test("the page says that something was done only if the record does", () => {
 test("where a conversation stands", () => {
   const model = { no_answer: { reason: "The service is busy." } };
   assert.equal(standing({ state: "WAITING" }), "");
+  assert.match(standing({ state: "READY" }), /Waits for the agent/); // with no worker that can run it, for long
   assert.match(standing({ state: "RUNNING" }), /writing/);
   assert.match(standing({ state: "RUNNING", model }), /no answer.*The service is busy/);
   assert.match(standing({ state: "WAITING", held: "It was already run 4 times" }), /^On hold: It was already run 4 times\./);

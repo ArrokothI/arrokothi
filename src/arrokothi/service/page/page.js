@@ -1,6 +1,7 @@
 import { argumentsOf, brief, events, exact, outcome, standing, text, timeline } from "./words.js";
 const KEY = /^#([A-Za-z0-9_-]{43})$/;
 const LOOK_AGAIN = 2000; // milliseconds, for the inbox and the list. The open conversation has a stream
+const REST = 700; // milliseconds in which a button that has just come or moved takes no click
 // ------------------------------------------------------------------------------ asking
 class Refusal extends Error {
 }
@@ -29,10 +30,12 @@ async function request(method, path, body, signal) {
     }
     if (reply.ok)
         return reply;
+    if (reply.status >= 500)
+        throw new NoAnswer();
     if (reply.status === 401)
         signedOut();
-    const problem = reply.status < 500 ? (await reply.json().catch(() => null)) : null;
-    throw problem ? new Refusal(problem.why) : new NoAnswer();
+    const problem = (await reply.json().catch(() => null));
+    throw new Refusal(problem?.why ?? (reply.status === 413 ? "this is too long" : `the program refused it (${reply.status})`));
 }
 async function ask(name, body) {
     const reply = await request("POST", `/v1/${name}`, body);
@@ -65,6 +68,7 @@ const button = (label, press, className = "") => {
     self.onclick = () => press(self);
     return self;
 };
+const small = (words) => h("p", { className: "who", textContent: words });
 /** Show these items, and leave alone what has not changed: somebody may be typing there. */
 function show(place, items, key, draw) {
     const before = new Map([...place.children].map((child) => [child.dataset["key"], child]));
@@ -82,7 +86,7 @@ function time(at) {
     const today = date.toDateString() === new Date().toDateString();
     return date.toLocaleString([], today ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" });
 }
-const title = (payload) => text(payload).replace(/\s+/g, " ").slice(0, 70) || "(nothing)";
+const title = (payload) => [...text(payload).replace(/\s+/g, " ")].slice(0, 70).join("") || "(nothing)";
 const named = (operation) => operation.replaceAll("_", " ");
 function silent(yes) {
     $("silent").hidden = !yes;
@@ -160,12 +164,15 @@ function drawList(summaries) {
 }
 function drawEntry(entry) {
     if (entry.who !== "record") {
-        const who = `${entry.who === "you" ? "You, as a visitor" : "The agent"}, ${time(entry.at)}`;
-        return h("div", { className: `said ${entry.who}` }, h("p", { className: "who", textContent: who }), h("p", { className: "text", textContent: entry.text }));
+        const who = entry.who === "you" ? "You, as a visitor" : "The agent";
+        return h("div", { className: `said ${entry.who}` }, small(`${who}, ${time(entry.at)}`), h("p", { className: "text", textContent: entry.text }));
     }
     const action = entry.action;
     const note = action.evidence.at(-1)?.note;
-    return h("div", { className: `action ${action.state.replace(" ", "-")}` }, h("p", { className: "who", textContent: "From the record, not from the agent" }), h("p", {}, h("b", { textContent: `${named(action.operation)}: ` }), outcome(action)), h("details", {}, h("summary", { textContent: "Show the request" }), drawRequest(action.arguments), ...(note ? [h("p", { className: "who", textContent: `Last report: ${exact(note)}` })] : [])));
+    const more = h("details", {}, h("summary", { textContent: "Show the request" }), drawRequest(action.arguments));
+    if (note)
+        more.append(small(`Last report: ${exact(note)}`));
+    return h("div", { className: `action ${action.state.replace(" ", "-")}` }, small("From the record, not from the agent"), h("p", {}, h("b", { textContent: `${named(action.operation)}: ` }), outcome(action)), more);
 }
 function drawChat() {
     const log = $("log");
@@ -174,17 +181,20 @@ function drawChat() {
     const unconfirmed = sending !== null && sending.to === open;
     if (sending !== null && unconfirmed)
         entries.push({ who: "you", position: -1, at: sending.at, text: sending.words });
-    show(log, entries, (entry) => (entry.who === "record" ? JSON.stringify(entry.action) : `${entry.who} ${entry.position}`), drawEntry);
+    const key = (entry) => (entry.who === "record" ? JSON.stringify(entry.action) : `${entry.who} ${entry.position}`);
+    show(log, entries, key, drawEntry);
     log.lastElementChild?.classList.toggle("unconfirmed", unconfirmed);
     if (atEnd)
         log.scrollTop = log.scrollHeight;
     const live = record === null || ["READY", "RUNNING", "WAITING"].includes(record.state);
     const first = open === null && !unconfirmed ? "Write the first message, as a visitor of the website would." : "";
     $("standing").textContent = record === null ? first : standing(record);
-    $("cost").textContent = record?.model ? `${record.model.name}, calls: ${record.model.calls}, counted as ${record.model.charged}` : "";
+    const model = record?.model;
+    $("cost").textContent = model ? `${model.name ?? "The model"}, calls: ${model.calls}, counted as ${model.charged}` : "";
     $("end").hidden = record === null || !live;
     $("form").hidden = !live || Boolean(record?.held);
-    $("text").placeholder = open === null ? "Hello, I am Zoe. I need a new website." : "Your next message, as the visitor";
+    const example = open === null ? "Hello, I am Zoe. I need a new website." : "Your next message, as the visitor";
+    $("text").placeholder = example;
     $("send").disabled = sending !== null;
 }
 /** Open a conversation, or an empty chat for a new one. */
@@ -194,6 +204,7 @@ function go(id) {
     following?.abort();
     notice("");
     $("log").replaceChildren();
+    sure(false);
     drawChat();
     void refresh();
     if (id !== null)
@@ -248,23 +259,33 @@ async function send() {
     }
     catch (error) {
         notice(`Not sent: ${why(error)}`);
-        box.value ||= words;
+        box.value = [words, box.value].filter(Boolean).join("\n");
     }
     sending = null;
     await refresh();
 }
-async function end(self) {
-    if (open === null)
+let asking = 0;
+/** Ask "End it for good?" on the button itself. The second half of a double click is no answer. */
+function sure(ask) {
+    const self = $("end");
+    clearTimeout(asking);
+    self.textContent = ask ? "End it for good?" : "End";
+    self.disabled = ask;
+    if (!ask)
         return;
-    if (self.textContent === "End") {
-        self.textContent = "End it for good?";
-        setTimeout(() => (self.textContent = "End"), 4000);
+    asking = setTimeout(() => {
+        self.disabled = false;
+        asking = setTimeout(() => sure(false), 4000);
+    }, REST);
+}
+async function end() {
+    const id = open;
+    if (id === null)
         return;
-    }
-    await attempt(self.parentElement, async () => {
-        await act("execution.cancel", { execution_id: open });
-    });
-    self.textContent = "End";
+    if ($("end").textContent === "End")
+        return sure(true);
+    await attempt($("end").parentElement, () => act("execution.cancel", { execution_id: id }));
+    sure(false);
 }
 // ------------------------------------------------------------------------------- inbox
 /** Do something for a person, with the buttons locked until there is an answer. */
@@ -334,7 +355,7 @@ function rest() {
     const inbox = $("inbox");
     inbox.classList.add("resting");
     clearTimeout(resting);
-    resting = setTimeout(() => inbox.classList.remove("resting"), 700);
+    resting = setTimeout(() => inbox.classList.remove("resting"), REST);
 }
 function drawApproval(item, from) {
     const place = h("article", {});
@@ -345,11 +366,12 @@ function drawApproval(item, from) {
             notice(`This was already decided: ${answer.approved ? "yes" : "no"}.`);
         putAway(place);
     });
-    place.append(h("h2", { textContent: `May the agent do this: ${named(item.request.operation)}?` }), drawRequest(item.request.arguments, item.fixed_arguments), h("p", { className: "who", textContent: `Account: ${item.request.account}. Asked at ${time(item.asked_at)}.` }), from, h("div", { className: "buttons" }, button("Yes, exactly this", () => decide(true)), button("No", () => decide(false))));
+    place.append(h("h2", { textContent: `May the agent do this: ${named(item.request.operation)}?` }), drawRequest(item.request.arguments, item.fixed_arguments), small(`Account: ${item.request.account}. Asked at ${time(item.asked_at)}.`), from, h("div", { className: "buttons" }, button("Yes, exactly this", () => decide(true)), button("No", () => decide(false))));
     return place;
 }
 function drawUnknown(action, from) {
-    const looked = h("input", { type: "text", required: true, placeholder: "For example: the service's list of sent emails" });
+    const example = "For example: the service's list of sent emails";
+    const looked = h("input", { type: "text", required: true, placeholder: example });
     const place = h("article", {});
     const settle = (answer) => {
         if (!looked.reportValidity())
@@ -360,7 +382,12 @@ function drawUnknown(action, from) {
         });
     };
     const last = action.attempts.at(-1);
-    place.append(h("h2", { textContent: `Did this happen: ${named(action.operation)}?` }), h("p", { textContent: `The agent tried it${last ? ` at ${time(last.admitted_at)}` : ""}, and no answer came back. Please look in the service's own records.` }), drawRequest(action.arguments), from, h("label", {}, "Where did you look?", looked), h("p", { className: "who", textContent: "If you cannot find it, nobody can tell: it may still arrive." }), h("div", { className: "buttons" }, ...(action.disputed ? [] : [button("It happened", () => settle("it happened")), button("The service rejected it", () => settle("the service rejected it"))]), button("Nobody can tell", () => settle("nobody can tell"))));
+    const tried = `The agent tried it${last ? ` at ${time(last.admitted_at)}` : ""}, and no answer came back.`;
+    const sure = [
+        button("It happened", () => settle("it happened")),
+        button("The service rejected it", () => settle("the service rejected it")),
+    ];
+    place.append(h("h2", { textContent: `Did this happen: ${named(action.operation)}?` }), h("p", { textContent: `${tried} Please look in the service's own records.` }), drawRequest(action.arguments), from, h("label", {}, "Where did you look?", looked), small("If you cannot find it, nobody can tell: it may still arrive."), h("div", { className: "buttons" }, ...(action.disputed ? [] : sure), button("Nobody can tell", () => settle("nobody can tell"))));
     return place;
 }
 function drawEmails(emails) {
@@ -391,13 +418,14 @@ async function start() {
     go(open);
 }
 $("new").onclick = () => go(null);
-$("end").onclick = () => end($("end"));
+$("end").onclick = () => end();
 $("form").onsubmit = (event) => {
     event.preventDefault();
     void send();
 };
 $("text").onkeydown = (event) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    const composing = event.isComposing || event.keyCode === 229; // an input method. Safari says so only in the code
+    if (event.key === "Enter" && !event.shiftKey && !composing) {
         event.preventDefault();
         void send();
     }
