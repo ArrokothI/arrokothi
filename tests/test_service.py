@@ -22,6 +22,7 @@ from test_worker import Email, until, worker
 
 from arrokothi import serve
 from arrokothi.agents.scripted import ScriptedLeadAgent
+from arrokothi.kernel import recovery
 from arrokothi.kernel.store import pool
 from arrokothi.lab import Lab
 from arrokothi.service.door import key_in
@@ -169,6 +170,21 @@ async def test_the_list(b: Bench) -> None:
         newest = (await web.ask("execution.list", limit=1))["executions"][0]
         assert newest["first_input"] == {"text": "number 2"}
         assert await listed(before=newest["created_at"]) == [made[1], made[0]]
+
+
+@case
+async def test_what_is_on_hold_is_found_and_can_be_ended(b: Bench) -> None:
+    async with serving(b) as web:
+        old = await web.new("the first", key="new-1")
+        await web.new("the second", key="new-2")
+        assert (await web.ask("execution.list", held=True))["executions"] == []
+        await b.activation()
+        await recovery.hold_unknown(b.db, [])  # by a worker without the program that the first one runs
+        [found] = (await web.ask("execution.list", held=True))["executions"]
+        assert found["id"] == old and b.blueprint["runtime_contract"] in found["held"]
+        assert (await web.ask("execution.inspect", execution_id=old))["permitted_next"] == ["cancel"]
+        await web.ask("execution.cancel", request_key="c", execution_id=old)
+        assert (await web.ask("execution.list", held=True))["executions"] == []
 
 
 # --------------------------------------------------------------------------- live updates

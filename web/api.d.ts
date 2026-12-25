@@ -536,6 +536,12 @@ export interface components {
              */
             unknown?: boolean;
             /**
+             * Held
+             * @description Only those on hold, which go no further by themselves.
+             * @default false
+             */
+            held?: boolean;
+            /**
              * Limit
              * @default 50
              */

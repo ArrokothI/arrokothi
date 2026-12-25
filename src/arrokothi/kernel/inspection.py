@@ -140,12 +140,12 @@ async def follow(db: Db, policy: Policy, caller: str, execution_id: str, after: 
 
 async def executions(
     db: Db, policy: Policy, caller: str, limit: int = 50, *, definition: str | None = None, state: str | None = None,
-    before: datetime | None = None, unknown: bool = False,
+    before: datetime | None = None, unknown: bool = False, held: bool = False,
 ) -> list[dict]:  # fmt: skip
     """The Executions this caller may inspect, newest first.
 
     `before` goes on after an earlier list. `unknown` keeps those with an action whose result a person may have to
-    find out.
+    find out, `held` those that go no further.
     """
     scopes = [scope for scope, powers in policy.powers.items() if "inspect" in powers.get(caller, ())]
     rows = await db.fetch(
@@ -153,8 +153,8 @@ async def executions(
         "from execution e where scope = any($1) and ($3::text is null or definition = $3) "
         "and ($4::text is null or state = $4) and ($5::timestamptz is null or created_at < $5) "
         "and (not $6 or exists (select 1 from action a where a.execution = e.id and a.certainty = 'unknown' "
-        "  and a.responsible = 'execution')) order by created_at desc limit $2",
-        scopes, limit, definition, state, before, unknown,
+        "  and a.responsible = 'execution')) and (not $7 or held is not null) order by created_at desc limit $2",
+        scopes, limit, definition, state, before, unknown, held,
     )  # fmt: skip
     actions = await db.fetch(
         "select * from action where execution = any($1) order by position", [row["id"] for row in rows]

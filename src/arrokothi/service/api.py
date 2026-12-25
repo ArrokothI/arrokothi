@@ -133,6 +133,7 @@ class ListExecutions(_Ask):
     unknown: bool = Field(
         default=False, description="Only those with an action whose result somebody may have to find out."
     )
+    held: bool = Field(default=False, description="Only those on hold, which go no further by themselves.")
     limit: int = Field(default=50, ge=1, le=100)
 
 
@@ -404,7 +405,7 @@ async def list_executions(here: Here, ask: ListExecutions = ListExecutions()) ->
     """List Executions by blueprint, state or time, newest first."""
     found = await inspection.executions(
         here.db, here.policy, here.caller.name, ask.limit,
-        definition=ask.blueprint, state=ask.state, before=ask.before, unknown=ask.unknown,
+        definition=ask.blueprint, state=ask.state, before=ask.before, unknown=ask.unknown, held=ask.held,
     )  # fmt: skip
     model = await spending.report(here.db, [record["id"] for record in found])
     return {"executions": [record | {"model": model.get(record["id"])} for record in found]}

@@ -213,6 +213,28 @@ test("a result that nobody knows stays in the inbox until it is settled, and the
   assert.deepEqual([page.ids["more"].hidden, document.title], [true, "(10) ArrokothI"]);
 });
 
+test("a conversation on hold is in the inbox with its reason, until a person ends it or it goes on", async (t) => {
+  const held = new Map([["execution-1", "The program failed. It was already run 4 times"], ["execution-2", "No worker has its program"]]);
+  const page = await load(t, {
+    "/v1/execution.list": ({ held: asked }) => ({ executions: asked ? [...held.keys()].map((id) => ({ id })) : [] }),
+    "/v1/execution.inspect": ({ execution_id: id }) => ({ id, held: held.get(id) ?? null, actions: [] }),
+    "/v1/execution.cancel": ({ execution_id: id }) => { held.delete(id); return {}; },
+  });
+  const [first, second] = page.cards();
+  assert.match(first.textContent, /on hold.*It was already run 4 times\./);
+  assert.equal(document.title, "(2) ArrokothI");
+  await page.pass(REST);
+  await page.press(first, "End this conversation");
+  assert.deepEqual(page.asked("/v1/execution.cancel").map((body) => JSON.parse(body).execution_id), ["execution-1"]);
+  assert.deepEqual(page.cards(), [second]);
+  held.clear(); // a worker with its program has come, and it goes on
+  await page.pass(LOOK_AGAIN);
+  assert.match(second.textContent, /no longer on hold/);
+  await page.pass(REST);
+  await page.press(second, "Put away");
+  assert.deepEqual([page.cards().length, document.title], [0, "ArrokothI"]);
+});
+
 test("the second half of a double click does not end a conversation", async (t) => {
   const summary = { id: "execution-1", state: "WAITING", first_input: { text: "Hello" }, actions: [] };
   const page = await load(t, {

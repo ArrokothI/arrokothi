@@ -2,7 +2,7 @@ import { argumentsOf, brief, events, exact, outcome, standing, text, timeline } 
 const KEY = /^#([A-Za-z0-9_-]{43})$/;
 const LOOK_AGAIN = 2000; // milliseconds, for the inbox and the list. The open conversation has a stream
 const REST = 700; // milliseconds in which a button that has just come or moved takes no click
-const MOST = 10; // conversations with a result that nobody knows, in the inbox at the same time
+const MOST = 10; // conversations of one kind in the inbox at the same time: with an unknown result, or on hold
 // ------------------------------------------------------------------------------ asking
 class Refusal extends Error {
 }
@@ -109,6 +109,7 @@ let sending = null; // a message that is not confirmed yet
 let blueprint = "";
 let following = null;
 let uncertain = []; // the conversations in the inbox with a result that nobody knows
+let onHold = []; // and those that go no further
 let loading = false;
 let again = false;
 /** Ask for everything on the screen, and draw it. */
@@ -137,25 +138,35 @@ async function refresh() {
 async function load() {
     const shown = open;
     const list = await ask("execution.list", { limit: 30 }); // alone, because the program may be down
-    const [unknown, waiting, found, emails] = await Promise.all([
-        ask("execution.list", { limit: MOST + 1, unknown: true }),
+    const [unknown, held, waiting, found, emails] = await Promise.all([
+        some(uncertain, { unknown: true }),
+        some(onHold, { held: true }),
         ask("approval.list", {}),
         shown === null ? null : ask("execution.inspect", { execution_id: shown }),
         $("emails").hidden ? null : request("GET", "/lab/emails").then((reply) => reply.json()),
     ]);
-    // The list begins with the newest. What is in the inbox already stays there, and is not pushed out by newer ones.
-    const all = [...new Set([...uncertain, ...unknown.executions.map((each) => each.id)])];
-    const records = await Promise.all(all.slice(0, MOST).map((id) => ask("execution.inspect", { execution_id: id })));
-    uncertain = records.filter((each) => each.actions.some(isUncertain)).map((each) => each.id);
+    uncertain = unknown.records.filter((each) => each.actions.some(isUncertain)).map((each) => each.id);
+    onHold = held.records.filter((each) => each.held).map((each) => each.id);
     const names = new Map(list.executions.map((summary) => [summary.id, title(summary.first_input)]));
     drawList(list.executions);
-    drawInbox(waiting.approvals, records, names, all.length > MOST);
+    drawInbox(waiting.approvals, unknown.records, held.records, names, unknown.more || held.more);
     if (emails)
         drawEmails(emails.emails);
     if (shown === open) {
         record = found;
         drawChat();
     }
+}
+/**
+ * The first conversations that need a person for one reason, and whether there are more.
+ *
+ * The list begins with the newest. What is in the inbox already stays there, and is not pushed out by newer ones.
+ */
+async function some(here, reason) {
+    const { executions } = await ask("execution.list", { limit: MOST + 1, ...reason });
+    const all = [...new Set([...here, ...executions.map((each) => each.id)])];
+    const records = await Promise.all(all.slice(0, MOST).map((id) => ask("execution.inspect", { execution_id: id })));
+    return { records, more: all.length > MOST };
 }
 // -------------------------------------------------------------------------------- chat
 function drawList(summaries) {
@@ -318,6 +329,7 @@ function drawRequest(request, fixed = []) {
 }
 /** Whether somebody still has to find out if this happened. */
 const isUncertain = (action) => action.state === "unknown" && action.responsible === "execution";
+const GONE = "This is no longer asked. If the agent changed it, the new request is below.";
 const settled = new Set(); // what the person has put away. A list that was asked for earlier may still name it
 let resting = 0;
 /**
@@ -325,22 +337,24 @@ let resting = 0;
  *
  * What is new goes to the end. What is no longer asked stays where it is, until the person puts it away.
  */
-function drawInbox(approvals, records, names, more) {
+function drawInbox(approvals, unknown, held, names, more) {
     const from = (id) => h("p", { className: "who" }, "From the conversation ", button(names.get(id) ?? "Show it", () => go(id), "link"));
     const items = [
         ...approvals.map((item) => ({
             key: `${item.request.action_id} ${item.request_hash}`,
             draw: () => drawApproval(item, from(item.request.execution_id)),
         })),
-        ...records.flatMap((each) => each.actions
+        ...unknown.flatMap((each) => each.actions
             .filter(isUncertain)
             .map((action) => ({ key: `${action.id} ${action.disputed}`, draw: () => drawUnknown(action, from(each.id)) }))),
+        ...held.flatMap(({ id, held: reason }) => reason ? { key: `${id} ${reason}`, draw: () => drawHeld(id, reason, from(id)), over: "It is no longer on hold." } : []),
     ];
     const place = $("waiting");
     const here = new Map([...place.children].map((child) => [child.dataset["key"], child]));
     for (const item of items.filter((each) => !here.has(each.key) && !settled.has(each.key))) {
         const node = item.draw();
         node.dataset["key"] = item.key;
+        node.dataset["over"] = item.over ?? GONE;
         place.append(node);
         rest();
     }
@@ -349,7 +363,7 @@ function drawInbox(approvals, records, names, more) {
         if (asked.has(key) || node.classList.contains("gone"))
             continue;
         node.classList.add("gone");
-        node.querySelector(".buttons").replaceChildren(h("p", { textContent: "This is no longer asked. If the agent changed it, the new request is below." }), button("Put away", () => putAway(node)));
+        node.querySelector(".buttons").replaceChildren(h("p", { textContent: node.dataset["over"] }), button("Put away", () => putAway(node)));
         rest();
     }
     if ($("more").hidden === more) {
@@ -402,6 +416,15 @@ function drawUnknown(action, from) {
         button("The service rejected it", () => settle("the service rejected it")),
     ];
     place.append(h("h2", { textContent: `Did this happen: ${named(action.operation)}?` }), h("p", { textContent: `${tried} Please look in the service's own records.` }), drawRequest(action.arguments), from, h("label", {}, "Where did you look?", looked), small("If you cannot find it, nobody can tell: it may still arrive."), h("div", { className: "buttons" }, ...(action.disputed ? [] : sure), button("Nobody can tell", () => settle("nobody can tell"))));
+    return place;
+}
+function drawHeld(id, reason, from) {
+    const place = h("article", {});
+    const end = () => attempt(place, async () => {
+        await act("execution.cancel", { execution_id: id });
+        putAway(place);
+    });
+    place.append(h("h2", { textContent: "This conversation is on hold" }), h("p", { className: "text", textContent: `${exact(reason)}.` }), from, small("It does not go on by itself. The visitor gets no more answers. Ending it cannot be undone."), h("div", { className: "buttons" }, button("End this conversation", end)));
     return place;
 }
 function drawEmails(emails) {
