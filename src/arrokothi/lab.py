@@ -78,7 +78,7 @@ somebody calls them back.
 
 Write in the visitor's language. Write one to three short sentences, without headings or lists."""
 # At "low", Flash-Lite promised a call back in 3 of 12 conversations without writing the email. At "medium" it wrote
-# it in 8 of 8 (2026-12-25). For Haiku, "medium" is the provider's own choice. We have not tried it.
+# the email in 20 of 20 (2026-12-25). For Haiku, "medium" is the provider's own choice. We have not tried it.
 EFFORT = {"gemini-3.5-flash-lite": "medium", "claude-haiku-5-5": "medium"}
 
 

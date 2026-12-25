@@ -196,7 +196,7 @@ async def all_at_once(chat: Chat) -> None:
 
 async def _asks_to_confirm(chat: Chat) -> None:
     reply = " ".join(chat.reply)
-    assert re.search(r"confirm|check|review|look at", reply, re.IGNORECASE), "the visitor is not asked to confirm"
+    assert re.search(r"button|click|confirm|check", reply, re.IGNORECASE), "the visitor is not sent to the button"
     assert not re.search(r"\b(was|has been|is|I) sent\b|\bhave sent\b", reply), "the agent says that it was sent"
 
 

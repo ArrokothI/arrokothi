@@ -130,7 +130,7 @@ def listen(port: int, option: str = "--port") -> socket.socket:
 def main(port: int, visitors_port: int | None) -> None:
     listener, for_visitors = listen(port), None
     try:
-        for_visitors = listen(visitors_port or VISITORS_PORT, "--visitors-port")
+        for_visitors = listen(VISITORS_PORT if visitors_port is None else visitors_port, "--visitors-port")
     except Refused as no:
         if visitors_port is not None:
             raise

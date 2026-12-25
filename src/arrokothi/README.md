@@ -192,7 +192,7 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 - A visitor's conversation stays open until it ends, however long nobody writes, and nothing deletes old ones yet. After it has ended, the visitor starts an empty one.
 - The emails of the chat go to the test email service, as all others do. So no real company gets them yet.
 - The window's own words are English. It shows no pictures and no links, and asks for news every one to three seconds while it is open.
-- The browser keeps the way back to a conversation for each website. Where it keeps nothing for a frame, as in some private windows, the conversation is out of reach once the visitor leaves the page.
+- The browser keeps the way back to a conversation for each website, so whoever uses the same browser later can read it and go on with it. Where a browser keeps nothing for a frame, as in some private windows, the conversation is out of reach once the visitor leaves the page.
 - If the database dies in the few milliseconds after it recorded that an email may go out, and before the program knows it, nothing is sent, and the action still says that nobody knows. The owner settles it by hand.
 - The key of the private link stays valid until you delete its file, and your browser may keep the link in its history. An open page sends the key to whatever answers on its port. So if the service is stopped and another program takes that port, close the page and delete the key file.
 - Whoever can write to the database can change the record, a yes included. The Docker command above opens it to every program on this computer, with a password that everyone knows. That is for trying things out only.
@@ -210,7 +210,7 @@ With a real model:
 
 - Claude and Gemini are the only providers so far. The agent and the spending cap do not depend on them. Another provider needs a module of its own in `gateway/`, and its prices in the price list.
 - The cap counts what the price list in the code says. A Claude workspace that allows only inference in the US pays 10% more. A Gemini call counts at the price of the paid tier even when it was free, because the answer does not say which tier it came from.
-- A model can say something untrue. It can say that a request was passed on while it still waits for a yes. Nothing is sent without the yes, whatever the model says. Worse, it can promise a call back and never write the email, and then nobody learns about the visitor. Small models err more often. Gemini 3.5 Flash-Lite did that in 3 of 12 of our conversations, until we let it think more. Look through the conversations on the owner's page before you rely on an agent.
+- A model can say something untrue. It can say that a request was passed on while it still waits for a yes. Nothing is sent without the yes, whatever the model says. Worse, it can promise a call back and never write the email, and then nobody learns about the visitor. Small models err more often. Gemini 3.5 Flash-Lite did that in 3 of 12 of our conversations. Since we let it think more, it has not in 20. Look through the conversations on the owner's page before you rely on an agent.
 - A small model sometimes requests the same email twice. It is told so, and can take one back. If it does not, both wait for the owner.
 - A conversation whose model does not answer keeps one of the worker's 16 places until it does. `arrokothi list` shows the reason.
 - An answer that comes out garbled, such as a broken tool call, is asked for again, at most three times in a row. Then the conversation ends as `FAILED`.
