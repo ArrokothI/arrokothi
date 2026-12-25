@@ -1,1 +1,53 @@
-<!doctype html><title>ArrokothI</title>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ArrokothI</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/page.css" />
+    <script type="module" src="/page.js"></script>
+  </head>
+  <body>
+    <p id="silent" role="alert" hidden>
+      The program does not answer. Start it again with the same command: this page goes on by itself, and nothing that
+      was confirmed is lost.
+    </p>
+    <p id="signed-out" hidden>
+      Please open the private link that <code>arrokothi serve</code> printed in your terminal.
+    </p>
+    <div id="app" hidden>
+      <nav aria-label="Conversations">
+        <button id="new" type="button"><b>New conversation</b><span id="agent"></span></button>
+        <div id="list"></div>
+      </nav>
+      <main>
+        <header>
+          <h1>Chat</h1>
+          <span id="cost" class="who"></span>
+          <button id="end" type="button" hidden>End</button>
+        </header>
+        <div id="log" role="log" aria-label="Conversation" tabindex="0"></div>
+        <p id="standing" role="status"></p>
+        <form id="form">
+          <textarea id="text" rows="2" aria-label="Your message, as a visitor"></textarea>
+          <button id="send">Send</button>
+        </form>
+      </main>
+      <aside id="inbox">
+        <h1>Inbox</h1>
+        <p id="nothing">Nothing waits for you.</p>
+        <div id="waiting"></div>
+        <section id="emails" hidden>
+          <h2>The test email service</h2>
+          <p>No real email is sent. This is the service's own list, not what the agent says. <span id="sent"></span></p>
+          <div id="sent-list"></div>
+          <p>To see what happens when nobody knows whether an email went out:</p>
+          <button id="lose" type="button">Lose the next answer</button>
+        </section>
+      </aside>
+    </div>
+    <div id="notice" role="alert" hidden></div>
+    <noscript>This page needs JavaScript.</noscript>
+  </body>
+</html>

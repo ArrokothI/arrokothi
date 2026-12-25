@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "types": "cd .. && uv run --no-sync python -m arrokothi.service.describe > web/openapi.json && openapi-typescript web/openapi.json --default-non-nullable=false -o web/api.d.ts && rm web/openapi.json",
+    "build": "tsc"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

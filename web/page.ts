@@ -1,0 +1,492 @@
+/**
+ * The page of `arrokothi serve`: a chat to try the agent, and the inbox of the person who says yes or no.
+ *
+ * It shows the Kernel's record and nothing else. After every change it asks for the record again and draws what
+ * changed. Everything that somebody wrote is put on the page as text, never as HTML.
+ */
+import type { paths } from "./api.js";
+import { type Action, type Entry, type Execution, type Summary } from "./words.js";
+import { argumentsOf, brief, events, exact, outcome, standing, text, timeline } from "./words.js";
+
+type NameOf<Path> = Path extends `/v1/${infer Name}` ? Name : never;
+type Name = NameOf<keyof paths>;
+type Post<N extends Name> = paths[`/v1/${N}`]["post"];
+type Body<N extends Name> = NonNullable<Post<N>["requestBody"]>["content"]["application/json"];
+type Answer<N extends Name> = Post<N>["responses"][200]["content"] extends { "application/json": infer A } ? A : never;
+type Approval = Answer<"approval.list">["approvals"][number];
+type Email = { seq: number; committed_at: string; to: string; subject: string; body: string };
+
+const KEY = /^#([A-Za-z0-9_-]{43})$/;
+const LOOK_AGAIN = 2000; // milliseconds, for the inbox and the list. The open conversation has a stream
+
+// ------------------------------------------------------------------------------ asking
+
+class Refusal extends Error {}
+class NoAnswer extends Error {}
+
+/** The key of the private link. It leaves the address bar at once, and stays in this tab. */
+function signIn(): string | null {
+  const found = KEY.exec(location.hash);
+  if (found) {
+    sessionStorage.setItem("key", found[1]!);
+    history.replaceState(null, "", "/");
+  }
+  return sessionStorage.getItem("key");
+}
+
+async function request(method: "GET" | "POST", path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
+  let reply: Response;
+  try {
+    reply = await fetch(path, {
+      method, signal: signal ?? null, credentials: "omit", redirect: "error",
+      headers: { Authorization: `Bearer ${sessionStorage.getItem("key")}`, "Content-Type": "application/json" },
+      body: body === undefined ? null : JSON.stringify(body),
+    });
+  } catch {
+    throw new NoAnswer();
+  }
+  if (reply.ok) return reply;
+  if (reply.status === 401) signedOut();
+  const problem = reply.status < 500 ? ((await reply.json().catch(() => null)) as { why: string } | null) : null;
+  throw problem ? new Refusal(problem.why) : new NoAnswer();
+}
+
+async function ask<N extends Name>(name: N, body: Body<N>): Promise<Answer<N>> {
+  const reply = await request("POST", `/v1/${name}`, body);
+  return reply.json().catch(() => Promise.reject(new NoAnswer()));
+}
+
+/** Do one thing once: the same request with the same key, until there is an answer. */
+async function act<N extends Name>(name: N, body: Omit<Body<N>, "request_key">): Promise<Answer<N>> {
+  const same = { ...body, request_key: crypto.randomUUID() } as unknown as Body<N>;
+  for (let pause = 250; ; pause = Math.min(pause * 2, 4000)) {
+    try {
+      return await ask(name, same);
+    } catch (error) {
+      if (!(error instanceof NoAnswer)) throw error;
+      silent(true);
+      await new Promise((done) => setTimeout(done, pause));
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------- drawing
+
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]
+): HTMLElementTagNameMap[K] {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+const button = (label: string, press: (self: HTMLButtonElement) => unknown, className = ""): HTMLButtonElement => {
+  const self = h("button", { type: "button", className, textContent: label });
+  self.onclick = () => press(self);
+  return self;
+};
+
+/** Show these items, and leave alone what has not changed: somebody may be typing there. */
+function show<T>(place: HTMLElement, items: T[], key: (item: T) => string, draw: (item: T) => HTMLElement): void {
+  const before = new Map([...place.children].map((child) => [(child as HTMLElement).dataset["key"]!, child as HTMLElement]));
+  const keys = items.map(key);
+  if (keys.length === before.size && keys.every((name) => before.has(name))) return;
+  place.replaceChildren(
+    ...items.map((item, i) => {
+      const node = before.get(keys[i]!) ?? draw(item);
+      node.dataset["key"] = keys[i]!;
+      return node;
+    }),
+  );
+}
+
+function time(at: string): string {
+  const date = new Date(at);
+  const today = date.toDateString() === new Date().toDateString();
+  return date.toLocaleString([], today ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" });
+}
+
+const title = (payload: unknown): string => text(payload).replace(/\s+/g, " ").slice(0, 70) || "(nothing)";
+const named = (operation: string): string => operation.replaceAll("_", " ");
+
+function silent(yes: boolean): void {
+  $("silent").hidden = !yes;
+}
+
+function signedOut(): void {
+  sessionStorage.removeItem("key");
+  $("app").hidden = true;
+  $("signed-out").hidden = false;
+}
+
+function notice(words: string): void {
+  $("notice").hidden = words === "";
+  $("notice").replaceChildren(h("p", { textContent: words }), button("OK", () => notice("")));
+}
+
+const why = (error: unknown): string => (error instanceof Error && error.message ? error.message : String(error));
+
+// ------------------------------------------------------------------------------- state
+
+let open: string | null = null; // the conversation on the screen
+let record: Execution | null = null; // what the Kernel last said about it
+let sending: { to: string | null; at: string; words: string } | null = null; // a message that is not confirmed yet
+let blueprint = "";
+let following: AbortController | null = null;
+
+let loading = false;
+let again = false;
+
+/** Ask for everything on the screen, and draw it. */
+async function refresh(): Promise<void> {
+  again = true;
+  if (loading) return;
+  loading = true;
+  try {
+    while (again) {
+      again = false;
+      await load();
+    }
+    silent(false);
+  } catch (error) {
+    if (error instanceof NoAnswer) silent(true);
+    else notice(why(error));
+  } finally {
+    loading = false;
+  }
+}
+
+async function load(): Promise<void> {
+  const shown = open;
+  const list = await ask("execution.list", { limit: 30 }); // alone, because the program may be down
+  const [unknown, waiting, found, emails] = await Promise.all([
+    ask("execution.list", { limit: 10, unknown: true }),
+    ask("approval.list", {}),
+    shown === null ? null : ask("execution.inspect", { execution_id: shown }),
+    $("emails").hidden ? null : request("GET", "/lab/emails").then((reply) => reply.json() as Promise<{ emails: Email[] }>),
+  ]);
+  const records = await Promise.all(unknown.executions.map((each) => ask("execution.inspect", { execution_id: each.id })));
+  const names = new Map(list.executions.map((summary) => [summary.id, title(summary.first_input)]));
+  drawList(list.executions);
+  drawInbox(waiting.approvals, records, names);
+  if (emails) drawEmails(emails.emails);
+  if (shown === open) {
+    record = found;
+    drawChat();
+  }
+}
+
+// -------------------------------------------------------------------------------- chat
+
+function drawList(summaries: Summary[]): void {
+  $("new").setAttribute("aria-current", String(open === null));
+  show(
+    $("list"), summaries,
+    (summary) => JSON.stringify([summary.id, brief(summary), summary.id === open]),
+    (summary) => {
+      const item = button("", () => go(summary.id));
+      item.setAttribute("aria-current", String(summary.id === open));
+      item.append(h("b", { textContent: title(summary.first_input) }), h("span", { textContent: brief(summary) }));
+      return item;
+    },
+  );
+}
+
+function drawEntry(entry: Entry): HTMLElement {
+  if (entry.who !== "record") {
+    const who = `${entry.who === "you" ? "You, as a visitor" : "The agent"}, ${time(entry.at)}`;
+    return h("div", { className: `said ${entry.who}` }, h("p", { className: "who", textContent: who }), h("p", { className: "text", textContent: entry.text }));
+  }
+  const action = entry.action;
+  const note = action.evidence.at(-1)?.note;
+  return h(
+    "div", { className: `action ${action.state.replace(" ", "-")}` },
+    h("p", { className: "who", textContent: "From the record, not from the agent" }),
+    h("p", {}, h("b", { textContent: `${named(action.operation)}: ` }), outcome(action)),
+    h("details", {}, h("summary", { textContent: "Show the request" }), drawRequest(action.arguments), ...(note ? [h("p", { className: "who", textContent: `Last report: ${exact(note)}` })] : [])),
+  );
+}
+
+function drawChat(): void {
+  const log = $("log");
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  const entries: Entry[] = record === null ? [] : timeline(record);
+  const unconfirmed = sending !== null && sending.to === open;
+  if (sending !== null && unconfirmed) entries.push({ who: "you", position: -1, at: sending.at, text: sending.words });
+  show(log, entries, (entry) => (entry.who === "record" ? JSON.stringify(entry.action) : `${entry.who} ${entry.position}`), drawEntry);
+  log.lastElementChild?.classList.toggle("unconfirmed", unconfirmed);
+  if (atEnd) log.scrollTop = log.scrollHeight;
+
+  const live = record === null || ["READY", "RUNNING", "WAITING"].includes(record.state);
+  const first = open === null && !unconfirmed ? "Write the first message, as a visitor of the website would." : "";
+  $("standing").textContent = record === null ? first : standing(record);
+  $("cost").textContent = record?.model ? `${record.model.name}, calls: ${record.model.calls}, counted as ${record.model.charged}` : "";
+  $("end").hidden = record === null || !live;
+  $("form").hidden = !live || Boolean(record?.held);
+  $<HTMLTextAreaElement>("text").placeholder = open === null ? "Hello, I am Zoe. I need a new website." : "Your next message, as the visitor";
+  $<HTMLButtonElement>("send").disabled = sending !== null;
+}
+
+/** Open a conversation, or an empty chat for a new one. */
+function go(id: string | null): void {
+  open = id;
+  record = null;
+  following?.abort();
+  notice("");
+  $("log").replaceChildren();
+  drawChat();
+  void refresh();
+  if (id !== null) void follow(id);
+  else $("text").focus();
+}
+
+/** Ask for the record again whenever the stream of the open conversation has news. */
+async function follow(id: string): Promise<void> {
+  const mine = (following = new AbortController());
+  let after = 0;
+  while (!mine.signal.aborted) {
+    try {
+      const reply = await request("POST", "/v1/execution.stream", { execution_id: id, after }, mine.signal);
+      const reader = reply.body!.pipeThrough(new TextDecoderStream()).getReader();
+      let received = "";
+      for (let part = await reader.read(); !part.done; part = await reader.read()) {
+        const found = events(received + part.value);
+        received = found.rest;
+        after = Math.max(after, ...found.events.map((event) => event.id));
+        if (found.events.length > 0) void refresh();
+      }
+    } catch (error) {
+      if (error instanceof Refusal) return;
+    }
+    await new Promise((done) => setTimeout(done, LOOK_AGAIN)); // the program has gone away. Go on where we were
+  }
+}
+
+async function send(): Promise<void> {
+  const box = $<HTMLTextAreaElement>("text");
+  const words = box.value;
+  if (sending !== null || words.trim() === "") return;
+  const to = open;
+  sending = { to, at: new Date().toISOString(), words };
+  box.value = "";
+  notice("");
+  drawChat();
+  try {
+    if (to === null) {
+      const made = await act("execution.create", { blueprint, payload: { text: words } });
+      sending = null;
+      if (open === null) go(made.execution_id);
+    } else {
+      await act("execution.send_input", { execution_id: to, payload: { text: words } });
+    }
+  } catch (error) {
+    notice(`Not sent: ${why(error)}`);
+    box.value ||= words;
+  }
+  sending = null;
+  await refresh();
+}
+
+async function end(self: HTMLButtonElement): Promise<void> {
+  if (open === null) return;
+  if (self.textContent === "End") {
+    self.textContent = "End it for good?";
+    setTimeout(() => (self.textContent = "End"), 4000);
+    return;
+  }
+  await attempt(self.parentElement!, async () => {
+    await act("execution.cancel", { execution_id: open! });
+  });
+  self.textContent = "End";
+}
+
+// ------------------------------------------------------------------------------- inbox
+
+/** Do something for a person, with the buttons locked until there is an answer. */
+async function attempt(place: HTMLElement, doing: () => Promise<unknown>): Promise<void> {
+  const buttons = [...place.querySelectorAll("button")];
+  buttons.forEach((each) => (each.disabled = true));
+  notice("");
+  try {
+    await doing();
+  } catch (error) {
+    notice(why(error));
+  } finally {
+    buttons.forEach((each) => (each.disabled = false));
+  }
+  await refresh();
+}
+
+function drawRequest(request: unknown, fixed: string[] = []): HTMLElement {
+  const rows = argumentsOf(request, fixed).flatMap((item) => [
+    h("dt", { textContent: item.name + (item.fixed ? " (fixed by the blueprint)" : "") }),
+    h("dd", { textContent: exact(item.value) }),
+  ]);
+  return h("dl", {}, ...rows);
+}
+
+type Item = { key: string; draw: () => HTMLElement };
+let resting = 0;
+
+/**
+ * Show what waits for a person, and keep it still: a click must not land on something else than the person read.
+ *
+ * What is new goes to the end. What is no longer asked stays where it is, until the person puts it away.
+ */
+function drawInbox(approvals: Approval[], records: Execution[], names: Map<string, string>): void {
+  const from = (id: string): HTMLElement =>
+    h("p", { className: "who" }, "From the conversation ", button(names.get(id) ?? "Show it", () => go(id), "link"));
+  const items: Item[] = [
+    ...approvals.map((item) => ({
+      key: `${item.request.action_id} ${item.request_hash}`,
+      draw: () => drawApproval(item, from(item.request.execution_id)),
+    })),
+    ...records.flatMap((each) =>
+      each.actions
+        .filter((action) => action.state === "unknown" && action.responsible === "execution")
+        .map((action) => ({ key: `${action.id} ${action.disputed}`, draw: () => drawUnknown(action, from(each.id)) })),
+    ),
+  ];
+  const place = $("waiting");
+  const here = new Map([...place.children].map((child) => [(child as HTMLElement).dataset["key"]!, child as HTMLElement]));
+  for (const item of items.filter((each) => !here.has(each.key))) {
+    const node = item.draw();
+    node.dataset["key"] = item.key;
+    place.append(node);
+    rest();
+  }
+  const asked = new Set(items.map((item) => item.key));
+  for (const [key, node] of here) {
+    if (asked.has(key) || node.classList.contains("gone")) continue;
+    node.classList.add("gone");
+    node.querySelector(".buttons")!.replaceChildren(
+      h("p", { textContent: "This is no longer asked. If the agent changed it, the new request is below." }),
+      button("Put away", () => putAway(node)),
+    );
+  }
+  $("nothing").hidden = place.children.length > 0;
+  document.title = items.length > 0 ? `(${items.length}) ArrokothI` : "ArrokothI";
+}
+
+function putAway(node: HTMLElement): void {
+  node.remove();
+  rest();
+}
+
+/** Something in the inbox moved. For a moment it takes no click, which was meant for what stood there before. */
+function rest(): void {
+  const inbox = $("inbox");
+  inbox.classList.add("resting");
+  clearTimeout(resting);
+  resting = setTimeout(() => inbox.classList.remove("resting"), 700);
+}
+
+function drawApproval(item: Approval, from: HTMLElement): HTMLElement {
+  const place = h("article", {});
+  const decide = (approve: boolean): Promise<void> =>
+    attempt(place, async () => {
+      const { action_id } = item.request;
+      const answer = await act("approval.decide", { action_id, request_hash: item.request_hash, approve });
+      if (answer.approved !== approve) notice(`This was already decided: ${answer.approved ? "yes" : "no"}.`);
+      putAway(place);
+    });
+  place.append(
+    h("h2", { textContent: `May the agent do this: ${named(item.request.operation)}?` }),
+    drawRequest(item.request.arguments, item.fixed_arguments),
+    h("p", { className: "who", textContent: `Account: ${item.request.account}. Asked at ${time(item.asked_at)}.` }),
+    from,
+    h("div", { className: "buttons" }, button("Yes, exactly this", () => decide(true)), button("No", () => decide(false))),
+  );
+  return place;
+}
+
+function drawUnknown(action: Action, from: HTMLElement): HTMLElement {
+  const looked = h("input", { type: "text", required: true, placeholder: "For example: the service's list of sent emails" });
+  const place = h("article", {});
+  const settle = (answer: "it happened" | "the service rejected it" | "nobody can tell"): Promise<void> | void => {
+    if (!looked.reportValidity()) return;
+    return attempt(place, async () => {
+      await act("effect.resolve_unknown", { action_id: action.id, answer, looked_at: looked.value });
+      putAway(place);
+    });
+  };
+  const last = action.attempts.at(-1);
+  place.append(
+    h("h2", { textContent: `Did this happen: ${named(action.operation)}?` }),
+    h("p", { textContent: `The agent tried it${last ? ` at ${time(last.admitted_at)}` : ""}, and no answer came back. Please look in the service's own records.` }),
+    drawRequest(action.arguments),
+    from,
+    h("label", {}, "Where did you look?", looked),
+    h("p", { className: "who", textContent: "If you cannot find it, nobody can tell: it may still arrive." }),
+    h(
+      "div", { className: "buttons" },
+      ...(action.disputed ? [] : [button("It happened", () => settle("it happened")), button("The service rejected it", () => settle("the service rejected it"))]),
+      button("Nobody can tell", () => settle("nobody can tell")),
+    ),
+  );
+  return place;
+}
+
+function drawEmails(emails: Email[]): void {
+  const count = emails.length === 1 ? "one email" : `${emails.length} emails. The newest first`;
+  $("sent").textContent = emails.length === 0 ? "It has sent nothing." : `It has sent ${count}:`;
+  show($("sent-list"), emails.slice(-5).reverse(), (email) => `${email.seq} ${email.committed_at}`, (email) =>
+    h(
+      "details", {}, h("summary", { textContent: `${time(email.committed_at)} ${title(email.subject)}` }),
+      drawRequest({ to: email.to, subject: email.subject, body: email.body }),
+    ),
+  );
+}
+
+// ------------------------------------------------------------------------------- start
+
+async function start(): Promise<void> {
+  if (signIn() === null) return signedOut();
+  $("signed-out").hidden = true;
+  type About = { blueprint: string; model: string | null; test_emails: boolean };
+  let about: About;
+  try {
+    about = await (await request("GET", "/lab/about")).json();
+  } catch (error) {
+    if (error instanceof NoAnswer) {
+      silent(true);
+      setTimeout(start, 1000);
+    }
+    return;
+  }
+  blueprint = about.blueprint;
+  $("agent").textContent = about.model ? `New ones use ${about.model}.` : "New ones use the agent that follows a script.";
+  $("emails").hidden = !about.test_emails;
+  $("app").hidden = false;
+  go(open);
+}
+
+$("new").onclick = () => go(null);
+$("end").onclick = () => end($<HTMLButtonElement>("end"));
+$("form").onsubmit = (event) => {
+  event.preventDefault();
+  void send();
+};
+$("text").onkeydown = (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    void send();
+  }
+};
+$("lose").onclick = () =>
+  attempt($("emails"), async () => {
+    await request("POST", "/lab/lose");
+    notice("The next email will go out, and its answer will get lost.");
+  });
+
+window.onhashchange = () => KEY.test(location.hash) && void start();
+setInterval(() => !document.hidden && !$("app").hidden && void refresh(), LOOK_AGAIN);
+// A hidden page keeps no stream: a browser allows only a few connections, for all its tabs together.
+document.onvisibilitychange = () => {
+  if ($("app").hidden || open === null) return;
+  following?.abort();
+  if (!document.hidden) void follow(open);
+};
+void start();

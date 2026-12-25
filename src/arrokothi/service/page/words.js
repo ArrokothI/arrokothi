@@ -1,0 +1,103 @@
+/** A payload as text: the words of a message, or the JSON of anything else. */
+export function text(payload) {
+    const words = payload !== null && typeof payload === "object" && "text" in payload ? payload.text : payload;
+    return typeof words === "string" ? words : JSON.stringify(payload);
+}
+/** One conversation in the order in which the Kernel accepted it. */
+export function timeline(record) {
+    const said = record.events
+        .filter((event) => event.source === "input")
+        .map((event) => ({ who: "you", position: event.position, at: event.accepted_at, text: text(event.payload) }));
+    const answered = record.emissions.map((output) => ({
+        who: "agent", position: output.position, at: output.accepted_at, text: text(output.payload),
+    }));
+    const done = record.actions.map((action) => ({
+        who: "record", position: action.position, at: action.created_at, action,
+    }));
+    return [...said, ...answered, ...done].sort((a, b) => a.position - b.position);
+}
+/** What became of an action, in one sentence for the person who runs the agent. */
+export function outcome(action) {
+    const why = action.reason ? `: ${action.reason}` : "";
+    switch (action.state) {
+        case "done":
+            return "Done.";
+        case "unknown":
+            if (action.responsible !== "execution")
+                return "Nobody can tell whether this happened. It is not tried again.";
+            if (action.disputed)
+                return "Trusted reports disagree about whether this happened.";
+            return "Nobody knows whether this happened. You can settle it in the inbox.";
+        case "not done":
+            return ({
+                denied: "Not done. You said no.",
+                withdrawn: "Not done. The agent took it back.",
+                cancelled: "Not done. The conversation ended first.",
+                refused: `Not done. It is not allowed${why}.`,
+            }[action.disposition] ?? "Not done. The service rejected it.");
+        case "waits":
+            if (action.disposition === "waiting for approval")
+                return "Waits for your yes.";
+            return action.certainty === "may have run" ? "On its way. There is no answer yet." : "About to go out.";
+    }
+}
+/** Where a conversation stands, if there is something to say about it. */
+export function standing(record) {
+    if (record.held)
+        return `On hold: ${record.held}. You can end this conversation.`;
+    const trouble = record.model?.no_answer;
+    switch (record.state) {
+        case "READY":
+        case "RUNNING":
+            return trouble ? `The model gives no answer, and is asked again. ${trouble.reason ?? ""}` : "The agent is writing…";
+        case "COMPLETED":
+            return "This conversation is finished.";
+        case "FAILED": {
+            const result = record.result;
+            return `This conversation failed: ${typeof result?.reason === "string" ? result.reason : "no reason was given"}`;
+        }
+        case "CANCELLED":
+            return `This conversation was ended${record.end_reason ? ` (${record.end_reason})` : ""}.`;
+        default:
+            return "";
+    }
+}
+/** One line about a conversation in the list. */
+export function brief(summary) {
+    const last = summary.actions.at(-1);
+    if (summary.held)
+        return "On hold";
+    if (summary.model?.no_answer)
+        return "The model gives no answer";
+    if (last && (last.state !== "done" || summary.state === "COMPLETED"))
+        return outcome(last).split(".", 1)[0];
+    return { READY: "Writing…", RUNNING: "Writing…", WAITING: "Your turn", FAILED: "Failed" }[summary.state] ?? "Ended";
+}
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}]+/gu;
+const ORDINARY = new Set(["\u200c", "\u200d", "\ufe0e", "\ufe0f", "\ufe0f\u200d"]); // in some scripts and in emoji
+/** A text with its invisible characters made visible, so that a yes covers nothing that nobody could see. */
+export function exact(words) {
+    const mark = (sign) => sign === "\n" || sign === "\t" ? sign : `⟨U+${sign.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}⟩`;
+    return words.replace(INVISIBLE, (run, at) => (at > 0 && ORDINARY.has(run) ? run : [...run].map(mark).join("")));
+}
+/** The arguments of a request, in the order in which a person reads them: fixed ones first, long texts last. */
+export function argumentsOf(request, fixed = []) {
+    const all = request !== null && typeof request === "object" ? Object.entries(request) : [["request", request]];
+    return all
+        .map(([name, value]) => ({
+        name, value: typeof value === "string" ? value : JSON.stringify(value, null, 2), fixed: fixed.includes(name),
+    }))
+        .sort((a, b) => rank(a) - rank(b));
+}
+const rank = (item) => (item.fixed ? 0 : item.value.includes("\n") ? 2 : 1);
+/** Take the whole events out of what a stream has brought so far. */
+export function events(received) {
+    const blocks = received.split("\n\n");
+    const rest = blocks.pop() ?? "";
+    const found = blocks.flatMap((block) => {
+        const fields = new Map(block.split("\n").map((line) => [line.split(": ", 1)[0], line.slice(line.indexOf(": ") + 2)]));
+        const name = fields.get("event");
+        return name === undefined ? [] : [{ name, id: Number(fields.get("id") ?? 0) }];
+    });
+    return { events: found, rest };
+}
