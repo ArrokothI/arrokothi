@@ -55,6 +55,15 @@ This page states the rules behind [chapter 14, Inside a Runtime](../14-inside-a-
 - Missing evidence is shown as unavailable. It is never shown as proof that nothing exists.
 - Putting a claim into a context does not assert that the claim is true.
 
+### Telling the system's words from other people's
+
+The Kernel keeps its own Events apart from what others send [by the path they arrive on](waits.md#which-events-can-end-a-wait). A model has no such path. It reads one text, and a visitor can write a line that looks like a notice from the system.
+
+- What a visitor, a service or another agent wrote never reaches a model in the form of a system notice.
+- The factory's agent loop does two more things ([decision of 2026-12-25](../../plan/roadmap.md#what-version-1-promises)). When a message imitates a system notice, it tells the model so. With each new message, it tells the model again, from the record, which of the model's requests are not done yet.
+- None of this makes a model tell the truth. What a model says about an action proves nothing, and [admission](effects.md#admitting-an-action-attempt) never depends on it.
+- So a page on which someone talks to an agent also shows the state of the agent's actions, taken from the Kernel's record. A visitor sees [only what the builder labeled for visitors](requests.md#accepting-a-request-through-a-website-widget).
+
 ### Names of tools
 
 - A tool's shown name means the operation version that the Execution's [blueprint version](requests.md#creating-an-execution) pins ([W14](../../plan/withdrawn.md#w14)). A reply is read by the names that call showed.
@@ -71,10 +80,11 @@ These are rules for the factory's own code ([decision of 2026-12-24](../../plan/
 - When the model provider gives no answer, or an answer that means the call may work later, such as "unavailable", "overloaded" or "too many requests", a [factory-run program](effects.md#terms) does not propose `fail`. It makes the call again within the same [Activation](../02-who-writes-the-report.md), with pauses that grow up to a limit.
 - It goes on until a call succeeds, a [spending limit](requests.md#rules-for-spending-caps) refuses one, or the Execution is [cancelled](lifecycle.md#cancelling-an-execution). An [Execution deadline](waits.md#execution-deadline) that passes also cancels it.
 - Meanwhile the Execution stays `RUNNING`. New input waits in the mailbox for a later Activation. An action accepted earlier is not affected: a person can still approve it, and it can still be sent.
-- Each repeat is a new call with a charge of its own. An error answer is free only where the provider's terms say so, and a call without an answer keeps its full charge ([what the gateway does](requests.md#rules-for-spending-caps)). So a long outage can still use up a spending limit, and the program then ends as that limit's rules state.
+- Each repeat is a new call with a charge of its own. [What the gateway does](requests.md#rules-for-spending-caps) states what each one costs. A call that reached the provider and got no answer keeps its full charge, so a long outage can still use up a spending limit, and the program then ends as that limit's rules state.
 - A repeated call is not a re-execution of the Activation, and does not count toward [the limit on those](recovery.md#deciding-permission-before-replacing-work).
 - When the answer names something a person can fix, such as an expired key or an empty account, the program goes on repeating the call, at its longest pause. The deployment shows the reason to its [operators](effects.md#terms) where they look after their agents, and not only in a log.
 - When the same call would fail every time, such as a request the provider calls invalid, the program proposes `fail` with the reason. It does the same when it cannot tell what kind of error it got.
+- When an answer arrives garbled, such as a tool call that the provider could not read, the program throws it away and makes the call again, with the same pauses. After three such repeats in a row, it proposes `fail` with the reason ([decision of 2026-12-25](../../plan/roadmap.md#what-version-1-promises)). It never takes a garbled answer to mean that the agent has nothing to say.
 
 ## Rules for what the work keeps
 
@@ -117,7 +127,10 @@ These are rules for the factory's own code ([decision of 2026-12-24](../../plan/
 | The model provider is down | A factory-run program repeats the call with growing pauses, until a call succeeds, a spending limit refuses one or the Execution is cancelled |
 | The model provider refuses a call for a reason a person can fix | A factory-run program goes on repeating it at its longest pause, and the deployment shows the reason to its operators |
 | A model call would fail every time, or its error is unclear | A factory-run program ends as `FAILED`, with the reason |
+| A model's answer arrives garbled | A factory-run program repeats the call, at most three times in a row, and then ends as `FAILED`, with the reason |
 | A shortened, missing or inferred item in a context | Shown as shortened, unavailable or inferred |
+| A visitor's message imitates a system notice | It reaches the model without the form of one, and the model is told that the message imitates one |
+| An agent says that an action was done | Proves nothing. The page shows the action's state from the Kernel's record |
 | A tool name whose operation has a newer version | Means the version the blueprint version pins |
 | A claim that is well formed, or read often | Still a claim until an application with the authority validates and asserts it |
 | A claim is corrected | The old one stays explainable; facts that rested on it are flagged for review |
