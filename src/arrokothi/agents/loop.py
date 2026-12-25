@@ -19,6 +19,7 @@ os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 os.environ.setdefault("PYDANTIC_AI_NO_VERSION_CHECK", "1")  # otherwise it asks the internet for its newest version
 
 from pydantic_ai import Agent, CallDeferred, DeferredToolRequests, ModelRetry, ModelSettings, RunContext, ToolDefinition
+from pydantic_ai.capabilities import RaiseContentFilterError
 from pydantic_ai.exceptions import (
     AgentRunError,
     ModelAPIError,
@@ -113,6 +114,7 @@ class AgentLoop:
             instructions=f"{program['instructions']}\n\n{rules}" if tools else program["instructions"],
             toolsets=[_Tools(tools, turn)],
             output_type=[str, DeferredToolRequests, type(None)],  # it may also have nothing to say
+            capabilities=[RaiseContentFilterError()],  # also when a declined answer shows how it began
             model_settings=settings,
         )
         history = [*turn.history, ModelRequest(parts=told)] if told else turn.history
@@ -451,7 +453,10 @@ class _Patient(WrapperModel):
                 # Such as a tool call that came out broken. What is left of it, often nothing, would pass as all
                 # that the model had to say, and the request it meant to make would be lost.
                 garbled, wait = garbled + 1, pause
-                why = f"the model's answer was garbled ({(response.provider_details or {}).get('finish_reason')})"
+                end = (response.provider_details or {}).get("finish_reason")
+                if end == "MISSING_THOUGHT_SIGNATURE":  # missing in the request, so it would fail every time
+                    raise UnexpectedModelBehavior(f"the model's provider finds the request incomplete ({end})")
+                why = f"the model's answer was garbled ({end})"
                 if garbled > WRONG_CALLS:
                     raise UnexpectedModelBehavior(f"{why}, {garbled} times")
             log.warning("a model call failed, trying again in %.0f s: %s", wait, why)
@@ -484,4 +489,5 @@ def _why(error: Exception) -> str:
     body = getattr(error, "body", None)
     inner = body.get("error") if isinstance(body, dict) else None
     said = inner.get("message") if isinstance(inner, dict) else None
-    return f"{type(error).__name__}: {said or str(error).partition(chr(10))[0]}"[:500]
+    own = getattr(error, "message", None) or str(error)  # the library's text form can also hold the whole answer
+    return f"{type(error).__name__}: {said or own.partition(chr(10))[0]}"[:500]

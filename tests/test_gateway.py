@@ -3,6 +3,7 @@
 
 import asyncio
 import gzip
+import json
 import random
 import uuid
 from typing import Any
@@ -288,6 +289,32 @@ async def test_an_error_does_not_carry_the_key(b: Bench):
         await ask(b, Provider(error(400, "invalid_request_error", "no")), here)
     cause: Any = caught.value.__cause__
     assert KEY not in str(cause.response.request.headers.raw)
+
+
+@case
+async def test_more_than_a_key_in_the_file_is_not_sent(b: Bench):
+    """No header can hold a second line. The network library refuses it, and its error repeats the whole value."""
+    here, provider, keys = await chat(b), Provider(), key_file(None)
+    for content in (f"{KEY}\nand a note".encode(), f"key: {KEY}".encode(), f"{KEY}…".encode(), KEY.encode("utf-16")):
+        keys.write_bytes(content)
+        with pytest.raises(ModelAPIError) as caught:
+            await ask(b, provider, here, keys=keys)
+        assert f"{keys} has to contain one key and nothing else" in str(caught.value) and KEY not in str(caught.value)
+    assert provider.seen == [] and [(row[1], KEY in row[2]) for row in await calls(b)] == [(0, False)] * 4
+
+
+@case
+async def test_the_key_is_found_in_every_spelling(b: Bench):
+    """JSON can write any letter as a number."""
+    here, way_out = await chat(b), gateway(b, Provider())
+    what = {"type": "invalid_request_error", "message": f"no: {KEY}", "code": 400, "status": "INVALID_ARGUMENT"}
+    spelled = json.dumps({"type": "error", "error": what}).replace(KEY[0], f"\\u{ord(KEY[0]):04x}")
+    way_out.wire = httpx2.MockTransport(lambda request: httpx2.Response(400, content=spelled))
+    with pytest.raises(ModelAPIError) as caught:
+        await way_out.model(here, model()).request(HELLO, {"max_tokens": 100}, ModelRequestParameters())
+    [(_, cost, detail)] = await calls(b)
+    assert cost == 0 and detail.endswith("no: (the key)")
+    assert "no: (the key)" in str(caught.value) and KEY not in str(caught.value)
 
 
 @case

@@ -1,5 +1,6 @@
 """What holds for Claude alone: the requests that its gateway knows the price of, and thinking bound to instructions."""
 
+import json
 import uuid
 from typing import Any
 
@@ -52,6 +53,9 @@ async def test_a_request_that_the_gateway_has_no_price_for_does_not_leave(b: Ben
         with pytest.raises(CallRefused) as caught:
             await client.post(f"{URL}/v1/messages", json=body)
         assert why in str(caught.value)
+    hidden = b'{"stream": true, ' + json.dumps(request(stream=False)).encode()[1:]
+    with pytest.raises(CallRefused, match="two values for one name"):  # whichever the provider goes by
+        await client.post(f"{URL}/v1/messages", content=hidden)
     for url, headers, why in [
         (f"{URL}/v1/messages/batches", {}, "does not know the call POST /v1/messages/batches"),
         ("https://elsewhere.test/v1/messages", {}, "does not call elsewhere.test"),

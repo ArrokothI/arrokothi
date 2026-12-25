@@ -33,7 +33,7 @@ class Gateway(base.Gateway):
         path = _PATH.fullmatch(request.url.path)
         if request.method != "POST" or path is None or request.url.query:
             raise CallRefused(f"the gateway does not know the call {request.method} {request.url.path}")
-        body = json.loads(content)
+        body = base.parse(content)
         settings = body.get("generationConfig", {})
         if unknown := (set(body) - _FIELDS) | (set(settings) - _SETTINGS):
             raise CallRefused(f"the gateway knows no price for a request with {sorted(unknown)}")

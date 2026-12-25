@@ -122,7 +122,7 @@ With a real model:
 - A conversation whose model does not answer keeps one of the worker's 16 places until it does. `arrokothi list` shows the reason.
 - An answer that comes out garbled, such as a broken tool call, is asked for again, at most three times in a row. Then the conversation ends as `FAILED`.
 - Nothing is streamed. An answer appears when it is complete, and can have at most 21,333 tokens. One that reaches its limit is shown as far as it got.
-- If the provider declines a request for safety reasons, the conversation ends as `FAILED`. The gateway does not try another model. The same happens if something else answers in the provider's place, such as the login page of a hotel's network.
+- If the provider declines a request for safety reasons, the conversation ends as `FAILED`, and nothing of the answer is shown. The gateway does not try another model. The same happens if something else answers in the provider's place, such as the login page of a hotel's network.
 - When a new version of the code changes what every agent is told, running conversations go on, but Claude no longer sees its earlier thinking.
 
 ## Third-party software

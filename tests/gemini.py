@@ -122,7 +122,7 @@ def answer(response: httpx2.Response) -> httpx2.Response:
         parts.append(part | ({"thoughtSignature": _signed(signature)} if signature else {}))
         signature = None
     candidate: dict[str, Any] = {"index": 0, "finishReason": end}
-    if parts and end in ("STOP", "MAX_TOKENS"):
+    if parts and end in ("STOP", "MAX_TOKENS", "SAFETY"):  # a blocked answer can still show how it began
         candidate["content"] = {"role": "model", "parts": parts}
     usage = content["usage"]
     read = usage.get("cache_read_input_tokens", 0)

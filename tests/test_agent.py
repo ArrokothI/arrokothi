@@ -398,7 +398,10 @@ async def test_what_a_person_can_fix_is_shown_to_the_owner_and_goes_on_once_fixe
     [record] = await b.list(b.db)
     assert record["state"] == "RUNNING" and record["held"] is None
     assert "there is no key in" in record["model"]["no_answer"]["reason"] and provider.seen == []
-    keys.write_text("a wrong key")
+    keys.write_text(f"{KEY}\nand a note")
+    await until(b, made, lambda r: "one key and nothing else" in r["model"]["no_answer"]["reason"])
+    assert provider.seen == []
+    keys.write_text("a-wrong-key")
     await until(b, made, lambda r: "invalid API key" in r["model"]["no_answer"]["reason"])
     keys.write_text(key_file().read_text())
     await asyncio.wait_for(work, 10)
@@ -430,6 +433,20 @@ async def test_a_call_that_fails_for_good_ends_the_conversation_with_the_reason(
         record = await b.record(made)
         assert record["state"] == "FAILED" and why in record["result"]["reason"], record["result"]
         assert len(provider.seen) == 1
+
+
+@case
+async def test_nothing_of_a_declined_answer_counts(b: Bench):
+    """A provider can stop its model in the middle. What is there by then is not what the model had to say."""
+    await blueprint(b)
+    begun = answer(say("The first step is"), email_to("555-0100"), stop="refusal")
+    provider = Provider(begun, answer(say("Never.")))
+    made = await start(b)
+    await run(b, provider)
+    record = await b.record(made)
+    assert record["state"] == "FAILED" and "ContentFilterError" in record["result"]["reason"], record["result"]
+    assert "body" not in record["result"]["reason"]
+    assert said(record) == [] and record["actions"] == [] and len(provider.seen) == 1
 
 
 @case

@@ -1,5 +1,6 @@
 """What holds for Gemini alone: the requests that its gateway knows the price of, its quotas and its odd endings."""
 
+import json
 import time
 from typing import Any
 
@@ -55,6 +56,9 @@ async def test_a_request_that_the_gateway_has_no_price_for_does_not_leave(b: Ben
         with pytest.raises(CallRefused) as caught:
             await client.post(f"{models}/{FLASH}:generateContent", json=body)
         assert why in str(caught.value)
+    hidden = b'{"tools": [{"googleSearch": {}}], ' + json.dumps(request(tools=[])).encode()[1:]
+    with pytest.raises(CallRefused, match="two values for one name"):  # whichever the provider goes by
+        await client.post(f"{models}/{FLASH}:generateContent", content=hidden)
     for url, why in [
         (f"{models}/{FLASH}:streamGenerateContent", "does not know the call"),
         (f"{models}/{FLASH}:generateContent?key=another", "does not know the call"),
@@ -111,6 +115,18 @@ async def test_an_answer_that_ended_oddly_is_not_taken_for_silence(b: Bench):
         provider = Provider(response, answer(say("Hi.")))
         await run(b, provider)
         assert said(await b.record(made)) == ["Hi."] and len(provider.seen) == 2, i
+
+
+@case
+async def test_a_request_that_google_finds_incomplete_is_not_repeated(b: Bench):
+    """It would be as incomplete the next time."""
+    await blueprint(b)
+    provider = Provider(answer(email_to("555-0100")), raw("MISSING_THOUGHT_SIGNATURE"), answer(say("Never.")))
+    made = await start(b)
+    await run(b, provider)
+    record = await b.record(made)
+    assert record["state"] == "FAILED" and "MISSING_THOUGHT_SIGNATURE" in record["result"]["reason"]
+    assert len(provider.seen) == 2 and len(record["actions"]) == 1
 
 
 BLOCKED = [

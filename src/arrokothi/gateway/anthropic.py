@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 import httpx2
@@ -56,7 +55,7 @@ class Gateway(base.Gateway):
     def examine(self, request: httpx2.Request, content: bytes) -> tuple[Any, Any]:
         if request.method != "POST" or request.url.path != "/v1/messages":
             raise CallRefused(f"the gateway does not know the call {request.method} {request.url.path}")
-        body = json.loads(content)
+        body = base.parse(content)
         if unknown := set(body) - _FIELDS:
             raise CallRefused(f"the gateway knows no price for a request with {sorted(unknown)}")
         if any(tool.get("type", "custom") != "custom" for tool in body.get("tools", [])):

@@ -6,6 +6,9 @@ provider's module does not know the price of, it does not send. The gateway is t
 
 from __future__ import annotations
 
+import contextlib
+import json
+import re
 import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -26,6 +29,18 @@ _ADDED_TOKENS = 1000
 _SECONDS_PER_TOKEN = 3600 / 128_000
 _LONGEST_ANSWER = int(600 / _SECONDS_PER_TOKEN)
 _NEVER_LEFT = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.PoolTimeout)
+_KEY = re.compile(r"[A-Za-z0-9._~+/=-]+")  # what a bearer token can contain (RFC 6750)
+
+
+def _once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    if len(found := dict(pairs)) < len(pairs):
+        raise CallRefused("the gateway does not send a request with two values for one name")
+    return found
+
+
+def parse(content: bytes) -> Any:
+    """A request's JSON. Of two values for one name we would see the last, and the provider may go by the first."""
+    return json.loads(content, object_pairs_hook=_once)
 
 
 class Gateway(ABC):
@@ -68,7 +83,7 @@ class Gateway(ABC):
     def key(self) -> str | None:
         """Read again for each call, so a new key works at once."""
         try:
-            return self.key_file.read_text("utf-8").strip() or None
+            return self.key_file.read_text("utf-8", errors="replace").strip() or None
         except OSError:
             return None
 
@@ -77,6 +92,8 @@ class Gateway(ABC):
         key = self.key()
         if key is None:
             return self.no_key(f"there is no key in {self.key_file}")
+        if not _KEY.fullmatch(key):  # such as a second line. The network library would repeat all of it in its error
+            return self.no_key(f"{self.key_file} has to contain one key and nothing else")
         headers = httpx2.Headers(request.headers)
         self.sign(headers, key)
         times = {"timeout": httpx2.Timeout(seconds, connect=10).as_dict()}
@@ -84,6 +101,8 @@ class Gateway(ABC):
             httpx2.Request("POST", request.url, headers=headers, content=content, extensions=times)
         )
         content = await response.aread()
+        with contextlib.suppress(ValueError):  # JSON can spell the key in many ways, so look for it in the plain one
+            content = json.dumps(json.loads(content), ensure_ascii=False).encode()
         if key.encode() not in content and key not in str(response.headers.multi_items()):
             return response
         # The other headers stay, since one can say whether to try again. These three describe the bytes as they came.
