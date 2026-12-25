@@ -87,7 +87,7 @@ uv run pytest
 
 Each test gets a database of its own on the Postgres above. `ARROKOTHI_TEST_SERVER` names another server.
 
-The [kill tests](../../tests/kill/README.md) end the program at every step of story S1, about 2,000 points, and check what is left. They take about seven minutes, and one of them starts a Postgres container of its own:
+The [kill tests](../../tests/kill/README.md) end the program at every step of story S1, about 3,200 points, and check what is left: with the scripted agent, and with a [model](../../tests/kill/MODEL.md) behind Claude's and behind Gemini's API. All of them take about half an hour, and one starts a Postgres container of its own. `-k "not model"` runs only those with the scripted agent, in less than half the time:
 
 ```bash
 uv run pytest tests/kill
@@ -95,7 +95,7 @@ uv run pytest tests/kill
 
 A [model](../../tests/model/README.md) checks the design of the effect chain apart from the code.
 
-In all of these, a stand-in answers for the model, so they cost nothing. One check uses a real model, and needs a key from above. It plays ten short conversations, about 40 requests, and judges what the agent did. What it said is printed for a person to read:
+In all of these, a stand-in answers for the model, so they cost nothing. One check uses a real model, and needs a key from above. It plays ten short conversations, about 45 requests, and judges what the agent did, and whether it believes a visitor who says that the email was sent. The rest of what it said is printed for a person to read:
 
 ```bash
 uv run python tests/live/check.py --model gemini-3.5-flash-lite
@@ -117,6 +117,8 @@ With a real model:
 
 - Claude and Gemini are the only providers so far. The agent and the spending cap do not depend on them. Another provider needs a module of its own in `gateway/`, and its prices in the price list.
 - The cap counts what the price list in the code says. A Claude workspace that allows only inference in the US pays 10% more. A Gemini call counts at the price of the paid tier even when it was free, because the answer does not say which tier it came from.
+- A model can say something untrue, for example that a request was passed on while it still waits for a yes. Nothing is sent without the yes, whatever the model says. Small models err more often: in our checks, Gemini 3.5 Flash-Lite needed several rewordings of what an agent is told.
+- A small model sometimes requests the same email twice. It is told so, and can take one back. If it does not, both wait for the owner.
 - A conversation whose model does not answer keeps one of the worker's 16 places until it does. `arrokothi list` shows the reason.
 - An answer that comes out garbled, such as a broken tool call, is asked for again, at most three times in a row. Then the conversation ends as `FAILED`.
 - Nothing is streamed. An answer appears when it is complete, and can have at most 21,333 tokens. One that reaches its limit is shown as far as it got.

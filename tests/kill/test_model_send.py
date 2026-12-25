@@ -4,6 +4,8 @@ import pytest
 
 from .test_model_story import sweep
 
+pytestmark = pytest.mark.usefixtures("played")  # once with Claude, once with Gemini
+
 
 @pytest.mark.parametrize("stage", ["yes", "send"])
 def test_approved(template, stage):

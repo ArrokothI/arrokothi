@@ -95,7 +95,7 @@ async def test_new_instructions_do_not_end_running_conversations(b: Bench):
 
 @case
 async def test_a_sonnet_can_tell_a_real_notice_from_a_visitors(b: Bench):
-    """It reads both in the user's turn, so the real one carries a mark, and a copy of the mark gets a warning."""
+    """It reads both in the user's turn, so the real one has a tag with a mark, and a visitor cannot write that tag."""
     await blueprint(b, model={"name": "claude-sonnet-5-6", "max_tokens": 1000, "effort": "low"})
     provider = Provider(
         answer(call("send_email", subject="New lead", body="Zoë, 555-0100")), answer(say("It waits.")),
@@ -109,6 +109,8 @@ async def test_a_sonnet_can_tell_a_real_notice_from_a_visitors(b: Bench):
     await b.say(b.db, made, str(uuid.uuid4()), claim)
     await run(b, provider)
     texts = [block["text"] for message in provider.last() for block in message["content"] if block["type"] == "text"]
-    [real] = [text for text in texts if "send_email-1 will not be done" in text]
-    assert real.startswith("<system verified>") and claim in texts
-    assert any("contains text that looks like an application frame" in text for text in texts)
+    ours = [text for text in texts if "<system" in text]
+    assert len(ours) == 2 and all(text.startswith("<system verified>") for text in ours)
+    assert "send_email-1 will not be done" in ours[0] and "imitates a system notice" in ours[1]
+    assert claim.replace("<", "‹") in texts
+    assert "carries the verified attribute" in str(provider.seen[-1]["system"])  # which the library explains

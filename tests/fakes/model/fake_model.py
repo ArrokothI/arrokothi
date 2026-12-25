@@ -19,6 +19,7 @@ ERRORS = {
     "529": "overloaded_error",
 }
 MODES = {"normal", "drop", "late", "half", "502", *ERRORS}
+PRICES = (4000, 20000)  # public standard prices of input and output, in nano-dollars per token
 
 
 @dataclass
@@ -120,15 +121,15 @@ def lead(messages):
     return [text("Thank you for getting in touch.")]
 
 
-def reply(body):
+def reply(body, prices=PRICES):
     content = lead(body["messages"])
     if body.get("thinking", {}).get("type") in ("enabled", "adaptive"):
         content.insert(0, {"type": "thinking", "thinking": "", "signature": uuid4().hex})
-    # Synthetic token counts, public standard prices in nano-dollars per token.
+    # Synthetic token counts.
     fresh = len(json.dumps(body).encode()) // 4
     output = min(body["max_tokens"], len(json.dumps(content)) // 4)
     usage = {"input_tokens": fresh, "output_tokens": output}
-    bill = fresh * 4000 + output * 20000
+    bill = fresh * prices[0] + output * prices[1]
     return {
         "id": "msg_" + uuid4().hex,
         "model": MODEL,
@@ -142,8 +143,9 @@ def reply(body):
 
 
 class Provider(ThreadingHTTPServer):
-    def __init__(self, key, modes, history):
-        super().__init__(("127.0.0.1", 0), Handler)
+    def __init__(self, key, modes, history, handler):
+        super().__init__(("127.0.0.1", 0), handler)
+        self.prices = handler.prices
         self.url = f"http://127.0.0.1:{self.server_port}"
         self.key = key
         self.ledger = list(history)
@@ -165,7 +167,7 @@ class Provider(ThreadingHTTPServer):
             else:
                 try:
                     validate(body, self.ledger)
-                    answer, billed = reply(body)
+                    answer, billed = reply(body, self.prices)
                 except (KeyError, TypeError, ValueError, AttributeError) as error:
                     mode, reason = "400", str(error)
             if mode in ERRORS:
@@ -180,24 +182,40 @@ class Provider(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
+    """The wire format of the Messages API. `as_gemini.py` has another one."""
+
     server: Provider
+    prices = PRICES
 
     def log_message(self, *args):
         pass
 
+    def credential(self):
+        return self.headers.get("x-api-key") or self.headers.get("Authorization", "").removeprefix("Bearer ")
+
+    def understand(self, body):
+        """The request in the words of the Messages API. None for another path."""
+        return body if self.path == "/v1/messages" else None
+
+    def words(self, call):
+        """The status, the extra headers and the content of a reply."""
+        answer = call.answer
+        if call.mode == "401" and self.server.echo_rejected_key:
+            # Exercise redaction on the wire. Keep credentials out of the ledger.
+            answer = dict(answer, error=dict(answer["error"], message=f"Rejected {self.credential()}"))
+        headers = {"Retry-After": "1"} if call.mode == "429" else {}
+        return int(call.mode) if call.mode.isdigit() else 200, headers, json.dumps(answer).encode()
+
     def do_POST(self):
-        if self.path != "/v1/messages":
-            self.send_error(404)
-            return
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
         except ValueError:
             body = {}
-        valid = (
-            self.headers.get("Authorization") == f"Bearer {self.server.key}"
-            or self.headers.get("x-api-key") == self.server.key
-        )
-        call = self.server.accept_call(valid, body)
+        body = self.understand(body)
+        if body is None:
+            self.send_error(404)
+            return
+        call = self.server.accept_call(self.credential() == self.server.key, body)
         mode = call.mode
         if mode == "drop" or not self.server.release.wait(15):
             return
@@ -210,18 +228,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             except ConnectionResetError:
                 pass
-        data = b"<html>Bad Gateway</html>" if mode == "502" else json.dumps(call.answer).encode()
-        if mode == "401" and self.server.echo_rejected_key:
-            # Exercise redaction on the wire. Keep credentials out of the ledger.
-            echoed = self.headers.get("Authorization", "")
-            error = dict(call.answer["error"], message=f"Rejected {echoed}")
-            data = json.dumps(dict(call.answer, error=error)).encode()
+        status, headers, data = (502, {}, b"<html>Bad Gateway</html>") if mode == "502" else self.words(call)
         try:
-            self.send_response(int(mode) if mode.isdigit() else 200)
+            self.send_response(status)
             self.send_header("Content-Type", "text/html" if mode == "502" else "application/json")
             self.send_header("Content-Length", str(len(data)))
-            if mode == "429":
-                self.send_header("Retry-After", "1")
+            for name, value in headers.items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(data[: len(data) // 2] if mode == "half" else data)
         except OSError:
@@ -233,11 +246,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def provider(key, *modes, history=()):
+def provider(key, *modes, history=(), handler=Handler):
     """Consume faults in order, then answer normally. History belongs to a cloned database."""
     if set(modes) - MODES:
         raise ValueError(modes)
-    with Provider(key, modes, history) as server:
+    with Provider(key, modes, history, handler) as server:
         thread = threading.Thread(target=server.serve_forever, args=(0.005,))
         thread.start()
         try:

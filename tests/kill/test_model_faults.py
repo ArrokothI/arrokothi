@@ -3,6 +3,7 @@
 import time
 
 import pytest
+from provider import pick
 
 from .launcher import WORK
 from .oracle import check_record, history
@@ -10,6 +11,8 @@ from .test_model_story import sweep
 from .test_model_support import INBOX, LEAD, case, prepare, waiting
 
 TRANSIENT = ("drop", "late", "half", "429", "500", "529", "502")
+
+pytestmark = pytest.mark.usefixtures("played")  # once with Claude, once with Gemini
 
 
 @pytest.mark.parametrize("mode", [*TRANSIENT, "401", "400"])
@@ -62,7 +65,8 @@ def test_authentication_repair(template):
         run.model.echo_rejected_key = True
         with run.start(WORK):
             record = outage(run, seed)
-            assert "401" in record["model"]["no_answer"]["reason"]
+            why = pick(claude="401 authentication_error", gemini="400 INVALID_ARGUMENT")
+            assert why in record["model"]["no_answer"]["reason"]
             run.audit(record)
         _, record = run.run(WORK, seed.show)
         waiting(run, seed, record)

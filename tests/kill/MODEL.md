@@ -1,3 +1,5 @@
+Every case runs twice: with Claude's API and with Gemini's. `-k claude` or `-k gemini` picks one.
+
 | Case | Allowed end states after recovery |
 | --- | --- |
 | [Every model call](../../docs/architecture/rules/requests.md#rules-for-spending-caps) | The ledger bill never exceeds the charge. The charge never exceeds the lifetime cap. Each attempt reserves its maximum before sending. Reported usage replaces that amount. A crash before correction leaves the maximum. No key appears in stored rows, output or logs. |

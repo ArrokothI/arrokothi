@@ -47,7 +47,7 @@ class Gateway(base.Gateway):
         kinds |= {kind for part in parts for kind in part.get("functionResponse", {})} - _RESULT
         if kinds:
             raise CallRefused(f"the gateway knows no price for content of type {sorted(kinds)}")
-        return path[1], settings.get("maxOutputTokens")
+        return path[1], settings.get("maxOutputTokens")  # thinking counts toward it (tried on 2026-12-25)
 
     def judge(self, price: Price, status: int, content: Any) -> dict[str, Any]:
         if status == 200:

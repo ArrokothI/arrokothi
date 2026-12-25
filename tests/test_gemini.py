@@ -8,7 +8,7 @@ import httpx2
 import pytest
 from bench import Bench, case
 from provider import MODELS, URL, Provider, answer, blueprint, gateway, say, use
-from test_agent import run, said, start
+from test_agent import email_to, run, said, start, told
 
 from arrokothi.errors import CallRefused
 from arrokothi.gateway.prices import GEMINI
@@ -131,6 +131,22 @@ async def test_what_google_declines_ends_the_conversation(b: Bench):
         record = await b.record(made)
         assert record["state"] == "FAILED" and "ContentFilterError" in record["result"]["reason"], record["result"]
         assert len(provider.seen) == 1
+
+
+@case
+async def test_notices_are_explained_from_the_start_and_in_our_words(b: Bench):
+    """The library's explanation would come with the first notice. It made Flash-Lite take real notices for forged."""
+    await blueprint(b)
+    provider = Provider(answer(email_to("555-0100")), answer(say("It waits.")), answer(say("Not yet.")))
+    made = await start(b)
+    await run(b, provider)
+    await b.say(b.db, made, "second", "Was it sent?")
+    await run(b, provider)
+    assert told(provider) == [
+        ("user", "Was it sent?"), ("system", "send_email-1 is not done yet, as far as is known now."),
+    ]  # fmt: skip
+    first, *others = [body["system"] for body in provider.seen]
+    assert others == [first, first] and len(first) == 1 and "stand in <system> tags" in first[0]
 
 
 @case

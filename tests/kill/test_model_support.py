@@ -15,7 +15,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import asyncpg
-from fakes.model.fake_model import MODEL, provider
+from fakes.model.as_gemini import GeminiHandler
+from fakes.model.fake_model import Handler, provider
+from provider import model as model_name
+from provider import pick, price
 
 from arrokothi.adapters.email import EmailAdapter
 
@@ -24,7 +27,9 @@ from .launcher import CTX, WORK, Child, _process_lock, invoke
 from .oracle import check_record
 
 # Share only imports. Every CLI process constructs its own Lab and connections.
-multiprocessing.set_forkserver_preload(["arrokothi.lab", "arrokothi.agents.loop", "arrokothi.gateway.anthropic"])
+multiprocessing.set_forkserver_preload(
+    ["arrokothi.lab", "arrokothi.agents.loop", "arrokothi.gateway.anthropic", "arrokothi.gateway.google"]
+)
 
 LEAD = "I am Zoe. I need a quote. Call 555-0100."
 NEW = ("new", "lead", LEAD)
@@ -173,14 +178,15 @@ class Case:
             subtotal += paid
             if row["position"] not in self.reservations:
                 # Killed after COMMIT but before the provider saw anything.
-                assert row["state"] == "sent" and paid >= 4096 * 20000
+                assert row["state"] == "sent" and paid >= 4096 * price().output
                 continue
             call = next(sent)
             amount, state, total = self.reservations[row["position"]]
             assert state == "sent" and total == subtotal - paid + amount and total <= self.cap
             assert (
                 amount
-                >= call.request["max_tokens"] * 20000 + call.answer.get("usage", {}).get("input_tokens", 0) * 4000
+                >= call.request["max_tokens"] * price().output
+                + call.answer.get("usage", {}).get("input_tokens", 0) * price().input
             )
             if row["state"] == "sent" or call.mode in ("half", "drop", "late", "502"):
                 assert paid == amount
@@ -215,9 +221,9 @@ def case(template, *modes, cap="0.50", previous=None):
         path.write_text(key + "\n")
         path.chmod(0o600)
         history = previous.model.ledger if previous else ()
-        with provider(key, *modes, history=history) as model:
+        with provider(key, *modes, history=history, handler=pick(claude=Handler, gemini=GeminiHandler)) as model:
             env.update(
-                ARROKOTHI_MODEL=MODEL,
+                ARROKOTHI_MODEL=model_name(),
                 ARROKOTHI_MODEL_URL=model.url,
                 ARROKOTHI_MODEL_KEY_FILE=str(path),
                 ARROKOTHI_SPENDING_CAP=cap,

@@ -10,6 +10,8 @@ from .launcher import WORK
 from .oracle import check_record, history
 from .test_model_support import INBOX, LEAD, case, prepare, waiting
 
+pytestmark = pytest.mark.usefixtures("played")  # once with Claude, once with Gemini
+
 
 def refused(run, record, inputs):
     run.audit(record)
@@ -27,6 +29,15 @@ def kill_on_refusal(run):
         assert worker.killed
 
 
+def cap_for(calls, template, first, then):
+    """A cap under which so many calls fit, and the next one does not. It depends on how much an agent is told."""
+    with case(template) as run:
+        new, _ = run.run(("new", "lead", first), WORK)
+        run.run(("say", new["execution_id"], "then", then), WORK)
+        needed = [total for _, (_, _, total) in sorted(run.reservations.items())]
+    return f"{(needed[calls - 1] + needed[calls]) / 2e9:.6f}"
+
+
 def test_before_first_call(template):
     with case(template, cap="0.001") as run:
         seed = prepare(run, "lead")
@@ -36,8 +47,8 @@ def test_before_first_call(template):
 
 
 def test_after_question(template):
-    with case(template, cap="0.101") as run:
-        first, second = "I am Zoe. I need a quote.", "Call 555-0100."
+    first, second = "I am Zoe. I need a quote.", "Call 555-0100."
+    with case(template, cap=cap_for(1, template, first, second)) as run:
         new, _ = run.run(("new", "lead", first), WORK)
         show = ("show", new["execution_id"])
         (asked,) = run.run(show)
@@ -55,8 +66,8 @@ def test_after_question(template):
 @pytest.mark.parametrize("input_before_yes", [False, True], ids=["closing-call", "still-pending"])
 def test_waiting_for_yes(template, input_before_yes):
     # Two calls fit including the reservation for the tool receipt. The
-    # longer prompt and previous bills put the next reservation over $0.107.
-    with case(template, cap="0.107") as run:
+    # longer prompt and previous bills put the next reservation over the cap.
+    with case(template, cap=cap_for(2, template, LEAD, "Are you there?")) as run:
         seed = prepare(run, "lead")
         _, pending, (item,) = run.run(WORK, seed.show, INBOX)
         waiting(run, seed, pending)

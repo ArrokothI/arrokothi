@@ -22,6 +22,10 @@ the [prefix of preserved thinking](https://platform.claude.com/docs/en/build-wit
 | `502` | HTML from an intermediary | Usage |
 | `400`, `401`, `429`, `500`, `529` | A provider error | Zero |
 
+`as_gemini.py` puts the same fake behind Gemini's API. `tests/gemini.py`
+translates each request and answer, and the ledger stays in the words of the
+Messages API. The bill uses the prices of Gemini 3.5 Flash-Lite.
+
 The fake independently implements a subset of the public
 [Messages](https://platform.claude.com/docs/en/api/messages/create) and
 [error](https://platform.claude.com/docs/en/api/errors) formats. It assigns
