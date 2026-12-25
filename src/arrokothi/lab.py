@@ -56,7 +56,7 @@ from .errors import CallRefused, Refused
 from .gateway import spending
 from .gateway.prices import MODELS, PROVIDERS
 from .kernel import consent, effects, inspection, lifecycle, requests
-from .kernel.store import Db, connect, create_tables
+from .kernel.store import Db, connect, create_tables, upgrade_tables
 from .values import fingerprint
 from .worker import Program, Worker
 
@@ -195,6 +195,7 @@ class Lab:
         async with self.database() as db:
             if await db.fetchval("select to_regclass('execution')") is None:
                 await create_tables(db)
+            await upgrade_tables(db)
             await spending.create_tables(db)
             await effects.declare_operation(db, self.operation)
             await effects.declare_definition(db, self.definition, self.blueprint)

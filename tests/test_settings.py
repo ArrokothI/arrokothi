@@ -112,3 +112,29 @@ async def test_the_last_conversation_is_found_again(b: Bench):
     assert play.execution == two
     await play.do(b.db, "/last")
     assert play.execution == one
+
+
+@case
+async def test_a_database_of_an_earlier_version_goes_on(b: Bench) -> None:
+    """Until 2026-12-25 each table numbered its own rows, so nothing told an action's place among the messages."""
+    tables = ("action", "action_attempt", "event", "emission", "evidence", "history")
+    for table in tables:
+        await b.db.execute(f"alter table {table} alter column position drop default")
+        await b.db.execute(f"alter table {table} alter column position add generated always as identity")
+    await b.db.execute("drop sequence accepted")
+    execution, _, [first] = await b.propose()
+
+    await b.setup()
+    await b.setup()  # the next start changes nothing
+    await b.say(b.db, execution, "second", "the number is wrong")
+    second = b.email("email-2", subject="Corrected")
+    _, answer = await b.answer(
+        effects=[second], emissions=[{"key": "m", "kind": "message", "payload": "I corrected it"}]
+    )
+    record = await b.record(execution)
+    [said] = [e["position"] for e in record["events"] if e["payload"] == {"text": "the number is wrong"}]
+    [shown] = [e["position"] for e in record["emissions"]]
+    places = {a["id"]: a["position"] for a in record["actions"]}
+    assert places[first] < said < shown < places[answer["effects"]["email-2"]]
+    before = [await b.db.fetchval(f"select coalesce(max(position), 0) from {table}") for table in tables]
+    assert await b.db.fetchval("select nextval('accepted')") > max(before)

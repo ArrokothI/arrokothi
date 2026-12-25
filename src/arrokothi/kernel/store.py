@@ -78,6 +78,25 @@ async def create_tables(db: Db) -> None:
         await db.execute(files(__package__).joinpath("schema.sql").read_text("utf-8"))
 
 
+async def upgrade_tables(db: Db) -> None:
+    """Give a database made before 2026-12-25 the one order of everything accepted. Until then each table had its own.
+
+    Its rows keep their numbers, because progress and batches name them. So the page may show what an older
+    conversation held until now in the wrong order.
+    """
+    tables = ("action", "action_attempt", "event", "emission", "evidence", "history")
+    async with db.transaction():
+        if await db.fetchval("select to_regclass('accepted')") is not None:
+            return
+        await db.execute("create sequence accepted")
+        for table in tables:
+            await db.execute(
+                f"alter table {table} alter position drop identity, alter position set default nextval('accepted')"
+            )
+        highest = ", ".join(f"(select max(position) from {table})" for table in tables)
+        await db.execute(f"select setval('accepted', greatest({highest}, 1))")
+
+
 def as_id(text: Any) -> uuid.UUID | None:
     """An ID as the Kernel writes it, or None."""
     try:
