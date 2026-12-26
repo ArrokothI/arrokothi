@@ -25,6 +25,8 @@
                     width: "min(380px, calc(100vw - 32px))", height: "min(560px, calc(100vh - 96px))", border: "0",
                     borderRadius: "14px", boxShadow: "0 4px 24px rgb(0 0 0 / 30%)", background: "#ffffff",
                 });
+                // What a phone shows now, without the browser's bars. A browser from before 2023 keeps the height above.
+                frame.style.height = "min(560px, calc(100dvh - 96px))";
                 place.prepend(frame);
             }
             frame.style.display = open ? "block" : "none";

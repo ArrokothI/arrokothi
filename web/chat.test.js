@@ -86,6 +86,11 @@ test("in a window of its own, which another website can open, the chat does noth
   assert.deepEqual([asked, document.body.textContent], [0, "This chat is not set up for this website."]);
 });
 
+test("on a slow connection, nobody can press send before the script is there", async (t) => {
+  assert.ok(elements("chat.html")["send"].disabled); // the browser itself would do nothing with the message
+  assert.ok(!(await open(t, {})).ids["send"].disabled);
+});
+
 test("the first message starts a conversation, and the visitor token reaches it from then on", async (t) => {
   const chat = await open(t, { "execution.inspect": record("RUNNING", [visitor(1, "hello")]) });
   assert.equal(chat.asked("execution.inspect").length, 0); // there is nothing to look at yet

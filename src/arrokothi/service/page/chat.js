@@ -293,4 +293,5 @@ if (mine !== null && "request_key" in mine)
     void send(mine.text, mine); // the last page was left before the answer
 else
     void look();
+$("send").disabled = false; // on a slow connection, the window is there before this script
 $("text").focus();

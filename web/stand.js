@@ -61,7 +61,7 @@ export class Stand {
 export function elements(file) {
   const ids = {};
   for (const [tag, name, id] of readFileSync(new URL(file, PAGE), "utf8").matchAll(/<(\w+)[^>]* id="([^"]+)"[^>]*>/g)) {
-    ids[id] = Object.assign(new Stand(name), { hidden: tag.includes(" hidden") });
+    ids[id] = Object.assign(new Stand(name), { hidden: tag.includes(" hidden"), disabled: tag.includes(" disabled") });
   }
   return ids;
 }
