@@ -30,6 +30,7 @@ On this page, an *action* is Kernel-mediated work, unless a sentence calls it na
 | Compensation | A new authorized action intended to counter an earlier one ([chapter 12](../12-the-service-may-have-published.md)). |
 | Factory-run program | A program that the factory's own code runs from start to end: its agent loop, or its workflow steps. A program that contains a developer's code, even as a script inside a [Skill](../14-inside-a-runtime.md), is not one. |
 | Fixed argument | An operation argument that the [blueprint](../18-building-a-blueprint.md) sets. The agent fills in only the rest. |
+| Limit on how often | How many actions of one operation one Execution may have at most. The [blueprint](../18-building-a-blueprint.md) sets it, for example two emails in one conversation. An operation without one has no such limit. |
 
 ## What a factory-run program and a trusted adapter hold
 
@@ -137,6 +138,7 @@ The rules that follow from it:
    - The operation, at the version named, must be one the Execution's [Definition](../01-starting-a-report.md) declares. A blueprint version pins its operations' versions ([W14](../../plan/withdrawn.md#w14)). Any other operation is refused, even one the deployment knows and the Execution's authority covers.
    - An unknown operation, invalid input or an unsupported schema construct is refused before the trusted adapter is invoked.
    - An action that changes a fixed argument is refused ([decision of 2026-12-19](../../plan/roadmap.md#what-version-1-promises)).
+   - An action beyond the [limit on how often](#terms) is refused, before anybody is asked for a yes ([decision of 2026-12-26](../../plan/roadmap.md#what-version-1-promises)). The Kernel counts the Execution's other accepted actions of the same operation. It leaves out those that closed without an action attempt, and those known to have failed. So an action that still waits for a yes counts, and so does one whose result is unknown. A further action attempt at the same action adds nothing to the count.
    - A refusal here settles this one intent and discards no other ([accepted intents are separate records](exchange.md#accepted-intents-are-separate-records)).
    - An action refused here makes no action attempt, and never will.
 3. **Authority, policy and consent.** The action must lie within the Execution's [authority](../05-the-editor-approves.md), be permitted by current policy, and carry exact consent where current policy or the Execution's Definition requires it. [Checking a concrete request](authority.md#checking-a-concrete-request) and [binding exact consent](authority.md#binding-exact-consent) own these checks and their refusals.
@@ -182,6 +184,8 @@ The rules that follow from it:
 | Wednesday 09:00: the editor approves draft 3, to the internal site, under `publish_report` version 2 | Admission passes. The Kernel records the action attempt, and then the trusted adapter calls the publication service |
 | The blueprint requires a yes for an action, and policy does not | Held until the yes arrives. Policy can ask for more than the blueprint does, never for less |
 | An Effect changes an argument the blueprint fixed | Refused at step 2. No action attempt is made |
+| The blueprint allows one email in a conversation, and the agent proposes the same email again while the first waits for a yes | The second is refused at step 2. The person is asked once |
+| One Outcome proposes more emails than the limit has room for | As many as fit go on, and the others are refused. Effects in one Outcome [have no order](#accepting-an-effect), so which ones go on is not promised |
 | An Effect names an operation the Execution's blueprint version does not declare | Refused at step 2, even if the deployment knows the operation and authority covers it |
 | The Execution fails while one of its actions still waits for a yes | The action stays open, and a later yes can still lead to its admission, under the policy of that moment. A Runtime that does not want this withdraws the action in the Outcome that proposes `fail`. A cancellation instead [closes the action](lifecycle.md#cancelling-an-execution) |
 | The service refuses the request after the send | An observation the Runtime can handle, not necessarily the Execution's failure |
@@ -340,7 +344,7 @@ The rules that follow from it:
 The rules that follow from it:
 
 - **The Execution is told either way, by an Event about the action.** It says that the action was withdrawn, or it is the action's own result, "unknown" included. A Runtime that has to know names the action in its next [wait](waits.md#waiting-for-an-effect).
-- **One Outcome can withdraw an action and propose another in its place.** The two stay independent. The new action has its own admission, and needs its own yes where one is required. It is accepted even if the withdrawal came too late, so both actions may happen. A Runtime that must not risk that withdraws first, waits for the answer, and only then proposes the new action.
+- **One Outcome can withdraw an action and propose another in its place.** The two stay independent. The new action has its own admission, and needs its own yes where one is required. It is accepted even if the withdrawal came too late, so both actions may happen, unless a [limit on how often](#terms) leaves no room for the new one. A Runtime that must not risk that withdraws first, waits for the answer, and only then proposes the new action.
 - Only an explicit control can promise retraction. An ordinary correction is input. It cannot retract an action, invalidate consent, or count as a second person's yes. Whether a message is a correction is for the Runtime to judge. The Kernel never withdraws an action because of a message.
 - An action that expires before admission is closed. An expiry after the send does not prove the action did not run.
 - A wait deadline is a separate clock, and says nothing about either ([the three clocks](waits.md#rules-for-the-three-clocks)).
@@ -355,7 +359,7 @@ The rules that follow from it:
 | --- | --- |
 | The editor writes "actually, don't publish" into week 37's mailbox | Ordinary input. The agent may not read it for a while, and the send may already be admitted |
 | An email with a visitor's phone number waits for a yes, and the visitor writes "wait, my number is wrong" | The message ends the agent's wait. One Outcome withdraws the email and proposes a corrected one, which needs its own yes |
-| The first email was admitted just before that Outcome is accepted | The withdrawal comes too late, and the first email may go out. The agent gets its result. The corrected email still waits for its own yes |
+| The first email was admitted just before that Outcome is accepted | The withdrawal comes too late, and the first email may go out. The agent gets its result. The corrected email still waits for its own yes. If the blueprint allows only one email, the corrected one is refused instead, and the agent can say so |
 | The agent does not notice that the message was a correction | Nothing is withdrawn. The first email goes on waiting, and a person can still say no |
 | The provider supports cancelling a sent request | The Kernel may cancel the action attempt. The action may still have gone through |
 
@@ -398,6 +402,7 @@ The rules that follow from it:
 | Several Effects in one Outcome | Independent actions, in no order |
 | Unknown operation, invalid input or unsupported schema construct | Refused before the adapter is invoked; no action attempt, ever |
 | An action changes a fixed argument | Refused at admission |
+| An action beyond the blueprint's limit on how often | Refused at admission, before anybody is asked for a yes |
 | An action names an operation its blueprint version does not declare | Refused at admission |
 | Outside authority or current policy | Refused at admission ([authority and consent](authority.md)) |
 | Consent required and not yet given | The action waits; no action attempt, no cost |

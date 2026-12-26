@@ -4,7 +4,7 @@ The [architecture](../architecture/README.md) describes what ArrokothI is meant 
 
 ## Version 1
 
-**Goal.** The version 1 [user stories](stories.md) work end to end: a lead-collection agent (S1), an intake agent built from a description and improved against saved tests (S2), and an FAQ agent over uploaded documents (S3). The parts of S6, S7 and S9 that version 1 covers come with them: one business's assistant on its own website, reached by a snippet or an API key, on the builder's own install. The acceptance test is S1: the lead-collection agent rebuilt as a blueprint survives a restart without losing the lead, and its email is sent exactly once, after approval.
+**Goal.** The version 1 [user stories](stories.md) work end to end: a lead-collection agent (S1), an intake agent built from a description and improved against saved tests (S2), and an FAQ agent over uploaded documents (S3). The parts of S6, S7 and S9 that version 1 covers come with them: one business's assistant on its own website, reached by a snippet or an API key, on the builder's own install. The acceptance test is S1: the lead-collection agent, rebuilt as a blueprint, survives a restart without losing the lead. Its email goes out only after approval. After a restart, ArrokothI sends it again only when that cannot cause a second one, apart from the [rare late send](#what-version-1-promises) that version 1 accepts. If nobody can tell whether it went out, the owner sees that (owner decision 2026-12-26).
 
 **Target.** Four to six weeks from 2026-12-15 for the execution layer; the factory follows on top of it.
 
@@ -24,6 +24,8 @@ From the architecture, version 1 builds:
 - An Execution deadline, set at creation. Once it has passed, the Kernel cancels the Execution, so an agent that is stuck does not stay `RUNNING` without end (owner decision 2026-12-21).
 - An agent that outlasts an outage of the model provider. It [repeats the call](../architecture/rules/runtime-patterns.md#rules-for-a-failing-model-call) with growing pauses, and does not fail for that reason alone. It goes on too when a person can fix the error, such as an expired key, and the builder sees why. It fails when the same call would fail every time (owner decisions 2026-12-24), and after three repeats in a row whose answers were garbled. A call that never left, and an error answer that the provider says it does not bill, cost nothing against the spending caps (owner decisions 2026-12-25).
 - A late second send is rare (owner decision 2026-12-24). Some services treat repeats with the same key as one request, but only for a time, such as a day. Version 1 stops [retrying](../architecture/rules/effects.md#retrying-an-action) before that time runs out, and does not start a send that has [waited too long](../architecture/rules/effects.md#which-worker-admits-and-sends). One case is left, and version 1 accepts it: a send that starts in time and still arrives too late, because a process froze at that moment or the network was slow.
+- A lead that does not depend on its email (owner decision 2026-12-26). The fields that the agent collects are [saved as it goes](../architecture/rules/runtime-patterns.md#rules-for-the-fields-an-agent-collects). The owner finds them in the inbox, also when the model forgot the email, the visitor said no or the send failed.
+- Building with an assistant that the builder already has (owner decision 2026-12-26). It can [change and test drafts](../architecture/rules/catalog.md#rules) over MCP, and cannot publish or approve. In version 1 it has to run on the same computer, as Claude Code does. One that runs in the cloud, such as the ChatGPT website, cannot connect yet, because the owner's entry is not reachable from outside.
 - Output that is retained and can be read again without waking the Execution.
 - Output that is [streamed](../architecture/rules/catalog.md#execution-layer-level-2) once it is accepted, a whole message at a time (owner decision 2026-12-25). Words that appear while the model writes them can follow with the FAQ agent (S3), whose answers are longer. Until then, nobody sees the start of an answer that the provider stops halfway for safety reasons.
 - A private link with which the person who runs an install signs in, as in Jupyter, without an account or a password (owner decision 2026-12-25). The program makes a random [key](../architecture/rules/authority.md#establishing-who-is-asking) and prints a link that ends in it. Whoever has the link acts as the business owner. The owner's page answers only on the computer it runs on. If that is a server, the owner reaches the page through SSH, which signs them in and encrypts. So the owner cannot say yes from a phone yet. A second person needs a key of their own, which comes later.
@@ -36,12 +38,20 @@ From the architecture, version 1 builds:
   - **Keys stay with the execution layer.** A factory-run program holds no key for an outside service, the model provider's included. Trusted adapters hold them. The agent loop offers the model only the blueprint's tools, each a declared operation, and one control that takes back an action not yet admitted. It turns on none of the model provider's own tools. Model calls go through the execution layer, which charges them against the spending caps.
   - **No code from a Skill.** The model reads a Skill's instructions and files. Version 1 runs none of its scripts, because it has no sandbox to run them in.
   - **Fixed arguments.** A blueprint can fix some of a tool's arguments, such as the recipient of an email. The agent fills in only the rest, and the Kernel refuses a proposal that changes a fixed one.
+  - **A limit on how often.** A blueprint can say [how many times at most](../architecture/rules/effects.md#terms) the agent may use a tool in one conversation, such as two emails. The Kernel refuses one more before anybody is asked for a yes (owner decision 2026-12-26).
   - **Safe rendering.** The widget shows no remote images from the agent's replies, and links only to allowed domains.
   - **The record beside the agent's words.** A model can say that an email was sent while it still waits for a yes. So the chat page and the widget show the real state of the agent's actions, from the Kernel's record. A visitor sees only the actions that the builder labeled for visitors (owner decision 2026-12-25, [rules](../architecture/rules/runtime-patterns.md#telling-the-systems-words-from-other-peoples)).
 
+### Before real visitors use it
+
+Two things are still to be settled:
+
+- **Masking.** S6 promises that personal data is masked before any model sees it. But the agent needs the phone number to write the email. One way to try: the execution layer puts a placeholder where the number stood, and puts the number back into the email that the visitor sees and approves. Phone numbers and email addresses are easy to find in a text. Names are not.
+- **Old conversations.** Nothing deletes them yet. Version 1 needs a period after which they [are deleted](../architecture/rules/evidence.md#deleting-retained-data).
+
 ### How it runs
 
-One backend process holds one Kernel Worker, one Driver and the Runtime code, over a SQLite database on one machine or Postgres on a server. Every decision is committed to that database; in-memory storage is only for tests. Execution is [trusted](../architecture/rules/hosts.md#rules-for-trusted-and-isolated-execution): the Runtime runs in the same process without a sandbox. A factory-run program still acts outside only through declared operations: it holds no keys, and can act only by calling the blueprint's tools. A Runtime written by hand gets no such guarantee without a sandbox. The core is written in Python and served over HTTP; the web UI is TypeScript, using a client generated from the service's OpenAPI description.
+One backend process holds one Kernel Worker, one Driver and the Runtime code, over a Postgres database. On a Mac, ArrokothI brings its own Postgres, and starts and stops it, so a builder needs no Docker. Everywhere else it uses an ordinary Postgres that somebody runs (owner decision 2026-12-26). Every decision is committed to that database; in-memory storage is only for tests. Execution is [trusted](../architecture/rules/hosts.md#rules-for-trusted-and-isolated-execution): the Runtime runs in the same process without a sandbox. A factory-run program still acts outside only through declared operations: it holds no keys, and can act only by calling the blueprint's tools. A Runtime written by hand gets no such guarantee without a sandbox. The core is written in Python and served over HTTP; the web UI is TypeScript, using a client generated from the service's OpenAPI description.
 
 ### Where agents run
 
@@ -55,7 +65,7 @@ Later, in this order:
 
 ### Blueprints: decided for now, and still open
 
-The owner accepted the first, second and fourth rows below for now (2026-12-22), and expects to change the design after using the factory. Chapter 18 states it, based on a [comparison of seven systems](../research/2026-12-blueprint-comparison.md). Nothing in the execution layer depends on the answers. The Kernel needs only a blueprint version that never changes, the operations and the other blueprints it declares, their fixed arguments, and which actions need a yes.
+The owner accepted the first, second and fourth rows below for now (2026-12-22), and expects to change the design after using the factory. Chapter 18 states it, based on a [comparison of seven systems](../research/2026-12-blueprint-comparison.md). Nothing in the execution layer depends on the answers. The Kernel needs only a blueprint version that never changes, the operations and the other blueprints it declares, their fixed arguments, how often each operation may be used, and which actions need a yes.
 
 | Question | Answer | Version |
 | --- | --- | --- |
@@ -68,17 +78,18 @@ The owner accepted the first, second and fourth rows below for now (2026-12-22),
 
 ### What version 1 imports
 
-Each import needs the license review in [AGENTS.md](../../AGENTS.md) before it is added. The first two rows were decided by [the spike](#the-spike).
+Each import needs the license review in [AGENTS.md](../../AGENTS.md) before it is added. The rows on transactions and on the agent loop were decided by [the spike](#the-spike).
 
 | Need | Candidate | Where it is used |
 | --- | --- | --- |
 | Atomic commits and conditional writes | PostgreSQL transactions, with no durable-workflow engine on top | [atomic decisions](../architecture/rules/exchange.md#rules-for-decisions-the-kernel-commits-atomically) |
+| A Postgres on a Mac, without Docker | The Postgres programs in the package pixeltable-pgserver. On Macs only, because its Linux files also contain software under the GPL | [storage](../architecture/rules/hosts.md#rules-for-storage) |
 | Agent loop, pausing on a tool call and resuming with its result, conversation state | Pydantic AI | [mediated tool sequence](../architecture/rules/drivers.md#rules-for-a-tool-call-that-goes-through-the-kernel) |
 | Tool argument and result validation | jsonschema | [value and schema fidelity](../architecture/rules/drivers.md#rules-for-keeping-values-and-schemas-intact) |
 | Canonical JSON for hashing approved payloads | an RFC 8785 (JCS) library | [values](../architecture/rules/values.md#comparing-two-values) |
 | Retrieval for S3 | pgvector | [views and retrieval](../architecture/rules/runtime-patterns.md#reading-and-sending) |
 | Skill packages | the Agent Skills format | [skill and package](../architecture/rules/runtime-patterns.md#rules-for-skills-and-templates) |
-| MCP tools | the MCP Python SDK | [mapping worksheet](../architecture/rules/drivers.md#rules-for-mapping-a-protocol) |
+| MCP, for the tools of other servers and for the builder's own assistant | the MCP Python SDK | [mapping worksheet](../architecture/rules/drivers.md#rules-for-mapping-a-protocol) |
 
 ### The spike
 
@@ -98,7 +109,7 @@ It ran on 2026-12-22, before the build. It asked three questions on S1's path, w
 
 What follows for the build:
 
-- Postgres comes first. SQLite has to pass the same kill tests before version 1 promises it.
+- Postgres came first, and is the only database since 2026-12-26 ([W19](withdrawn.md#w19)).
 - The spike found three gaps in the rules, which now state:
   - [which Events end a wait for an Effect](../architecture/rules/waits.md#waiting-for-an-effect);
   - [how an Outcome withdraws a waiting action](../architecture/rules/effects.md#withdrawing-an-action), and what the agent is told when the action was admitted first;

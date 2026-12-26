@@ -36,7 +36,9 @@ This page states the rules behind [chapter 17, Where it runs](../17-where-it-run
 
 ## Rules for storage
 
-- Every accepted decision is committed to durable storage: SQLite on one machine, or Postgres on a server. In-memory storage is only for tests, and promises nothing ([W12](../../plan/withdrawn.md#w12)).
+- Every accepted decision is committed to a Postgres database. On a person's own computer, ArrokothI can start and stop one itself. On a server, it uses one that somebody runs. In-memory storage is only for tests, and promises nothing ([W12](../../plan/withdrawn.md#w12)).
+- Committed means that a power cut does not erase it. Postgres has settings that give this up for speed. A power cut could then erase a person's yes, or the record that an email may have gone out, and a second email could follow. So when ArrokothI starts, it refuses a Postgres that has `fsync`, `full_page_writes` or `synchronous_commit` turned off ([decision of 2026-12-26](../../plan/roadmap.md#how-it-runs)).
+- ArrokothI sees only these settings. It cannot see a drive that reports a write as done while the data is still in the drive's own memory. Whoever runs the database answers for the drive. For the Postgres that ArrokothI starts itself, ArrokothI also asks the drive to empty that memory at each commit, where the system offers it.
 - A claim of durability names three things: which facts survive, which failures they survive, and for how long.
 - What survives a process failure is what the Kernel accepted. The Runtime's unfinished work is a question for its Driver ([deciding permission before replacing work](recovery.md#deciding-permission-before-replacing-work)).
 - None of this promises recovery from a destroyed disk or availability across regions.

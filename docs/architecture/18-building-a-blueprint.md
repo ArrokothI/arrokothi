@@ -65,10 +65,10 @@ A published version never changes, as the [opening](README.md) showed. So the te
 1. **Change it.** A team member tells the factory's assistant what they want: returns beside sales. The assistant proposes new instructions, and the team member corrects a sentence and accepts. Only the blueprint draft has changed.
 2. **Try it.** The team runs a preview. The agent writes a report and publishes it, but only in appearance: in a preview, outside actions are simulated unless the team asks for real ones.
 3. **Test it.** One good preview shows little. A **scenario** is a saved conversation, together with the result it should reach. One of the team's comes from week 36: the agent gets preliminary figures and then a correction, and the finished report must show the corrected total. The team goes on only when the blueprint draft passes them all.
-4. **Publish it.** At 11:00 the team compares the cards. Nothing has changed there: v4 draws a different chart, and may do no more than v3. The team publishes, and the blueprint draft is frozen as v4.
+4. **Publish it.** At 11:00 the team compares the cards. Nothing has changed there: v4 draws a different chart, and may do no more than v3. The team publishes, and the blueprint draft is frozen as v4. Had somebody changed it since the comparison, the factory would have refused. What becomes v4 is exactly what the team looked at.
 5. **Week 37 goes on.** Its [Definition](01-starting-a-report.md) is v3, fixed on Monday. The final figures arrive at 15:00, and the agent draws the chart the old way.
 
-A person does all this in the factory's screens. A program can do the same, because the factory keeps nothing for its screens alone. So a developer can build a blueprint from code, and keep it as a file beside that code.
+A person does all this in the factory's screens. A program can do the same, because the factory keeps nothing for its screens alone. So a developer can build a blueprint from code, and keep it as a file beside that code. A team that already works with an assistant of its own can let it change and test the blueprint draft. Publishing stays with a person: the assistant's key cannot do it.
 
 ## What you can now predict
 

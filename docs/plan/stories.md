@@ -4,8 +4,8 @@ These are the people ArrokothI is built for, and what each of them wants to do. 
 
 | ID | Story | Version |
 | --- | --- | --- |
-| S1 | A small business owner rebuilds Agenerateor's lead-collection agent: it collects contact fields, shows them for review, and sends one email to the business after the owner approves. A server restart in the middle neither loses the lead nor sends the email twice. | v1 (factory acceptance target) |
-| S2 | A lawyer with no programming background builds a client-intake agent from a description, using their own model API key, tests it, and embeds it on their website. Later they ask the assistant to improve it, and the conversations they saved as tests must still pass before the change is applied. | v1 |
+| S1 | A small business owner rebuilds Agenerateor's lead-collection agent: it collects contact fields, shows them for review, and sends one email to the business after the owner approves. A server restart in the middle neither loses the lead nor sends the email twice. The owner also finds the leads for which no email went out. | v1 (factory acceptance target) |
+| S2 | A lawyer with no programming background builds a client-intake agent from a description, using their own model API key, tests it, and embeds it on their website. Later they ask the assistant, the factory's own or one they already use, to improve it, and the conversations they saved as tests must still pass before the change is applied. | v1 |
 | S3 | Someone builds an FAQ agent that answers from uploaded documents and links, without setting chunk sizes or embeddings. | v1 |
 | S4 | A researcher builds "node agents" for papers: each holds a distilled skill pack, and agents query each other's knowledge. | later |
 | S5 | A game designer builds a world of agents that act on shared world events. | later |

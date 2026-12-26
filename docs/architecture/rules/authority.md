@@ -38,6 +38,7 @@ This page states the exact decisions behind [chapter 5, The editor approves](../
 | Situation | Answer |
 | --- | --- |
 | An authenticated caller | Not therefore a permitted one. [Checking a concrete request](#checking-a-concrete-request) decides what it may do |
+| An assistant presses *yes* in a browser in which a person is signed in | To the Kernel, that person said yes. It cannot tell who pressed. So an assistant gets [a key of its own](catalog.md#rules) that cannot approve. Whoever lets one control a signed-in browser hands it their own powers |
 | A caller knows a correlation identifier | It gains no permission to reply or settle ([sending a message](children.md#sending-a-message)) |
 | A caller holds an output cursor | It gains no permission to keep reading ([answering a read of output](output.md#answering-a-read-of-output)) |
 | An Execution owns a child | Ownership ancestry is not the application's relationship graph |
