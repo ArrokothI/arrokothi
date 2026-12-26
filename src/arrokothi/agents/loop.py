@@ -90,7 +90,7 @@ class AgentLoop:
         turn = _Turn(activation)
         try:
             program, tools = _program(activation)
-            told = turn.read()
+            told = turn.read(tools)
             if told is not None:
                 await self._think(turn, program, tools, told)
         except (AgentRunError, UserError, CallRefused) as error:
@@ -150,7 +150,7 @@ class _Turn:
         self.effects: list[dict[str, Any]] = []
         self.withdrawals: list[dict[str, Any]] = []
 
-    def read(self) -> list[ModelRequestPart] | None:
+    def read(self, tools: dict[str, _Tool]) -> list[ModelRequestPart] | None:
         """What the model reads next. None if it need not be asked now, because it still waits for more."""
         waiting = {name: request for name, request in self.requests.items() if request["call"]}
         heard: list[str] = []
@@ -160,9 +160,10 @@ class _Turn:
             if event["source"] == "input":
                 heard.append(_text(event["payload"]))
                 continue
-            name, (status, details) = event["effect"]["key"], _news(event)
-            details = _disarmed(details)
+            name = event["effect"]["key"]
             request = self.requests[name]
+            status, details = _news(event, tools[request["operation"]].approver)
+            details = _disarmed(details)
             request["state"] = "closed" if event["kind"] == "action.closed" else "started"
             if request["call"] and request["result"] is None:
                 request["result"] = f"{name} {status}. {details}".strip()
@@ -178,7 +179,7 @@ class _Turn:
             result = request["result"] or f"{name} is not done yet. You will be told what becomes of it."
             parts.append(ToolReturnPart(request["operation"], result, tool_call_id=request["call"]))
             request["call"] = request["result"] = None
-        # A notice is in our own words only. What people and services wrote comes as ordinary content.
+        # A notice is in our own words only. What a service answered comes as ordinary content.
         parts += [UserPromptPart(details) for _, details in self.untold if details]
         parts += [UserPromptPart(_disarmed(text)) for text in heard]
         notices = [notice for notice, _ in self.untold]
@@ -305,8 +306,8 @@ def _disarmed(text: str) -> str:
 
 
 _CLOSED = {
-    "refused": "was refused, and will not be done",
-    "denied": "will not be done, because the person who decides said no. Do not request the same again",
+    "refused": "was refused, and will not be done. Do not request the same again",
+    "denied": "will not be done, because {who} said no. Do not request the same again",
     "withdrawn": "was taken back in time, and will not be done",
 }
 _KNOWN = {
@@ -316,21 +317,22 @@ _KNOWN = {
 }
 
 
-def _news(event: dict[str, Any]) -> tuple[str, str]:
-    """What became of a request: a status in our own words, and what others said about it."""
+def _news(event: dict[str, Any], approver: str | None) -> tuple[str, str]:
+    """What became of a request, in our own words, and what the service answered.
+
+    The Kernel's reason and a person's note stay out. They are internal, and an agent can be talked into repeating
+    whatever it was told. They stand on the owner's page.
+    """
     payload = event["payload"]
     if event["kind"] == "action.closed":
         status = _CLOSED.get(payload["disposition"], "was closed, and will not be done")
-        details = {"reason": payload["reason"]} if payload["disposition"] != "withdrawn" else {}
-    elif event["kind"] == "action.abandoned":
-        status = "may have been done or not, and nobody can find out"
-        details = {"note": payload["note"]}
-    else:
-        status = _KNOWN[payload["certainty"]]
-        if payload.get("result_valid") is False:
-            status += ", but the service's answer does not have the promised form"
-        details = {name: payload[name] for name in ("result", "note") if payload.get(name) is not None}
-    return status, json.dumps(details, ensure_ascii=False) if details else ""
+        return status.format(who="the user" if approver == VISITOR else "the person who decides"), ""
+    if event["kind"] == "action.abandoned":
+        return "may have been done or not, and nobody can find out", ""
+    status, result = _KNOWN[payload["certainty"]], payload.get("result")
+    if payload.get("result_valid") is False:
+        status += ", but the service's answer does not have the promised form"
+    return status, "" if result is None else json.dumps({"result": result}, ensure_ascii=False)
 
 
 # --------------------------------------------------------------------------- its tools

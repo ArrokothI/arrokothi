@@ -30,6 +30,13 @@ const key = decodeURIComponent(location.pathname.split("/").at(-1)!);
 const website = new URLSearchParams(location.search).get("site") ?? "";
 const message = document.body.dataset["message"] ?? "";
 
+// The service lets no other website show this page in a frame. A window of its own is a case for this check: a browser
+// from before 2023 does not tell the service about it, and another website could open one and lead a click to the yes.
+if (window.top === window) {
+  document.body.textContent = "This chat is not set up for this website.";
+  throw new Error("the chat belongs in a frame of its website");
+}
+
 // ------------------------------------------------------------------------------ asking
 
 class NoAnswer extends Error {}

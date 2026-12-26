@@ -68,9 +68,10 @@ class _Turn:
             e for e in self.emails if {"activation_id": e["activation_id"], "key": e["key"]} == event["effect"]
         )
         payload = event["payload"]
+        denied = payload.get("disposition") == "denied"
         if event["kind"] == "action.closed":
-            if email["status"] != "taken back":
-                self.say(f"The email was not sent: {payload['reason']}.")
+            if email["status"] != "taken back":  # the reason is internal, and a visitor may read this
+                self.say("The email was not sent" + (", because the answer was no." if denied else "."))
             email["status"] = payload["disposition"]
         elif event["kind"] == "action.abandoned":
             email["status"] = "nobody can tell"

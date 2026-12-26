@@ -75,6 +75,17 @@ async function open(t, answers, kept = new Map()) {
 const begun = () => new Map([[`chat ${KEY}`, JSON.stringify({ execution_id: ID, token: TOKEN })]]);
 const mine = (kept) => JSON.parse(kept.get(`chat ${KEY}`) ?? "null");
 
+test("in a window of its own, which another website can open, the chat does nothing", async (t) => {
+  globalThis.top = globalThis;
+  t.after(() => delete globalThis.top);
+  let asked = 0;
+  const count = () => { asked += 1; };
+  await assert.rejects(open(t, { "execution.inspect": count, "execution.create": count }, begun()), /belongs in a frame/);
+  t.mock.timers.tick(LATER);
+  await settled();
+  assert.deepEqual([asked, document.body.textContent], [0, "This chat is not set up for this website."]);
+});
+
 test("the first message starts a conversation, and the visitor token reaches it from then on", async (t) => {
   const chat = await open(t, { "execution.inspect": record("RUNNING", [visitor(1, "hello")]) });
   assert.equal(chat.asked("execution.inspect").length, 0); // there is nothing to look at yet
