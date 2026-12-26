@@ -121,7 +121,7 @@ This makes a key for a real website. It prints the line for the website's pages,
 uv run arrokothi website add https://www.example.com --message "Please call us: 555-0100" --model gemini-3.5-flash-lite
 ```
 
-`--message` is what visitors read when the chat cannot go on. `--yes owner` gives the yes to you instead of the visitor. `--a-conversation`, `--a-day`, `--hard-stop`, `--an-hour` and `--a-minute` change the limits. A new day starts at 00:00 UTC. `website list` shows what each key spent today, `website deploy KEY` gives new conversations the agent as it is now, and `website end KEY` refuses the key from now on.
+`--message` is what visitors read when the chat cannot go on. `--yes owner` gives the yes to you instead of the visitor. `--a-conversation`, `--a-day`, `--hard-stop`, `--an-hour` and `--a-minute` change the limits. A new day starts at 00:00 UTC. `website list` shows what each key spent today, `website deploy KEY` gives new conversations the agent as it is now, with the same `--yes` and `--a-conversation` unless you name others, and `website end KEY` refuses the key from now on.
 
 The line names the address at which visitors reach this program. Set it with `ARROKOTHI_VISITORS_ADDRESS`, such as `https://chat.example.com`. If the website has a content security policy, it has to allow that address in `script-src` and `frame-src`.
 

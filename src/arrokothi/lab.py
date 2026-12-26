@@ -358,6 +358,7 @@ def _website_parser(commands: Any) -> None:
         command.add_argument("--model", type=str.lower, choices=list(MODELS))
         command.add_argument("--yes", choices=["visitor", "owner"], default="visitor", help="who approves the email")
         command.add_argument("--a-conversation", default="0.10", help="dollars, for its model calls (0.10)")
+    deploy.set_defaults(yes=None, a_conversation=None)  # as before
 
 
 def choose_model(name: str) -> None:

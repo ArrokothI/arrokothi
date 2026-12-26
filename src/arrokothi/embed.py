@@ -7,7 +7,8 @@
     arrokothi website example                        show a made-up website with the chat on this computer
 
 SITE is an address such as https://www.example.com. MESSAGE is what visitors read when the chat cannot go on, such as
-a number to call. The model is the one of --model or ARROKOTHI_MODEL, as for the other commands.
+a number to call. The model is the one of --model or ARROKOTHI_MODEL, as for the other commands. With `deploy`, --yes
+and --a-conversation stay as they were, unless you name them.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import html
+import json
 import os
 from decimal import Decimal, InvalidOperation
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,7 +29,7 @@ from .gateway import spending
 from .gateway.prices import MODELS, PROVIDERS, Price
 from .gateway.spending import DOLLAR, dollars
 from .kernel import consent, effects
-from .kernel.store import Db, value
+from .kernel.store import Db
 from .lab import OWNER, SCOPE, Lab
 from .values import fingerprint
 
@@ -149,11 +151,7 @@ async def run(lab: Lab, args: argparse.Namespace) -> str:
             case "list":
                 return await _list(db)
             case "deploy":
-                name, content = blueprint(lab, args.yes, money(args.a_conversation))
-                await effects.declare_definition(db, name, content)
-                await websites.deploy(db, args.key, name)
-                day = await value(db, "select day_cap from website where key = $1", args.key)
-                return "\n\n".join(["New conversations start with it from now on.", *estimate(content, day)])
+                return await _deploy(lab, db, args)
             case "example":
                 return snippet(await _example(lab, db, args))
             case _:
@@ -161,6 +159,27 @@ async def run(lab: Lab, args: argparse.Namespace) -> str:
                 return "Requests with this key are refused from now on. Remove its line from the website."
 
     return await lab.ask(decision)
+
+
+def _who(yes: str) -> str:
+    return "The visitor says yes to the email." if yes == "visitor" else "You say yes to each email in the inbox."
+
+
+async def _deploy(lab: Lab, db: Db, args: argparse.Namespace) -> str:
+    """Whoever says yes now goes on doing so, unless the command says otherwise. The same for a conversation's money."""
+    row = await db.fetchrow(
+        "select w.day_cap, d.content from website w join definition d on d.id = w.definition where w.key = $1", args.key
+    )
+    if row is None:
+        raise Refused("not_found", f"no website uses the key {args.key}")
+    before = json.loads(row["content"])
+    yes = args.yes or ("visitor" if before["operations"][0].get("approver") == consent.VISITOR else "owner")
+    name, content = blueprint(lab, yes, money(args.a_conversation or before.get("spending_cap_usd", "0.10")))
+    await effects.declare_definition(db, name, content)
+    await websites.deploy(db, args.key, name)
+    return "\n\n".join(
+        [f"New conversations start with it from now on. {_who(yes)}", *estimate(content, row["day_cap"])]
+    )
 
 
 async def _add(lab: Lab, db: Db, args: argparse.Namespace) -> str:
@@ -172,10 +191,9 @@ async def _add(lab: Lab, db: Db, args: argparse.Namespace) -> str:
         hard_stop=money(args.hard_stop) if args.hard_stop else 2 * day,
         an_hour=args.an_hour, a_minute=args.a_minute, message=args.message,
     )  # fmt: skip
-    who = "The visitor says yes to the email." if args.yes == "visitor" else "You say yes to each email in the inbox."
     return "\n\n".join(
         [
-            f"Only these websites can show the chat: {', '.join(new.sites)}. {who}",
+            f"Only these websites can show the chat: {', '.join(new.sites)}. {_who(args.yes)}",
             f"Put this line at the end of each of their pages, before </body>:\n\n  {snippet(new.key)}",
             f"It starts at most {new.an_hour} conversations an hour. After {dollars(new.day_cap, 2)} of model calls in "
             f"a day it starts no new ones, and after {dollars(new.hard_stop, 2)} the open ones stop too. A new day "

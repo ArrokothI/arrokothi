@@ -526,6 +526,33 @@ def test_the_example_website_keeps_its_key(
     assert shown[2] == first and "WARNING: $0.10 is too little" in capsys.readouterr().out
 
 
+def test_a_new_agent_changes_neither_the_yes_nor_the_money(
+    dsn: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ARROKOTHI_DATABASE", dsn)
+    monkeypatch.setenv("ARROKOTHI_MODEL", "gemini-3.5-flash-lite")
+
+    def said(*command: str) -> str:
+        assert lab.main(["website", *command]) == 0
+        return capsys.readouterr().out
+
+    async def stored() -> str:
+        async with pool(dsn) as connections, connections.acquire() as db:
+            return await db.fetchval("select content from definition join website on id = definition")
+
+    def now() -> tuple[str, str, str]:
+        content = json.loads(asyncio.run(stored()))
+        return content["model"]["name"], content["operations"][0]["approver"], content["spending_cap_usd"]
+
+    line = said("add", HERE, "--message", "Call us.", "--yes", "owner", "--a-conversation", "0.20")
+    key = line.partition('data-key="')[2].partition('"')[0]
+    assert "You say yes to each email" in said("deploy", key, "--model", "claude-haiku-5-5")
+    assert now() == ("claude-haiku-5-5", lab.OWNER, "0.2")
+    assert "The visitor says yes" in said("deploy", key, "--yes", "visitor", "--a-conversation", "0.30")
+    assert now() == ("claude-haiku-5-5", consent.VISITOR, "0.3")
+    assert lab.main(["website", "deploy", "unknown"]) == 2 and "no website uses the key" in capsys.readouterr().out
+
+
 def test_the_address_of_a_website() -> None:
     for address, site in {
         "https://www.example.com": HERE, " HTTPS://WWW.Example.com:443/ ": HERE, "https://example.com:8443": None,
