@@ -2,6 +2,8 @@
 
 import asyncio
 import os
+import subprocess
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -182,3 +184,10 @@ async def test_a_database_of_an_earlier_version_goes_on(b: Bench) -> None:
     assert places[first] < said < shown < places[answer["effects"]["email-2"]]
     before = [await b.db.fetchval(f"select coalesce(max(position), 0) from {table}") for table in tables]
     assert await b.db.fetchval("select nextval('accepted')") > max(before)
+
+
+def test_the_live_check_starts():
+    """It runs by hand and with a real model, so no other test would notice that it is broken."""
+    script = Path(__file__).parent / "live/check.py"
+    done = subprocess.run([sys.executable, script, "--help"], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

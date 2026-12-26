@@ -27,7 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
 import httpx2
-from conftest import SERVER, _admin
+from conftest import SERVER, admin
 from test_worker import Email
 
 from arrokothi import embed
@@ -273,7 +273,7 @@ async def main() -> int:
     finally:
         work.cancel()
         await asyncio.wait([work])
-        await _admin(f"drop database {name} with (force)")
+        await admin(f"drop database {name} with (force)")
     good, finished = sum(ok is True for ok, _ in results), sum(ok is not None for ok, _ in results)
     price = f"${sum(cost for _, cost in results):.4f}{' at paid prices' if args.model in PACE else ''}"
     print(f"\n{args.model}: {good} of {finished} as intended, for {price}")
