@@ -70,8 +70,10 @@ docker run -d --name arrokothi-dev-pg -e POSTGRES_PASSWORD=dev -p 127.0.0.1:5433
 **Any other Postgres,** on both, is named with a setting. We test with the versions 17 and 18:
 
 ```bash
-export ARROKOTHI_DATABASE=postgresql://USER:PASSWORD@HOST:5432/arrokothi
+export ARROKOTHI_DATABASE="postgresql://USER:PASSWORD@HOST:5432/arrokothi"
 ```
+
+The address may end in options, such as `?sslmode=require`. It has to lead to Postgres itself, and not to a connection pooler, because the worker holds a lock on its connection.
 
 A Postgres can be set to confirm a change before it is on the disk. The program refuses one that has `fsync`, `full_page_writes` or `synchronous_commit` turned off.
 
@@ -187,7 +189,7 @@ An agent never gets the model's key. Its calls pass through the gateway, which c
 uv run pytest
 ```
 
-Each test gets a database of its own. On a Mac the tests start a Postgres for themselves, in `~/.cache/arrokothi-tests`. On Linux they use the one in Docker. `ARROKOTHI_TEST_SERVER` names another server.
+Each test gets a database of its own. On a Mac the tests start a Postgres for themselves, in `~/.cache/arrokothi-tests`. On Linux they use the one in Docker. `ARROKOTHI_TEST_SERVER` names another server. Its user has to be a superuser, and the kill tests need `max_connections = 300`.
 
 A test that kills our own Postgres has to start it again in the same folder and stop it properly. Otherwise it leaves a shared memory segment behind, and a Mac has room for only 32 of them. When they are used up, no Postgres starts any more until they are removed (`ipcs -m`, `ipcrm -m ID`) or the Mac is restarted.
 

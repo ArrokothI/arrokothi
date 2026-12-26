@@ -54,6 +54,9 @@ from datetime import timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlsplit
+
+import asyncpg
 
 from . import websites
 from .adapters.email import EmailAdapter
@@ -212,20 +215,25 @@ class Lab:
                 f"The database gives no answer ({error}). Nobody knows whether it accepted this command. Once it "
                 "answers, run exactly the same command again. src/arrokothi/README.md says how to start a Postgres."
             ) from None
+        except (asyncpg.InvalidAuthorizationSpecificationError, asyncpg.InsufficientPrivilegeError) as error:
+            raise Refused("invalid", f"Postgres does not allow it: {error}") from None
 
     async def setup(self) -> dict:
-        server, _, name = self.dsn.rpartition("/")
-
-        async def one_at_a_time(admin: Db) -> None:
-            await admin.execute("select pg_advisory_lock(hashtext($1))", name)  # it ends with this connection
-            if not await admin.fetchval("select true from pg_database where datname = $1", name):
-                await admin.execute(f'create database "{name}"')
-            await until_answered(self.dsn, self._tables, tries=1)  # without an answer, all of it begins again
-
-        await self.ask(one_at_a_time, f"{server}/postgres")
+        """Make what is missing. Several commands can do this at the same time."""
+        try:
+            await self.ask(self._tables)
+        except asyncpg.InvalidCatalogNameError:  # there is no such database yet
+            await self.ask(self._new_database, urlsplit(self.dsn)._replace(path="/postgres").geturl())
+            await self.ask(self._tables)
         return {"definition": self.definition}
 
+    async def _new_database(self, admin: Db) -> None:
+        name = unquote(urlsplit(self.dsn).path[1:])
+        with contextlib.suppress(asyncpg.DuplicateDatabaseError, asyncpg.UniqueViolationError):  # by another command
+            await admin.execute(f'create database "{name}"')
+
     async def _tables(self, db: Db) -> None:
+        await db.execute("select pg_advisory_lock(hashtext('arrokothi setup'))")  # until this connection ends
         await check_durable(db)
         if await db.fetchval("select to_regclass('execution')") is None:
             await create_tables(db)

@@ -20,13 +20,13 @@ from arrokothi.worker import Worker
 
 # The real worker process. Right before its first send it stops itself, as if the machine went to sleep.
 FREEZING = """
-import os, signal, sys
+import signal, sys, threading
 from arrokothi.adapters.email import EmailAdapter
 from arrokothi.lab import main
 send = EmailAdapter._send
 def freeze(self, *args):
     EmailAdapter._send = send
-    os.kill(os.getpid(), signal.SIGSTOP)
+    signal.pthread_kill(threading.get_ident(), signal.SIGSTOP)  # this thread goes no further, on Linux too
     return send(self, *args)
 EmailAdapter._send = freeze
 sys.argv = ["arrokothi", "work", "--until-idle"]

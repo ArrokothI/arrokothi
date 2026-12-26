@@ -1,10 +1,13 @@
 """The settings for real models: which one, whose key, and where it is sent."""
 
+import asyncio
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from bench import Bench, case
+from conftest import admin
 from provider import KEY, MODELS, Provider, answer, gateway, say, use
 from test_agent import said
 
@@ -66,6 +69,34 @@ def test_a_command_without_an_answer_says_what_to_do(
         assert lab.main(command) == 1
         said = capsys.readouterr()
         assert said.out == "" and "run exactly the same command again" in said.err and "Traceback" not in said.err
+
+
+def test_the_address_of_a_database_can_have_options(
+    dsn: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """A rented database has an address such as postgresql://USER:PASSWORD@HOST/NAME?sslmode=require."""
+    fresh, options = f"{dsn}_fresh", "?application_name=a/b"
+    monkeypatch.setenv("ARROKOTHI_DATABASE", fresh + options)
+    try:
+        assert (lab.main(["setup"]), lab.main(["setup"])) == (0, 0)  # it makes the database, and then finds it
+        monkeypatch.setenv("ARROKOTHI_DATABASE", fresh)
+        capsys.readouterr()
+        assert (lab.main(["list"]), capsys.readouterr().out) == (0, "[]\n")
+    finally:
+        asyncio.run(admin(f'drop database if exists "{fresh.rpartition("/")[2]}" with (force)'))
+
+
+def test_postgres_says_why_it_lets_nobody_in(
+    dsn: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """As when a step of the guide was left out."""
+    there = urlsplit(dsn)
+    stranger = there._replace(netloc=f"nobody_here:x@{there.netloc.rpartition('@')[2]}").geturl()
+    monkeypatch.setenv("ARROKOTHI_DATABASE", stranger)
+    for command in (["list"], ["website", "list"]):
+        assert lab.main(command) == 2
+        said = capsys.readouterr()
+        assert "Postgres does not allow it" in said.out and "nobody_here" in said.out and said.err == ""
 
 
 def test_a_setting_for_one_provider_does_not_reach_the_other(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):

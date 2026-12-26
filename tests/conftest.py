@@ -24,7 +24,7 @@ if "ARROKOTHI_TEST_SERVER" not in os.environ and sys.platform == "darwin":
 SERVER = os.environ.setdefault("ARROKOTHI_TEST_SERVER", IN_DOCKER)
 
 
-async def _admin(sql: str) -> None:
+async def admin(sql: str) -> None:
     db = await asyncpg.connect(f"{SERVER}/postgres")
     try:
         await db.execute(sql)
@@ -39,7 +39,7 @@ def template():
     lab.dsn = f"{SERVER}/{name}"
     asyncio.run(lab.setup())
     yield name
-    asyncio.run(_admin(f"drop database {name} with (force)"))
+    asyncio.run(admin(f"drop database {name} with (force)"))
 
 
 @pytest.fixture(params=["claude", "gemini"])
@@ -55,6 +55,6 @@ def played(request: pytest.FixtureRequest):
 @pytest.fixture
 def dsn(template: str):
     name = f"arrokothi_test_{uuid.uuid4().hex[:12]}"
-    asyncio.run(_admin(f"create database {name} template {template}"))
+    asyncio.run(admin(f"create database {name} template {template}"))
     yield f"{SERVER}/{name}"
-    asyncio.run(_admin(f"drop database {name} with (force)"))
+    asyncio.run(admin(f"drop database {name} with (force)"))

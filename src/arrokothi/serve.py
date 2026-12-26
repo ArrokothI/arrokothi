@@ -120,6 +120,7 @@ def listen(port: int, option: str = "--port") -> socket.socket:
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         listener.bind(("127.0.0.1", port))
+        listener.listen()  # only now it is taken on Linux
     except (OSError, OverflowError):
         listener.close()
         raise Refused("invalid", f"port {port} is not free. Name another one, such as {option} 8010") from None
