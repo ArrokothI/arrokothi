@@ -28,7 +28,7 @@ from fastapi import APIRouter
 
 from .errors import Refused
 from .kernel.consent import POWERS, Policy
-from .kernel.store import LOST, pool
+from .kernel.store import pool
 from .lab import HOME, OWNER, SCOPE, Lab
 from .service import files, visitors
 from .service.api import Deployment, create_app
@@ -172,11 +172,7 @@ def web_for_visitors(lab: Lab, connections: asyncpg.Pool) -> Server:
 async def _run(
     lab: Lab, emails: EmailStandIn | None, key: str, listener: socket.socket, for_visitors: socket.socket | None
 ) -> None:
-    try:
-        await lab.setup()
-    except LOST as error:
-        why = f"Postgres gave no answer. src/arrokothi/README.md says how to start one ({error})"
-        raise Refused("no_answer", why) from None
+    await lab.setup()
     async with pool(lab.dsn) as connections, pool(lab.dsn) as more:
         servers = {web(lab, connections, key, emails): listener}
         if for_visitors is not None:

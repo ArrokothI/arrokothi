@@ -14,5 +14,9 @@ class Refused(Exception):
         self.message = message
 
 
+class NoAnswer(Exception):
+    """The database gave no answer, so nobody knows whether it accepted what was asked. This is not a no."""
+
+
 class CallRefused(Exception):
     """The model gateway's no to a call, or a failure of its own. Asking again would not help. The message says why."""

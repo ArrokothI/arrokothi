@@ -9,6 +9,7 @@ from provider import KEY, MODELS, Provider, answer, gateway, say, use
 from test_agent import said
 
 from arrokothi import lab
+from arrokothi.kernel.store import until_answered
 from arrokothi.lab import Lab
 
 CLAUDE, FLASH = MODELS["claude"], MODELS["gemini"]
@@ -54,6 +55,17 @@ def test_a_model_is_chosen_for_one_run(monkeypatch: pytest.MonkeyPatch, capsys: 
     monkeypatch.setenv("ARROKOTHI_MODEL", "gemini-9")
     assert lab.main(["setup"]) == 2
     assert "the model gemini-9 is not on the price list" in capsys.readouterr().out
+
+
+def test_a_command_without_an_answer_says_what_to_do(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    monkeypatch.setenv("ARROKOTHI_DATABASE", "postgresql://nobody@127.0.0.1:9/none")
+    monkeypatch.setattr(lab, "until_answered", lambda dsn, decision, tries: until_answered(dsn, decision, tries / 6))
+    for command in (["list"], ["setup"], ["serve", "--port", "0", "--visitors-port", "0"], ["website", "list"]):
+        assert lab.main(command) == 1
+        said = capsys.readouterr()
+        assert said.out == "" and "run exactly the same command again" in said.err and "Traceback" not in said.err
 
 
 def test_a_setting_for_one_provider_does_not_reach_the_other(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
@@ -109,9 +121,9 @@ async def test_the_last_conversation_is_found_again(b: Bench):
     await b.cancel(b.db, ended, "enough")
     found = await play.last(b.db)
     assert found is not None and found["id"] == two
-    await play.do(b.db, "/last")
+    await play.do(b.db, "/last", "")
     assert play.execution == two
-    await play.do(b.db, "/last")
+    await play.do(b.db, "/last", "")
     assert play.execution == one
 
 

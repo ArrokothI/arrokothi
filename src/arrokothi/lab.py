@@ -49,21 +49,20 @@ import subprocess
 import sys
 import urllib.request
 import uuid
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
-
-import asyncpg
 
 from . import websites
 from .adapters.email import EmailAdapter
 from .agents.scripted import ScriptedLeadAgent
-from .errors import CallRefused, Refused
+from .errors import CallRefused, NoAnswer, Refused
 from .gateway import spending
 from .gateway.prices import MODELS, PROVIDERS
 from .kernel import consent, effects, inspection, lifecycle, requests
-from .kernel.store import Db, check_durable, connect, create_tables, upgrade_tables
+from .kernel.store import LOST, Db, check_durable, create_tables, until_answered, upgrade_tables
 from .values import fingerprint
 from .worker import Program, Worker
 
@@ -201,32 +200,40 @@ class Lab:
             file.write(key.strip() + "\n")
         return {"key_file": str(place)}
 
+    async def ask[T](self, decision: Callable[[Db], Awaitable[T]], dsn: str = "") -> T:
+        """Ask the database, and again for half a minute if it gives no answer. Our own Postgres is back by then.
+
+        What a command asks for has a key, so asking twice does nothing twice.
+        """
+        try:
+            return await until_answered(dsn or self.dsn, decision, tries=12)
+        except LOST as error:
+            raise NoAnswer(
+                f"The database gives no answer ({error}). Nobody knows whether it accepted this command. Once it "
+                "answers, run exactly the same command again. src/arrokothi/README.md says how to start a Postgres."
+            ) from None
+
     async def setup(self) -> dict:
         server, _, name = self.dsn.rpartition("/")
-        admin = await asyncpg.connect(f"{server}/postgres")
-        try:
+
+        async def one_at_a_time(admin: Db) -> None:
+            await admin.execute("select pg_advisory_lock(hashtext($1))", name)  # it ends with this connection
             if not await admin.fetchval("select true from pg_database where datname = $1", name):
                 await admin.execute(f'create database "{name}"')
-        finally:
-            await admin.close()
-        async with self.database() as db:
-            await check_durable(db)
-            if await db.fetchval("select to_regclass('execution')") is None:
-                await create_tables(db)
-            await upgrade_tables(db)
-            await websites.create_tables(db)
-            await spending.create_tables(db)
-            await effects.declare_operation(db, self.operation)
-            await effects.declare_definition(db, self.definition, self.blueprint)
+            await until_answered(self.dsn, self._tables, tries=1)  # without an answer, all of it begins again
+
+        await self.ask(one_at_a_time, f"{server}/postgres")
         return {"definition": self.definition}
 
-    @contextlib.asynccontextmanager
-    async def database(self):
-        db = await connect(self.dsn)
-        try:
-            yield db
-        finally:
-            await db.close()
+    async def _tables(self, db: Db) -> None:
+        await check_durable(db)
+        if await db.fetchval("select to_regclass('execution')") is None:
+            await create_tables(db)
+        await upgrade_tables(db)
+        await websites.create_tables(db)
+        await spending.create_tables(db)
+        await effects.declare_operation(db, self.operation)
+        await effects.declare_definition(db, self.definition, self.blueprint)
 
     async def new(self, db: Db, key: str, text: str, deadline: float | None = None) -> dict:
         until = None if deadline is None else timedelta(seconds=deadline)
@@ -267,7 +274,8 @@ async def _command(lab: Lab, args: argparse.Namespace) -> Any:
     if args.command == "work":
         await lab.worker().run(until_idle=args.until_idle)
         return {"idle": True}
-    async with lab.database() as db:
+
+    async def decision(db: Db) -> Any:
         match args.command:
             case "new":
                 return await lab.new(db, args.key, args.text, args.deadline)
@@ -285,6 +293,8 @@ async def _command(lab: Lab, args: argparse.Namespace) -> Any:
                 return await lab.show(db, args.execution)
             case _:
                 return await lab.list(db)
+
+    return await lab.ask(decision)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -403,6 +413,9 @@ def main(argv: list[str] | None = None) -> int:
         plain = args.command in ("serve", "website")
         print(refusal.message if plain else json.dumps(answer, ensure_ascii=False))
         return 2
+    except NoAnswer as error:
+        print(error, file=sys.stderr)
+        return 1
     except KeyboardInterrupt:
         return 130
     return 0
@@ -498,9 +511,8 @@ class _Play:
         if self.execution:
             print(self.told)
 
-    async def do(self, db: Db, line: str) -> str:
+    async def do(self, db: Db, line: str, key: str) -> str:
         command, _, rest = line.partition(" ")
-        key = str(uuid.uuid4())
         if not line.startswith("/"):
             if self.execution is None:
                 self.execution, self.seen = (await self.lab.new(db, key, line))["execution_id"], 0
@@ -555,23 +567,22 @@ async def _play() -> None:
         await play.lab.setup()
         print(_HELP)
         print(play.start())
-        async with play.lab.database() as db:
-            if await play.last(db):
-                print("Your last conversation has not ended. /last goes on with it.")
-            while True:
+        if await play.lab.ask(play.last):
+            print("Your last conversation has not ended. /last goes on with it.")
+        while True:
+            try:
+                line = (await asyncio.to_thread(input, "> ")).strip()
+            except EOFError:
+                break
+            if line == "/quit":
+                break
+            if line:
                 try:
-                    line = (await asyncio.to_thread(input, "> ")).strip()
-                except EOFError:
-                    break
-                if line == "/quit":
-                    break
-                if line:
-                    try:
-                        if answer := await play.do(db, line):
-                            print(answer)
-                    except Refused as refusal:
-                        print(f"Refused: {refusal.message}")
-                    await play.news(db)
+                    if answer := await play.lab.ask(partial(play.do, line=line, key=str(uuid.uuid4()))):
+                        print(answer)
+                except Refused as refusal:
+                    print(f"Refused: {refusal.message}")
+                await play.lab.ask(play.news)
     finally:
         if play.work is not None:
             play.work.kill()

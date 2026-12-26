@@ -33,6 +33,7 @@ from test_worker import Email
 from arrokothi import embed
 from arrokothi.gateway.prices import MODELS
 from arrokothi.kernel import consent, inspection
+from arrokothi.kernel.store import pool
 from arrokothi.lab import Lab, choose_model
 from arrokothi.worker import Worker
 
@@ -71,7 +72,7 @@ class Chat:
         """Say something, and wait until the agent has nothing more to do."""
         for text in texts:
             self.lines.append(f"visitor: {text}")
-            async with self.lab.database() as db:
+            async with pool(self.lab.dsn) as connections, connections.acquire() as db:
                 if self.record:
                     await self.lab.say(db, self.record["id"], str(uuid.uuid4()), text)
                 else:
@@ -79,7 +80,7 @@ class Chat:
             await self.rest()
 
     async def rest(self, done: Callable[[dict], bool] = lambda record: True) -> None:
-        async with asyncio.timeout(300), self.lab.database() as db:
+        async with asyncio.timeout(300), pool(self.lab.dsn) as connections, connections.acquire() as db:
             while True:
                 self.record = await self.lab.show(db, self.record["id"])
                 problem = (self.record["model"] or {}).get("no_answer")
@@ -103,7 +104,7 @@ class Chat:
     async def decide(self, yes: bool) -> None:
         action = self.waiting()["id"]
         self.lines.append(f"  answer to the email: {'yes' if yes else 'no'}")
-        async with self.lab.database() as db:
+        async with pool(self.lab.dsn) as connections, connections.acquire() as db:
             if self.waiting()["approver"] == consent.VISITOR:
                 here, policy, visitor = self.record["id"], self.lab.policy, consent.visitor_of(self.record["id"])
                 seen = await inspection.for_visitor(db, policy, visitor, here)

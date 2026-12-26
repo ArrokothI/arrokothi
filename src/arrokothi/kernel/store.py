@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import uuid
 from collections.abc import Awaitable, Callable
 from importlib.resources import files
@@ -57,7 +58,7 @@ def pool(dsn: str) -> asyncpg.Pool:
     return asyncpg.create_pool(dsn, min_size=0, max_size=10, server_settings=_SETTINGS, timeout=10)
 
 
-async def until_answered[T](dsn: str, decision: Callable[[Db], Awaitable[T]]) -> T:
+async def until_answered[T](dsn: str, decision: Callable[[Db], Awaitable[T]], tries: float = math.inf) -> T:
     """Submit the same thing until the database decides. Silence and a lost connection are not a decision."""
     pause = 0.1
     while True:
@@ -68,6 +69,9 @@ async def until_answered[T](dsn: str, decision: Callable[[Db], Awaitable[T]]) ->
             finally:
                 db.terminate()
         except LOST as error:
+            tries -= 1
+            if tries < 1:
+                raise
             log.warning("no answer from the database, submitting again: %s", error)
             await asyncio.sleep(pause)
             pause = min(pause * 2, 5)

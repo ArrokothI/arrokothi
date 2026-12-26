@@ -136,9 +136,13 @@ def _show_example(line: str) -> None:
 
 
 async def run(lab: Lab, args: argparse.Namespace) -> str:
-    """Do what one command says, and return what the person reads."""
+    """Do what one command says, and return what the person reads.
+
+    If the database dies just after it made a key, and before it says so, a second one is made. Nobody uses the first.
+    """
     await lab.setup()
-    async with lab.database() as db:
+
+    async def decision(db: Db) -> str:
         match args.what:
             case "add":
                 return await _add(lab, db, args)
@@ -155,6 +159,8 @@ async def run(lab: Lab, args: argparse.Namespace) -> str:
             case _:
                 await websites.end(db, args.key)
                 return "Requests with this key are refused from now on. Remove its line from the website."
+
+    return await lab.ask(decision)
 
 
 async def _add(lab: Lab, db: Db, args: argparse.Namespace) -> str:

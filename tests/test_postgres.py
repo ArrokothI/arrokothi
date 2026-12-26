@@ -313,6 +313,35 @@ def test_the_commands_need_no_setting_and_no_docker(folder: Path) -> None:
     assert (record["id"], record["state"]) == (made, "WAITING")
 
 
+def test_the_first_commands_can_start_together(folder: Path) -> None:
+    """As when somebody opens both terminals of the README at once. One of them makes the database."""
+    home = Home(folder)
+    with ThreadPoolExecutor(4) as at_once:
+        assert list(at_once.map(lambda _: home.run("setup"), range(4))) == [home.run("setup")] * 4
+    assert server_of(home.postgres) == 0
+
+
+def test_play_goes_on_after_its_database_was_killed(folder: Path) -> None:
+    home = Home(folder)
+    play = subprocess.Popen(
+        [sys.executable, "-u", "-m", "arrokothi", "play"], env=home.env, stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )  # fmt: skip
+    assert play.stdin is not None and play.stdout is not None
+    while "The program runs" not in play.stdout.readline():
+        assert play.poll() is None
+    for line in ("I am Zoe, call me on 555-0100", "/yes"):
+        os.kill(server_of(home.postgres), signal.SIGKILL)
+        play.stdin.write(line + "\n")
+        play.stdin.flush()
+        while "[" not in (said := play.stdout.readline()):  # what became of it
+            assert said, play.communicate()
+    output, errors = play.communicate("/sent\n/quit\n", timeout=60)
+    assert play.returncode == 0 and "Traceback" not in errors, errors
+    assert "email: success" in said and output.count('"seq":') == 1, (said, output)  # one email was sent
+    assert server_of(home.postgres) == 0
+
+
 def test_the_program_goes_on_after_its_database_was_killed(folder: Path) -> None:
     home = Home(folder)
     serve = home.serve()
