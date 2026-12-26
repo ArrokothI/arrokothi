@@ -147,7 +147,7 @@ class Case:
                 process.start()
             writer.close()
             try:
-                yield Child(process, reader)
+                yield Child(process, reader, self.dsn)
             finally:
                 with _process_lock:
                     if process.is_alive():

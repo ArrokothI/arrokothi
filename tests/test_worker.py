@@ -8,8 +8,8 @@ import asyncpg
 from bench import CONTRACT, Bench, case
 
 from arrokothi.agents.scripted import ScriptedLeadAgent
-from arrokothi.kernel import store
-from arrokothi.kernel.effects import Evidence, canonical
+from arrokothi.kernel import effects, store
+from arrokothi.kernel.effects import Evidence, Send, canonical
 from arrokothi.worker import Worker
 
 SENT = Evidence("success", {"message_id": "m-1"})
@@ -198,6 +198,33 @@ async def test_a_worker_that_lost_its_place_sends_nothing_twice(b: Bench):
     assert (len(slow.sent), len(quick.sent)) == (1, 0)
     first.cancel()
     second.cancel()
+
+
+@case
+async def test_the_last_commit_of_a_dead_worker_counts(b: Bench):
+    """It had reached Postgres, which still carries it out while the next worker already looks at the attempt."""
+    await promise(b, same_key_once_for=3600)  # so the next worker might send again
+    email = Email()
+    made = await approved(b, email)
+    send = await b.admit()
+    assert isinstance(send, Send)
+    dead = b.db
+    b.db = await store.connect(b.dsn)
+    async with dead.transaction():
+        await effects.settle(dead, send.attempt, key="reply", adapter="email", account="leads-mailbox", evidence=SENT)
+        await dead.execute("select pg_advisory_unlock_all()")
+        work = asyncio.create_task(worker(b, ScriptedLeadAgent(), email).run(until_idle=True))
+        async with asyncio.timeout(10):
+            while not await b.db.fetchval(
+                "select exists (select from pg_stat_activity where datname = current_database() "
+                "and wait_event_type = 'Lock')"
+            ):
+                await asyncio.sleep(0.01)
+    await work
+    await dead.close()
+    record = await b.record(made)
+    assert record["state"] == "COMPLETED" and record["result"]["sent"] == ["m-1"]
+    assert len(record["actions"][0]["attempts"]) == 1 and not email.sent
 
 
 @case

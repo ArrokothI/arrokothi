@@ -1,5 +1,6 @@
 """Run python -m arrokothi in a disposable child. Patches never reach a recovery command."""
 
+import asyncio
 import contextlib
 import io
 import json
@@ -87,10 +88,25 @@ def launch(pipe, env, commands, target, barrier):
         raise
 
 
+async def finished(dsn):
+    """Wait until Postgres is done with a killed process. It still carries out a COMMIT that had reached it."""
+    db = await asyncpg.connect(dsn, timeout=5)
+    try:
+        async with asyncio.timeout(15):
+            while await db.fetchval(
+                "select exists (select from pg_stat_activity where datname = current_database() "
+                "and backend_type = 'client backend' and pid <> pg_backend_pid())"
+            ):
+                await asyncio.sleep(0.01)
+    finally:
+        await db.close()
+
+
 class Child:
-    def __init__(self, process, pipe):
+    def __init__(self, process, pipe, dsn):
         self.process = process
         self.pipe = pipe
+        self.dsn = dsn
         self.steps = []
         self.killed = False
 
@@ -107,6 +123,7 @@ class Child:
         assert self.process.exitcode == (-signal.SIGKILL if self.killed else 0), self.process.exitcode
         if not self.killed:
             return message[2]
+        asyncio.run(finished(self.dsn))
 
 
 @contextlib.contextmanager
@@ -118,7 +135,7 @@ def start(env, *commands, target=None, barrier=None):
             process.start()
         writer.close()
         try:
-            yield Child(process, reader)
+            yield Child(process, reader, env["ARROKOTHI_DATABASE"])
         finally:
             with _process_lock:
                 if process.is_alive():
