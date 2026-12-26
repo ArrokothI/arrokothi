@@ -2,8 +2,11 @@
 
 import socket
 import subprocess
+import sys
 import time
 from contextlib import contextmanager
+
+import pytest
 
 from .harness import NEW, HoldReply, decision, service
 from .launcher import WORK, run, start
@@ -43,6 +46,13 @@ def postgres():
         docker("rm", "--force", "--volumes", container)
 
 
+def docker_runs():
+    return subprocess.run("docker info", shell=True, capture_output=True).returncode == 0
+
+
+@pytest.mark.skipif(
+    sys.platform == "darwin" and not docker_runs(), reason="test_database_worker.py does it with our own Postgres"
+)
 def test_postgres_restart():
     with postgres() as (container, dsn), service(dsn, provider=HoldReply()) as (env, fake):
         env["ARROKOTHI_EMAIL_TIMEOUT"] = "30"

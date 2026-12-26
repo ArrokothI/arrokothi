@@ -16,7 +16,9 @@ def contents(home):
     return ids
 
 
-@pytest.mark.parametrize("count, crash", [(2, False), (3, False), (4, False), (2, True), (3, True), (4, True), (5, True), (6, True)])
+@pytest.mark.parametrize(
+    "count, crash", [(2, False), (3, False), (4, False), (2, True), (3, True), (4, True), (5, True), (6, True)]
+)
 def test_overlapping_writers(count, crash):
     commands = [("new", f"visitor-{i}", f"Message {i}") for i in range(count)]
     accepted = {}

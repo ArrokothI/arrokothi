@@ -71,6 +71,7 @@ def check(phase, record, fake, item, steps):
 def test_worker_database_crash(phase, victim):
     started = time.monotonic()
     with story(phase) as (seed, _, show, item):
+
         def case(target):
             with service("") as (env, fake), Home(env) as home:
                 # The documented backup is a copy with every command stopped.
@@ -109,9 +110,9 @@ def test_worker_database_crash(phase, victim):
                 try:
                     future.result()
                 except Exception as error:
-                    error.add_note(f"{phase} {victim} SQL {n} near {trace[n-1]}")
+                    error.add_note(f"{phase} {victim} SQL {n} near {trace[n - 1]}")
                     errors.append(error)
-        print(f"{phase} {victim}: {len(targets)} of {len(trace)} SQL points in {time.monotonic()-started:.1f}s")
+        print(f"{phase} {victim}: {len(targets)} of {len(trace)} SQL points in {time.monotonic() - started:.1f}s")
         if errors:
             raise ExceptionGroup("worker recovery", errors)
 

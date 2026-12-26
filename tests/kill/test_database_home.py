@@ -48,6 +48,7 @@ def launch(pipe, path, argv, env, pause):
                 point("connected")
             point("commit" if sql.rstrip(";") == "COMMIT" else "sql")
             return reply
+
         return call
 
     # Observe the OS tools, without assuming how the CLI coordinates its callers.
