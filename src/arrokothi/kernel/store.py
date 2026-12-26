@@ -73,6 +73,13 @@ async def until_answered[T](dsn: str, decision: Callable[[Db], Awaitable[T]]) ->
             pause = min(pause * 2, 5)
 
 
+async def check_durable(db: Db) -> None:
+    """What was accepted has to survive a power cut (docs/architecture/rules/hosts.md)."""
+    settings = ("fsync", "full_page_writes", "synchronous_commit")
+    if off := [name for name in settings if await value(db, "select current_setting($1)", name) == "off"]:
+        raise Refused("invalid", f"this Postgres confirms what a power cut can still undo. Turn on: {', '.join(off)}")
+
+
 async def create_tables(db: Db) -> None:
     async with db.transaction():
         await db.execute(files(__package__).joinpath("schema.sql").read_text("utf-8"))

@@ -40,6 +40,7 @@ def test_storing_the_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys
 
 def test_a_model_is_chosen_for_one_run(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
     monkeypatch.setenv("ARROKOTHI_MODEL", CLAUDE)
+    monkeypatch.setenv("ARROKOTHI_DATABASE", "postgresql://nobody@127.0.0.1:9/none")  # none is needed
     played = []
 
     async def play() -> None:

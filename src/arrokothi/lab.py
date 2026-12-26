@@ -18,7 +18,10 @@ The other commands do one thing each and print JSON. Tests use them.
     arrokothi list
     arrokothi work [--until-idle]       run the one worker
 
-Settings: ARROKOTHI_DATABASE, ARROKOTHI_EMAIL_URL, ARROKOTHI_EMAIL_TIMEOUT, ARROKOTHI_RETRY_PAUSE,
+ARROKOTHI_DATABASE names a Postgres, such as postgresql://USER:PASSWORD@HOST:5432/arrokothi. Without it, a Mac
+uses one of its own, in ~/.config/arrokothi/postgres. It starts by itself, and stops with the last command.
+
+More settings: ARROKOTHI_EMAIL_URL, ARROKOTHI_EMAIL_TIMEOUT, ARROKOTHI_RETRY_PAUSE,
 ARROKOTHI_SEND_WITHIN (seconds after its admission in which a send may start),
 and what the email service promises: ARROKOTHI_EMAIL_SAME_KEY_ONCE=1 (a repeat with the same key sends
 once), ARROKOTHI_EMAIL_CAN_LOOK_UP=1 (it can be asked what it sent).
@@ -46,6 +49,7 @@ import subprocess
 import sys
 import urllib.request
 import uuid
+from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -59,10 +63,12 @@ from .errors import CallRefused, Refused
 from .gateway import spending
 from .gateway.prices import MODELS, PROVIDERS
 from .kernel import consent, effects, inspection, lifecycle, requests
-from .kernel.store import Db, connect, create_tables, upgrade_tables
+from .kernel.store import Db, check_durable, connect, create_tables, upgrade_tables
 from .values import fingerprint
 from .worker import Program, Worker
 
+HOME = Path("~/.config/arrokothi")
+IN_DOCKER = "postgresql://postgres:dev@127.0.0.1:54330"  # what the Docker command in README.md starts
 VISITOR, OWNER, SCOPE = "website", "business-owner", "leads"
 ACCOUNT, RECIPIENT = "leads-mailbox", "owner@example.test"
 INSTRUCTIONS = """You are the assistant on a small company's website. You talk with a visitor.
@@ -87,7 +93,7 @@ class Lab:
 
     def __init__(self) -> None:
         env = os.environ.get
-        self.dsn = env("ARROKOTHI_DATABASE", "postgresql://postgres:dev@127.0.0.1:54330/arrokothi")
+        self.dsn = env("ARROKOTHI_DATABASE", f"{IN_DOCKER}/arrokothi")
         self.email_url = env("ARROKOTHI_EMAIL_URL", "http://127.0.0.1:8025")
         self.timeout = float(env("ARROKOTHI_EMAIL_TIMEOUT", "10"))
         self.retry_pause = float(env("ARROKOTHI_RETRY_PAUSE", "1"))
@@ -182,7 +188,7 @@ class Lab:
 
     def key_file(self, provider: str) -> Path:
         own = self.setting("ARROKOTHI_MODEL_KEY_FILE", provider)
-        return Path(own or f"~/.config/arrokothi/{provider}.key").expanduser()
+        return Path(own or HOME / f"{provider}.key").expanduser()
 
     def store_key(self, provider: str, key: str) -> dict:
         """Keep a model provider's key in a file that only this user can read."""
@@ -204,6 +210,7 @@ class Lab:
         finally:
             await admin.close()
         async with self.database() as db:
+            await check_durable(db)
             if await db.fetchval("select to_regclass('execution')") is None:
                 await create_tables(db)
             await upgrade_tables(db)
@@ -344,27 +351,53 @@ def choose_model(name: str) -> None:
     os.environ["ARROKOTHI_MODEL"] = name
 
 
+@contextlib.contextmanager
+def _database(name: str) -> Iterator[None]:
+    """While this is open, ARROKOTHI_DATABASE names a database: the one that it named before, or our own."""
+    if "ARROKOTHI_DATABASE" in os.environ or sys.platform != "darwin":
+        os.environ.setdefault("ARROKOTHI_DATABASE", f"{IN_DOCKER}/{name}")
+        yield
+        return
+    from .postgres import Postgres  # for a Mac only
+
+    for number in (signal.SIGTERM, signal.SIGHUP):  # the second one: the terminal's window was closed
+        if signal.getsignal(number) != signal.SIG_IGN:  # as with `nohup`, which wants the program to go on
+            signal.signal(number, lambda *_: sys.exit(1))  # so that the last command stops the server also then
+    with Postgres((HOME / "postgres").expanduser()).running() as server:
+        os.environ["ARROKOTHI_DATABASE"] = f"{server}/{name}"
+        try:
+            yield
+        finally:
+            del os.environ["ARROKOTHI_DATABASE"]
+
+
+def _run(args: argparse.Namespace) -> None:
+    if args.command == "play":
+        asyncio.run(_play())
+    elif args.command == "serve":
+        from . import serve  # slow to import, so only here
+
+        serve.main(args.port, args.visitors_port)
+    elif args.command == "website":
+        from . import embed
+
+        embed.main(args)
+    else:
+        print(json.dumps(asyncio.run(_command(Lab(), args)), ensure_ascii=False))
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s", stream=sys.stderr)
     try:
         if getattr(args, "model", None):
             choose_model(args.model)
-        if args.command == "play":
-            asyncio.run(_play())
-        elif args.command == "serve":
-            from . import serve  # slow to import, so only here
-
-            serve.main(args.port, args.visitors_port)
-        elif args.command == "website":
-            from . import embed
-
-            embed.main(args)
-        elif args.command == "key":
+        if args.command == "key":
             key = getpass.getpass(f"Paste your {args.provider} key and press Enter (it is not shown): ")
             print(json.dumps(Lab().store_key(args.provider, key)))
         else:
-            print(json.dumps(asyncio.run(_command(Lab(), args)), ensure_ascii=False))
+            with _database("arrokothi_play" if args.command == "play" else "arrokothi"):
+                _run(args)
     except Refused as refusal:
         answer = {"refused": refusal.code, "why": refusal.message}
         plain = args.command in ("serve", "website")
@@ -397,7 +430,6 @@ class _Play:
             port = probe.getsockname()[1]
         os.environ["ARROKOTHI_EMAIL_URL"] = f"http://127.0.0.1:{port}"
         os.environ.setdefault("ARROKOTHI_EMAIL_TIMEOUT", "2")
-        os.environ.setdefault("ARROKOTHI_DATABASE", "postgresql://postgres:dev@127.0.0.1:54330/arrokothi_play")
         self.lab = Lab()
         fake = Path(__file__).parents[2] / "tests/fakes/email/fake_email.py"
         self.email = subprocess.Popen(

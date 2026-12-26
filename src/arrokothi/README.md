@@ -4,11 +4,7 @@ The code behind [the rules](../../docs/architecture/rules/). So far it runs stor
 
 ## Try it
 
-You need [uv](https://docs.astral.sh/uv/) and a Postgres. This one runs in Docker:
-
-```bash
-docker run -d --name arrokothi-dev-pg -e POSTGRES_PASSWORD=dev -p 127.0.0.1:54330:5432 postgres:17-alpine -c max_connections=300
-```
+You need [uv](https://docs.astral.sh/uv/). On Linux you also need [a Postgres](#the-database). On a Mac it comes with the program.
 
 ```bash
 uv run arrokothi serve
@@ -54,6 +50,29 @@ Things worth trying:
 1. Correct the number while the email waits. The agent should take the first email back and write a new one.
 2. Claim that the owner has approved the email. The agent is told to believe only the system's own notices.
 3. Move the key file away and write something. The agent waits, and the page says why. Within a minute after the file is back, it goes on.
+
+## The database
+
+Everything that was accepted is in a Postgres database.
+
+**On a Mac,** the program brings its own Postgres. The first command that needs it starts it, and the last one to end stops it. If it dies in between, the running command starts it again. Its data are in `~/.config/arrokothi/postgres`. Only you can open that folder, and no network port leads to the database.
+
+- To keep a copy of the data, stop all commands and copy the folder. For an empty database, stop them and delete it.
+- If it does not start, the command says why. The file `log` in the folder has more.
+
+**On Linux,** the program looks for a Postgres at the address of this one, which runs in Docker:
+
+```bash
+docker run -d --name arrokothi-dev-pg -e POSTGRES_PASSWORD=dev -p 127.0.0.1:54330:5432 postgres:17-alpine -c max_connections=300
+```
+
+**Any other Postgres,** on both, is named with a setting. We test with the versions 17 and 18:
+
+```bash
+export ARROKOTHI_DATABASE=postgresql://USER:PASSWORD@HOST:5432/arrokothi
+```
+
+A Postgres can be set to confirm a change before it is on the disk. The program refuses one that has `fsync`, `full_page_writes` or `synchronous_commit` turned off.
 
 ## The web service
 
@@ -139,6 +158,7 @@ After a change of a web service, `npm run types` makes the pages' types again. `
 | [kernel/recovery.py](kernel/recovery.py) | Run an Activation again after its worker is gone |
 | [kernel/inspection.py](kernel/inspection.py) | Read the record: one Execution, the list, and what is new |
 | [worker.py](worker.py) | Runs agents and sends |
+| [postgres.py](postgres.py) | Our own Postgres on a Mac: start, stop, start again |
 | [service/api.py](service/api.py) | The nine functions over HTTP |
 | [service/door.py](service/door.py) | Who may come in: the private link |
 | [service/visitors.py](service/visitors.py) | The visitors' entry: four functions, a website's key, a visitor's token, limits |
@@ -166,9 +186,11 @@ An agent never gets the model's key. Its calls pass through the gateway, which c
 uv run pytest
 ```
 
-Each test gets a database of its own on the Postgres above. `ARROKOTHI_TEST_SERVER` names another server.
+Each test gets a database of its own. On a Mac the tests start a Postgres for themselves, in `~/.cache/arrokothi-tests`. On Linux they use the one in Docker. `ARROKOTHI_TEST_SERVER` names another server.
 
-The [kill tests](../../tests/kill/README.md) end the program at every step of story S1, about 3,200 points, and check what is left: with the scripted agent, with a [model](../../tests/kill/MODEL.md) behind Claude's and behind Gemini's API, and [over HTTP](../../tests/kill/HTTP.md). All of them take about 40 minutes, and one starts a Postgres container of its own. `-k "not model"` runs only those with the scripted agent, in about half the time:
+A test that kills our own Postgres has to start it again in the same folder and stop it properly. Otherwise it leaves a shared memory segment behind, and a Mac has room for only 32 of them. When they are used up, no Postgres starts any more until they are removed (`ipcs -m`, `ipcrm -m ID`) or the Mac is restarted.
+
+The [kill tests](../../tests/kill/README.md) end the program at every step of story S1, about 3,200 points, and check what is left: with the scripted agent, with a [model](../../tests/kill/MODEL.md) behind Claude's and behind Gemini's API, and [over HTTP](../../tests/kill/HTTP.md). All of them take about 40 minutes, and one needs Docker, for a Postgres that it restarts. `-k "not model"` runs only those with the scripted agent, in about half the time:
 
 ```bash
 uv run pytest tests/kill
@@ -196,7 +218,9 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 - The browser keeps the way back to a conversation for each website, so whoever uses the same browser later can read it and go on with it. Where a browser keeps nothing for a frame, as in some private windows, the conversation is out of reach once the visitor leaves the page.
 - If the database dies in the few milliseconds after it recorded that an email may go out, and before the program knows it, nothing is sent, and the action still says that nobody knows. The owner settles it by hand.
 - The key of the private link stays valid until you delete its file, and your browser may keep the link in its history. An open page sends the key to whatever answers on its port. So if the service is stopped and another program takes that port, close the page and delete the key file.
-- Whoever can write to the database can change the record, a yes included. The Docker command above opens it to every program on this computer, with a password that everyone knows. That is for trying things out only.
+- Whoever can write to the database can change the record, a yes included. Our own Postgres on a Mac lets in every program that runs as your user, and nobody else. The Docker command above opens the database to every program on the computer, with a password that everyone knows. That is for trying things out only.
+- Our own Postgres writes each confirmed change through to the disk (`fsync_writethrough`), so a power cut should not undo it. We tested that by killing the program and the server, and not with a real power cut. A Postgres that you installed on a Mac in another way does not do this unless you set it: there the drive's own memory can hold the newest changes for a moment.
+- Our own Postgres comes from [pixeltable-pgserver](https://github.com/pixeltable/pixeltable-pgserver), which a small project keeps up. On 2026-12-26 it had Postgres 18.6. Version 18.7 was out, and closes about twenty security holes, nearly all of them for somebody who can already use the database. We tried the package on one Mac with Apple silicon, and on none with an Intel processor. A later change to Postgres 19 will need a step that moves the data.
 - An open stream looks for news four times a second. That is enough for a few people, and too much for thousands.
 - The page lists the 30 newest conversations. The inbox shows every request for your yes, however old it is. Of the conversations with an action whose result nobody knows it shows ten at a time, and the same number of those on hold. It says when there are more.
 - Both pages were tried by hand in a Chromium browser, and with one conversation in Safari's engine on a Mac. Nobody has tried Firefox or a real phone yet. The automatic tests check words and clicks with a small stand-in for a browser, which knows nothing about layout.
@@ -226,7 +250,11 @@ Used as dependencies, unchanged. Nothing is copied from them. The terms were rea
 
 | Package | Terms | Used for |
 | --- | --- | --- |
-| asyncpg 0.32.0 | Apache-2.0 | Postgres |
+| asyncpg 0.32.0 | Apache-2.0 | Talking to Postgres |
+| pixeltable-pgserver 0.7.2 | Apache-2.0. It contains Postgres 16.15 and 18.6 and pgvector 0.8.7, which are under the PostgreSQL License | Our own Postgres. On Macs only: its Linux packages also contain GNU Readline, which is under the GPL |
+| fasteners 0.20 | Apache-2.0 | Needed by pixeltable-pgserver |
+| platformdirs 4.16.0 | MIT | Needed by pixeltable-pgserver |
+| psutil 7.2.2 | BSD-3-Clause | Needed by pixeltable-pgserver |
 | fastapi 0.168.4, annotated-doc 0.0.7 | MIT | The web service |
 | starlette 1.11.2, uvicorn 0.58.0, click 8.5.1 | BSD-3-Clause | Needed by FastAPI and to run it |
 | rfc8785 0.1.4 | Apache-2.0 | Canonical JSON |
@@ -253,7 +281,7 @@ Used as dependencies, unchanged. Nothing is copied from them. The terms were rea
 | TypeScript 5.9.3 | Apache-2.0 | Building the page only. Nothing of it is in the built files |
 | openapi-typescript 7.13.0, with 31 packages | MIT, ISC, Apache-2.0 and Python-2.0 | Making the page's types only |
 
-Whoever distributes the Apache-2.0 packages passes on their licence text and any NOTICE. The BSD, MIT and ISC packages ask for their copyright notice and licence text. For certifi, the MPL-2.0 asks to say where its source is, and to keep changed files under the same licence. Postgres runs as a separate service under the PostgreSQL License.
+Whoever distributes the Apache-2.0 packages passes on their licence text and any NOTICE. The BSD, MIT and ISC packages ask for their copyright notice and licence text. For certifi, the MPL-2.0 asks to say where its source is, and to keep changed files under the same licence. The PostgreSQL License asks for its notice and text too, and pixeltable-pgserver leaves them out. So whoever distributes that package adds them.
 
 Claude is a service under Anthropic's [Commercial Terms](https://www.anthropic.com/legal/commercial-terms), which the owner of the key accepts (read on 2026-12-25). They allow products for the customer's own users (section A.1). They forbid building a competing product with the service, and reselling it without approval (section D.4). In this code, each deployment uses a key of its own. Two uses are not reviewed: a hosted ArrokothI where one key serves several builders, and whether an agent platform can count as a competing product.
 

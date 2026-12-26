@@ -3,15 +3,25 @@
 from __future__ import annotations
 
 import asyncio
+import atexit
 import os
+import sys
 import uuid
+from pathlib import Path
 
 import asyncpg
 import pytest
 
-from arrokothi.lab import Lab
+from arrokothi.lab import IN_DOCKER, Lab
 
-SERVER = os.environ.get("ARROKOTHI_TEST_SERVER", "postgresql://postgres:dev@127.0.0.1:54330")
+if "ARROKOTHI_TEST_SERVER" not in os.environ and sys.platform == "darwin":
+    from arrokothi.postgres import Postgres
+
+    # One for all test runs at the same time. The kill tests need this many connections.
+    ours = Postgres(Path("~/.cache/arrokothi-tests").expanduser(), max_connections="300").running()
+    os.environ["ARROKOTHI_TEST_SERVER"] = ours.__enter__()
+    atexit.register(ours.__exit__, None, None, None)
+SERVER = os.environ.setdefault("ARROKOTHI_TEST_SERVER", IN_DOCKER)
 
 
 async def _admin(sql: str) -> None:

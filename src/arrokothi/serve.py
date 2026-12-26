@@ -29,12 +29,11 @@ from fastapi import APIRouter
 from .errors import Refused
 from .kernel.consent import POWERS, Policy
 from .kernel.store import LOST, pool
-from .lab import OWNER, SCOPE, Lab
+from .lab import HOME, OWNER, SCOPE, Lab
 from .service import files, visitors
 from .service.api import Deployment, create_app
 from .service.door import Caller, behind_door, key_in
 
-HOME = Path("~/.config/arrokothi")
 VISITORS_PORT = 8001
 _SETTINGS: dict[str, Any] = {
     "log_level": "warning", "access_log": False, "server_header": False, "timeout_graceful_shutdown": 5,
@@ -195,8 +194,9 @@ async def _run(
             for server in servers:
                 server.handle_exit(number, None)
 
-        for number in (signal.SIGINT, signal.SIGTERM):
-            asyncio.get_running_loop().add_signal_handler(number, stop, number)
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):  # the last one: its terminal was closed
+            if number != signal.SIGHUP or signal.getsignal(number) != signal.SIG_IGN:  # as with `nohup`
+                asyncio.get_running_loop().add_signal_handler(number, stop, number)
         try:
             await asyncio.wait({works, *answers}, return_when=asyncio.FIRST_COMPLETED)
             if works.done():
