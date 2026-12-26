@@ -89,7 +89,7 @@ def test_it_is_private_writes_to_the_disk_and_keeps_its_data(folder: Path, monke
         assert ask(address, "select 'Z' < 'a' and 'z' < 'ä'")  # by code point, whatever the Mac's language is
         assert {path.stat().st_mode & 0o077 for path in (folder, folder / "data", folder / ".s.PGSQL.5432")} == {0}
         seen = subprocess.run(["ps", "-Ewwo", "command=", "-p", str(postgres.pid)], capture_output=True, text=True)
-        assert "listen_addresses" in seen.stdout and "A_SECRET" not in seen.stdout
+        assert " LC_ALL=C " in seen.stdout and "A_SECRET" not in seen.stdout  # so its environment can be seen
         ports = subprocess.run(["lsof", "-nP", "-a", "-p", str(postgres.pid), "-i"], capture_output=True, text=True)
         assert ports.stdout == ""
     assert server_of(folder) == 0 and not list(folder.glob("new-*"))
