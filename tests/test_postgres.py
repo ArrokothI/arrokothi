@@ -97,6 +97,17 @@ def test_it_is_private_writes_to_the_disk_and_keeps_its_data(folder: Path, monke
         assert ask(address, "select word from kept") == "yes"
 
 
+def test_a_copy_of_the_folder_has_all_the_data(folder: Path) -> None:
+    """The README says so. The copy is used while the original is, and neither changes the other."""
+    copy = folder.parent / "copy"
+    with Postgres(folder).running() as address:
+        ask(address, "create table kept as select 1 number")
+    subprocess.run(["cp", "-R", folder, copy], check=True)
+    with Postgres(folder).running() as address, Postgres(copy).running() as of_the_copy:
+        ask(address, "update kept set number = 2")
+        assert ask(of_the_copy, "select number from kept") == 1
+
+
 def test_the_last_command_stops_it_and_a_killed_one_does_not_count(folder: Path) -> None:
     with command(folder) as first:
         with Postgres(folder).running() as address:
@@ -334,6 +345,10 @@ def test_it_says_why_it_does_not_start(folder: Path, monkeypatch: pytest.MonkeyP
     with pytest.raises(Refused, match="cannot use its folder.*Permission denied"):
         Postgres(folder / "own").running().__enter__()
     folder.chmod(0o700)
+    with monkeypatch.context() as patch, pytest.raises(Refused, match="without sudo"):
+        patch.setattr("os.geteuid", lambda: 0)
+        Postgres(folder / "root").running().__enter__()
+    assert not (folder / "root").exists()
     monkeypatch.setattr("importlib.util.find_spec", lambda name: None)
     with pytest.raises(Refused, match="uv sync"):
         Postgres(folder)

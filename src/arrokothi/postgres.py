@@ -58,6 +58,8 @@ class Postgres:
     @contextlib.contextmanager
     def running(self) -> Iterator[str]:
         """The server runs while this is open. Gives its address, to which the name of a database is added."""
+        if os.geteuid() == 0:  # Postgres refuses this too, but only after `sudo` has left files that are not yours
+            raise Refused("invalid", "our own Postgres does not run as root. Start arrokothi without sudo")
         try:
             self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
             self.folder.chmod(0o700)

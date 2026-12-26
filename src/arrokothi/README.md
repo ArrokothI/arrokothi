@@ -55,7 +55,7 @@ Things worth trying:
 
 Everything that was accepted is in a Postgres database.
 
-**On a Mac,** the program brings its own Postgres. The first command that needs it starts it, and the last one to end stops it. If it dies in between, the running command starts it again. Its data are in `~/.config/arrokothi/postgres`. Only you can open that folder, and no network port leads to the database.
+**On a Mac,** the program brings its own Postgres. The first command that needs it starts it, and the last one to end stops it. If it dies in between, the running command starts it again. Its data are in `~/.config/arrokothi/postgres`, about 50 MB at the beginning. Only you can open that folder, and no network port leads to the database.
 
 - To keep a copy of the data, stop all commands and copy the folder. For an empty database, stop them and delete it.
 - If it does not start, the command says why. The file `log` in the folder has more.
@@ -190,7 +190,7 @@ Each test gets a database of its own. On a Mac the tests start a Postgres for th
 
 A test that kills our own Postgres has to start it again in the same folder and stop it properly. Otherwise it leaves a shared memory segment behind, and a Mac has room for only 32 of them. When they are used up, no Postgres starts any more until they are removed (`ipcs -m`, `ipcrm -m ID`) or the Mac is restarted.
 
-The [kill tests](../../tests/kill/README.md) end the program at every step of story S1, about 3,200 points, and check what is left: with the scripted agent, with a [model](../../tests/kill/MODEL.md) behind Claude's and behind Gemini's API, and [over HTTP](../../tests/kill/HTTP.md). All of them take about 40 minutes, and one needs Docker, for a Postgres that it restarts. `-k "not model"` runs only those with the scripted agent, in about half the time:
+The [kill tests](../../tests/kill/README.md) end the program at every step of story S1, about 4,000 points, and check what is left: with the scripted agent, with a [model](../../tests/kill/MODEL.md) behind Claude's and behind Gemini's API, [over HTTP](../../tests/kill/HTTP.md), and in the [chat on a website](../../tests/kill/VISITORS.md). All of them take about an hour, and one needs Docker, for a Postgres that it restarts. `-k "not model"` runs only those with the scripted agent, in about two thirds of that time:
 
 ```bash
 uv run pytest tests/kill
