@@ -170,6 +170,13 @@ def web_for_visitors(lab: Lab, connections: asyncpg.Pool) -> Server:
     return Server(uvicorn.Config(visitors.create_app(on), limit_concurrency=500, **_SETTINGS), on)
 
 
+def tell_systemd() -> None:
+    """On a server, systemd started this program and waits until it is ready. Then `systemctl start` can say so."""
+    if address := os.environ.get("NOTIFY_SOCKET"):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as to:
+            to.sendto(b"READY=1", address)
+
+
 async def _run(
     lab: Lab, emails: EmailStandIn | None, key: str, listener: socket.socket, for_visitors: socket.socket | None
 ) -> None:
@@ -186,6 +193,7 @@ async def _run(
         if for_visitors is not None:
             print(f"The visitors of your websites come to port {for_visitors.getsockname()[1]} of this computer.")
         print("Press Ctrl-C to stop. What was accepted stays in the database, and the link stays the same.", flush=True)
+        tell_systemd()
 
         def stop(number: int) -> None:
             for server in servers:

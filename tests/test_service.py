@@ -10,7 +10,9 @@ import json
 import os
 import re
 import signal
+import socket
 import sys
+import tempfile
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -468,6 +470,22 @@ def test_killed_and_started_again(dsn: str, tmp_path: Path) -> None:
                 await process.wait()
             output = (await process.stdout.read()).decode()  # type: ignore[union-attr]
             assert "Traceback" not in output and "ERROR" not in output, output
+
+    case(body)(dsn)
+
+
+def test_it_tells_systemd_when_it_answers(dsn: str, tmp_path: Path) -> None:
+    systemd = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    systemd.settimeout(10)
+
+    async def body(b: Bench) -> None:
+        with systemd, tempfile.TemporaryDirectory(dir="/tmp") as folder:  # a socket's path has to be short
+            systemd.bind(f"{folder}/notify")
+            process = await Program(b, tmp_path, NOTIFY_SOCKET=f"{folder}/notify").start()
+            assert systemd.recv(100) == b"READY=1"
+            process.send_signal(signal.SIGTERM)  # how systemd stops it
+            async with asyncio.timeout(10):
+                assert await process.wait() == 0
 
     case(body)(dsn)
 

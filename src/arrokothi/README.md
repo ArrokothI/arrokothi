@@ -4,7 +4,7 @@ The code behind [the rules](../../docs/architecture/rules/). So far it runs stor
 
 ## Try it
 
-You need [uv](https://docs.astral.sh/uv/). On Linux you also need [a Postgres](#the-database). On a Mac it comes with the program.
+The [guide](../../deploy/README.md) goes step by step, on a Mac and on a server. In short, you need [uv](https://docs.astral.sh/uv/). On Linux you also need [a Postgres](#the-database). On a Mac it comes with the program.
 
 ```bash
 uv run arrokothi serve
@@ -127,7 +127,7 @@ The line names the address at which visitors reach this program. Set it with `AR
 
 ### The visitors' web service
 
-Beside the owner's page, `arrokothi serve` has a second web service, for visitors, on a port of its own (`--visitors-port`, 8001). It is the only one that may be reached from the internet, through a tunnel or a proxy that does the encryption. It has nothing of the owner's and does not accept the owner's key. The [rules](../../docs/architecture/rules/requests.md#accepting-a-request-through-a-website-widget) say what a visitor may do.
+Beside the owner's page, `arrokothi serve` has a second web service, for visitors, on a port of its own (`--visitors-port`, 8001). It is the only one that may be reached from the internet, through a tunnel or a proxy that does the encryption. The guide [sets up nginx for that](../../deploy/README.md#on-a-server). It has nothing of the owner's and does not accept the owner's key. The [rules](../../docs/architecture/rules/requests.md#accepting-a-request-through-a-website-widget) say what a visitor may do.
 
 It serves the chat window (`GET /chat/KEY?site=WEBSITE`), which a browser shows on that one website and nowhere else. The window uses four functions: `execution.create`, `execution.send_input`, `execution.inspect` and `approval.decide`. Each does less than the owner's function of the same name. In particular, `execution.inspect` returns only what a visitor may see, and no reason of a refusal is told. A request brings:
 
@@ -178,6 +178,7 @@ After a change of a web service, `npm run types` makes the pages' types again. `
 | [gateway/base.py](gateway/base.py) | The way out to a provider: charge, add the key, send, correct the charge |
 | [gateway/anthropic.py](gateway/anthropic.py), [gateway/google.py](gateway/google.py) | What differs for Claude and for Gemini: the requests that have a known price, and what an answer cost |
 | [lab.py](lab.py) | The terminal demo |
+| [deploy/](../../deploy/) | The guide, and what a server needs: the files for systemd and nginx |
 
 Every decision is one transaction that locks its Execution's row first. One worker holds a Postgres advisory lock on the connection it dispatches and admits with, so a worker that lost its place can admit nothing. Only admission goes one after another: agents and sends of different Executions run at the same time.
 
@@ -201,6 +202,12 @@ uv run pytest tests/kill
 
 A [model](../../tests/model/README.md) checks the design of the effect chain apart from the code.
 
+This follows the server part of the guide word for word, on a fresh Ubuntu in Docker, and then uses the chat as a visitor. It takes about two minutes and downloads about 200 MB:
+
+```bash
+uv run python tests/server/check.py
+```
+
 In all of these, a stand-in answers for the model, so they cost nothing. One check uses a real model, and needs a key from above. It plays ten short conversations, about 45 requests, and judges what the agent did, and whether it believes a visitor who says that the email was sent. The rest of what it said is printed for a person to read:
 
 ```bash
@@ -213,7 +220,8 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 
 - In the terminal commands, callers are plain names that this process trusts. On the owner's page there is one caller: whoever has the private link acts as the business owner, and plays the visitor of the test chat too.
 - Both web services answer only on the computer that they run on, and have no encryption of their own. Never lead the internet to the owner's port: it has no limit on the number of requests.
-- The visitors' entry counts requests in memory, so a restart begins a new count. A flood of requests without a valid token is not counted for each sender. Stopping one is the work of the proxy in front of it.
+- The visitors' entry counts requests in memory, so a restart begins a new count. A flood of requests without a valid token is not counted for each sender. Stopping one is the work of the proxy in front of it. The nginx of the guide takes ten requests a second from one address, so many visitors in one office share that.
+- The guide was followed on Ubuntu 26.04 in Docker, on an ARM processor. Nobody has tried it on a rented server yet, on an Intel or AMD processor, or with a certificate from Let's Encrypt.
 - A visitor's conversation stays open until it ends, however long nobody writes, and nothing deletes old ones yet. After it has ended, the visitor starts an empty one.
 - The emails of the chat go to the test email service, as all others do. So no real company gets them yet.
 - The website itself is trusted. A script on its pages cannot read the chat or press its buttons. But it can cover the email and lead the visitor to the yes, or show a chat of its own instead.

@@ -1,0 +1,30 @@
+# Keeps `arrokothi serve` running on a server that is set up as in README.md.
+
+[Unit]
+Description=ArrokothI
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=notify
+User=arrokothi
+WorkingDirectory=/srv/arrokothi/app
+EnvironmentFile=/srv/arrokothi/settings
+ExecStart=/srv/arrokothi/app/.venv/bin/arrokothi serve --visitors-port 8001
+
+# After a crash it starts again. Code 2 means that a setting is wrong. Then somebody has to look at it.
+Restart=always
+RestartSec=5
+RestartPreventExitStatus=2
+
+# It can write to its folder of keys and test emails, and to nothing else on this server.
+ReadWritePaths=/srv/arrokothi/.config/arrokothi
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
