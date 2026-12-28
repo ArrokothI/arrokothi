@@ -96,7 +96,7 @@ curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.
 
 - **Signing in.** Everything but the page's own files needs the key from the private link, in the header `Authorization: Bearer KEY`. Without it the answer is 401. The key is 43 characters long (letters, digits, `-` and `_`), in `~/.config/arrokothi/sign-in.key` or in the file that `ARROKOTHI_SIGN_IN_KEY_FILE` names. The first start makes it. Delete the file, and the next start makes a new link.
 - **Asking.** Every function is a `POST` with one JSON object. `GET /openapi.json` describes all fields. Unknown fields, a name given twice and numbers that JSON does not have are refused.
-- **Request keys.** `execution.create`, `execution.send_input`, `execution.cancel`, `execution.set_aside`, `approval.decide` and `effect.resolve_unknown` take a `request_key` that the caller chooses. The same request with the same key gets the first answer again.
+- **Request keys.** `execution.create`, `execution.send_input`, `execution.cancel`, `execution.set_aside`, `approval.decide` and `effect.resolve_unknown` take a `request_key` that the caller chooses. So do `blueprint.create`, `test.chat`, `deploy.embed` and `wizard.from_description`. The same request with the same key gets the first answer again.
 - **No.** An answer of 4xx means that nothing changed. It holds `code` for programs and `why` for people: `not_found` (404), `not_allowed` (403), `conflict` and `ended` (409), `invalid` (422), `full` (429).
 - **No answer.** A lost connection or an answer of 5xx means that nobody knows whether the request was accepted. Send exactly the same request again.
 - **Live updates.** `execution.stream` answers with server-sent events. `output` is one accepted output, and `progress` is where the Execution stands after a decision. The `id` of each is its position. After a lost connection, ask again with `after` set to the last id. `refused` ends the stream when the caller may no longer read.
@@ -108,10 +108,11 @@ curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.
 An agent can be data: a text from the company, the details to collect, the tools with their limits, a model and a spending cap. It needs a real model, so [store a key](#with-a-real-model) first. Then build it on the owner's page:
 
 1. Press **Agents**, then **New agent**, and give it a name.
-2. Say what it is for, as you would explain the job to a new colleague. Say which details it asks for, and which tools it may use. Type the address of an email yourself, because a model can get it wrong. Each part is stored when you leave its field. If somebody else has changed the same part since you looked at it, nothing is overwritten: you see both texts, and decide.
-3. Talk with it in the chat beside the form, as a visitor would. The model is real, so this costs what a conversation costs. What the agent does outside is only simulated, and marked so.
-4. Read "What it can do at most", and publish. That freezes the agent as a version, which never changes.
-5. Name a website that shows it, and what visitors read there when the chat cannot go on. You get the line for the website's pages. To see it on this computer, name `http://localhost:8002` and run `uv run arrokothi website example`.
+2. Describe your business and what the agent should do, in a few sentences, and press **Make a proposal**. A model fills in the form: what the agent has to know, which details it asks for, and which tools it uses. Nothing of that is stored until you use it. Check each proposal, the numbers above all, and change what is wrong. The page also says what the agent will not do, and what visitors may ask that your description does not say. Or leave this out, and fill in the form yourself.
+3. Go through the form. Type the address of an email yourself, because a model can get it wrong. Each part is stored when you leave its field. If somebody else has changed the same part since you looked at it, nothing is overwritten: you see both texts, and decide.
+4. Talk with it in the chat beside the form, as a visitor would. The model is real, so this costs what a conversation costs. What the agent does outside is only simulated, and marked so.
+5. Read "What it can do at most", and publish. That freezes the agent as a version, which never changes.
+6. Name a website that shows it, and what visitors read there when the chat cannot go on. You get the line for the website's pages. To see it on this computer, name `http://localhost:8002` and run `uv run arrokothi website example`.
 
 When you change the agent later, publish again. New visitors then get the new version, and open conversations finish with the old one. You can also give a website an older version back.
 
@@ -122,11 +123,12 @@ When you change the agent later, publish again. New visitors then get the new ve
 The page decides nothing itself. It calls the factory's [functions](../../docs/architecture/rules/catalog.md#factory-building-blueprints-level-3), and a program can call them [in the same way](#the-web-service):
 
 1. `blueprint.create` makes an empty **draft**. `workspace.inspect` shows what there is to choose from. `blueprint.set_instructions`, `set_opening`, `set_model`, `set_spending_cap`, `set_fields`, `add_tool` and `remove_tool` each change one part of the draft. As `replaces`, a change can name what you last saw there, as an answer showed it. If something else stands there by now, nothing changes, and the refusal shows it as `now`. The page always names it. Without it, your change wins.
-2. `blueprint.validate` says what stops the draft from running. `blueprint.card` says in plain words what the agent may do, and what is different from the version before. Nobody writes these lines. They are made from the limits that the Kernel and the gateway enforce.
-3. `test.chat` begins a **preview**: a conversation in which every action is only simulated. Go on with `execution.send_input`, look with `execution.inspect`, and say yes or no with `approval.decide`, also in the visitor's place. The model is real, so a preview costs what a conversation costs.
-4. `blueprint.publish` freezes the draft as a **version**. `execution.create` runs it. Before that, only previews can.
-5. `deploy.embed` lets websites show a version, and with the `key` of a website it changes what that one shows and allows. `deploy.list` says what each website spent today, and `deploy.end` stops one for good.
-6. `blueprint.archive` takes an agent out of `blueprint.list`, or brings it back. No website can show an archived agent, and an agent that a website shows cannot be archived.
+2. `wizard.from_description` lets a model read a description, and changes nothing. It answers with an Execution. When that has completed, its `result` has `calls`: the changes that the model proposes, each with its `function` and the `arguments` to send if you agree. They name what they replace. `cannot` says what the agent will not do, and `missing` what the description leaves out. A run costs what its model calls cost, at most $0.50, and `execution.cancel` stops it.
+3. `blueprint.validate` says what stops the draft from running. `blueprint.card` says in plain words what the agent may do, and what is different from the version before. Nobody writes these lines. They are made from the limits that the Kernel and the gateway enforce.
+4. `test.chat` begins a **preview**: a conversation in which every action is only simulated. Go on with `execution.send_input`, look with `execution.inspect`, and say yes or no with `approval.decide`, also in the visitor's place. The model is real, so a preview costs what a conversation costs.
+5. `blueprint.publish` freezes the draft as a **version**. `execution.create` runs it. Before that, only previews can.
+6. `deploy.embed` lets websites show a version, and with the `key` of a website it changes what that one shows and allows. `deploy.list` says what each website spent today, and `deploy.end` stops one for good.
+7. `blueprint.archive` takes an agent out of `blueprint.list`, or brings it back. No website can show an archived agent, and an agent that a website shows cannot be archived.
 
 Each answer about a draft has a `hash` of what the agent would be now. A preview and a publish name the hash that you saw. If somebody has changed the draft since, both refuse. So what you tried is what gets published. If a version has exactly this content already, for example because your first try got through, the refusal says which one.
 
@@ -216,11 +218,14 @@ After a change of a web service, `npm run types` makes the pages' types again. `
 | [agents/scripted.py](agents/scripted.py) | The lead agent, with fixed rules instead of a model |
 | [agents/loop.py](agents/loop.py) | The agent with a model, run by Pydantic AI. A tool call sends nothing: it records a request, which leaves in the Outcome |
 | [agents/fields.py](agents/fields.py) | The form that saves what an agent collects |
+| [agents/wizard.py](agents/wizard.py) | The wizard: a model reads a description and fills in a form, which becomes the calls that build an agent |
+| [agents/calls.py](agents/calls.py) | One model call: patient when it fails, and a form that the model fills in |
 | [agents/estimate.py](agents/estimate.py) | About how many messages a spending cap covers |
 | [factory/blueprints.py](factory/blueprints.py), [factory/factory.sql](factory/factory.sql) | Agents as data: drafts, versions and previews |
 | [factory/program.py](factory/program.py) | What a draft becomes: the file that the execution layer runs |
 | [factory/card.py](factory/card.py) | What a version may do, in plain words |
 | [factory/deploy.py](factory/deploy.py) | Which version a website shows |
+| [factory/wizard.py](factory/wizard.py) | Begins a run of the wizard for one draft |
 | [service/building.py](service/building.py) | The factory's functions over HTTP, and the owner's whole web service |
 | [gateway/spending.py](gateway/spending.py) | The spending cap of an Execution, and a website's money for the day |
 | [gateway/prices.py](gateway/prices.py) | The price list: every model that may be called |
@@ -294,6 +299,8 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 Building an agent:
 
 - The only tool so far sends an email, and it goes to the test email service. Saved tests, documents to answer from, skills, tools of MCP servers and guardrails are in the catalog, but not here yet.
+- The wizard reads the description and nothing else. It does not know what you have changed in the form since. It asks the model that this program uses for a new chat, whichever one your agent has.
+- A run of the wizard is an Execution like any other, because it costs money. So `execution.list` shows it. The page leaves it out of the conversations.
 - A preview is in no list. The browser's tab remembers the last one of each agent, and forgets it when you close the tab.
 - In a preview, an action that you approve always succeeds, with the simplest answer that fits. You cannot try a failure yet, and a preview cannot send for real.
 - A program from before 2026-12-28 does not know previews. If it still runs on the same database, it can send what a preview only wanted to simulate. Stop it before you start the new one.

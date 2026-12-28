@@ -9,6 +9,7 @@ import { builder } from "./agents.js";
 import { KEY, NoAnswer, act, ask, attempt as tryTo, notice, refreshing, request, signIn, signedOut, silent } from "./ask.js";
 import { $, button, drawRequest, h, resting, show, small, time } from "./parts.js";
 import { LOOK_AGAIN, Talk, cost, drawEntry, drawFields, isLive, named, sends, sure } from "./talk.js";
+import { WIZARD } from "./wizard.js";
 import { brief, exact, fromWebsite, outcome, standing, text } from "./words.js";
 const MOST = 10; // conversations of one kind in the inbox at the same time, such as those on hold
 const QUIET = 5 * 60_000; // milliseconds without news, after which somebody should look at a lead that nobody got
@@ -45,7 +46,7 @@ async function load() {
     left = now.map((each) => each.id);
     const more = unknown.more || held.more || leads.length > MOST || undelivered.executions.length === LEADS;
     const about = new Map([...now, ...list.executions].map((each) => [each.id, { words: title(each.first_input), agent: agentOf(each) }]));
-    drawList(list.executions);
+    drawList(list.executions.filter((each) => !each.blueprint.startsWith(WIZARD))); // nobody talks there
     drawInbox(waiting.approvals, unknown.records, held.records, now, about, more);
     if (emails)
         drawEmails(emails.emails);

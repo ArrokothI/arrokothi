@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -10,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from arrokothi.service.describe import describe
+from arrokothi.service.files import FOR_OWNER, FOR_VISITORS
 
 WEB = Path(__file__).parent.parent / "web"
 PAGE = WEB.parent / "src/arrokothi/service/page"
@@ -44,6 +46,20 @@ def test_the_types_of_a_page_belong_to_its_service(tmp_path: Path, name: str) ->
     given.write_text(json.dumps(describe(name)))
     run("npx", "openapi-typescript", given, "--default-non-nullable=false", "-o", made)
     assert made.read_text() == (WEB / made.name).read_text(), "run `npm run types` in web/"
+
+
+@pytest.mark.parametrize(
+    ("needed", "served"),
+    [(["index.html"], FOR_OWNER), (["chat.html", "widget.js"], ("chat.html", *FOR_VISITORS))],
+    ids=["owner", "visitors"],
+)
+def test_a_service_has_every_file_that_its_page_asks_for(needed: list[str], served: tuple[str, ...]) -> None:
+    """If one is missing, the browser shows an empty page."""
+    needed = list(needed)
+    for name in needed:  # it grows meanwhile
+        asks = re.findall(r'"\.{0,2}/([\w-]+\.(?:js|css))"', (PAGE / name).read_text())
+        needed += [each for each in dict.fromkeys(asks) if each not in needed]
+    assert sorted(needed) == sorted(served)
 
 
 def test_the_page_makes_no_html_from_text() -> None:

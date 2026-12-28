@@ -51,6 +51,7 @@ export class Stand {
   setAttribute() {}
   /** What the browser calls the active element. The test says when somebody leaves it. */
   focus() { document.activeElement = this; }
+  blur() { document.activeElement = null; }
   select() {}
   reportValidity() { return true; }
   addEventListener(kind, listener, first) {

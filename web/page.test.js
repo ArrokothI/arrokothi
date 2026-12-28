@@ -166,9 +166,10 @@ test("the second half of a double click does not end a conversation", async (t) 
 test("a conversation says which of the owner's agents is in it", async (t) => {
   const built = { id: "execution-1", principal: "site:a-key", blueprint: "agent-1@0123456789ab", state: "WAITING", first_input: { text: "Hello" }, actions: [] };
   const own = { ...built, id: "execution-2", principal: "business-owner", blueprint: "lead-agent@2", first_input: { text: "A test" } };
+  const wizard = { ...own, id: "execution-3", blueprint: "wizard@0123456789ab", state: "COMPLETED" }; // nobody talks there
   const page = await load(t, {
     "/v1/blueprint.list": { blueprints: [{ blueprint: "agent-1", name: "Bicycle shop" }] },
-    "/v1/execution.list": ({ unknown, held }) => ({ executions: unknown || held ? [] : [built, own] }),
+    "/v1/execution.list": ({ unknown, held }) => ({ executions: unknown || held ? [] : [wizard, built, own] }),
     "/v1/approval.list": { approvals: [approval(1), approval(2)] },
   });
   const list = page.ids["list"].children.map((each) => each.textContent);

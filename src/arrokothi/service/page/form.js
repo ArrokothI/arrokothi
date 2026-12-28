@@ -9,6 +9,7 @@ import { named } from "./talk.js";
 const NOBODY = "nobody"; // the factory's word for: the agent may do it without a yes
 const VISITOR = "visitor";
 const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
+const empty = (value) => value === null || value === "" || (Array.isArray(value) && value.length === 0);
 export class Part {
     make;
     seen;
@@ -17,10 +18,11 @@ export class Part {
     title;
     waiting = false; // whether something here is not stored, and will not be by itself
     kind;
-    trouble = h("p", { className: "trouble", hidden: true });
+    said = h("p", { className: "trouble", hidden: true });
     choice = h("div", { className: "choice", hidden: true }); // where the person decides between two contents
     rest = resting(this.choice);
     beside = null; // whose content stands in there
+    before = null; // if the form holds a proposal: the agent as it was when that was made
     turn = 0;
     sending = 0; // how many contents of this part are on their way
     /** `seen` is the agent whose content the person saw here last. */
@@ -30,11 +32,11 @@ export class Part {
         this.changed = changed;
         this.kind = make(() => changed(this));
         this.title = this.kind.title;
-        this.trouble.role = "alert";
+        this.said.role = "alert";
         this.node = h("section", { className: "part" }, h("h2", { textContent: this.title }));
         if (this.kind.help)
             this.node.append(small(this.kind.help));
-        this.node.append(...this.kind.holds, this.trouble, this.choice);
+        this.node.append(...this.kind.holds, this.said, this.choice);
         this.node.onchange = () => changed(this);
     }
     /** Whether everything that stands here is stored. */
@@ -81,8 +83,48 @@ export class Part {
             }
         };
     }
+    /** Whether a proposal stands here that nobody has decided about. */
+    get proposed() {
+        return this.before !== null;
+    }
+    /** Whether somebody has changed this part since the proposal was made. Then a person has to look at both. */
+    get overtaken() {
+        const { before, beside } = this;
+        return before !== null && beside !== null && !same(this.kind.stored(before), this.kind.stored(beside));
+    }
+    /**
+     * Put a proposal into the form, if it differs from what is stored. The person can change it, and it is stored once
+     * they say so. `before` is the agent as it was when the proposal was made.
+     */
+    propose(agent, proposed, before) {
+        if (same(this.kind.stored(proposed), this.kind.stored(agent)))
+            return;
+        this.replace(proposed);
+        [this.before, this.waiting] = [before, true];
+        this.compare(agent);
+    }
+    /** Use the proposal, or not. */
+    settle(use) {
+        if (this.before !== null && this.beside !== null)
+            this.decide(this.beside, use);
+    }
     /** Show what is stored now beside what stands in the form. The person can take over words from it, and then decides. */
     compare(agent) {
+        this.beside = agent;
+        const [proposed, changed] = [this.proposed, !this.proposed || this.overtaken];
+        const shown = changed || !empty(this.kind.stored(agent));
+        const [mine, other] = proposed ? ["Use the proposal", shown ? "Keep this" : "No"] : ["Store mine", "Take this"];
+        const words = [
+            ...(proposed ? ["This is a proposal, and not stored yet. You can change it before you use it."] : []),
+            ...(changed ? [`Somebody has changed this since ${proposed ? "it was proposed" : "you looked at it"}.`] : []),
+            ...(shown ? ["Now it says:"] : []),
+        ];
+        this.choice.hidden = false;
+        this.choice.replaceChildren(h("p", { textContent: words.join(" ") }), ...(shown ? [this.twin(agent)] : []), h("div", { className: "buttons" }, button(mine, () => this.decide(agent, true)), button(other, () => this.decide(agent, false))));
+        this.rest(); // a click was meant for what stood there before
+    }
+    /** The same controls once more, only to look at. */
+    twin(agent) {
         const twin = this.make(() => undefined);
         twin.fill(agent);
         const stored = h("div", { className: "stored" }, ...twin.holds);
@@ -90,22 +132,28 @@ export class Part {
             each.readOnly = true; // its words can still be copied
             each.disabled = each.tagName !== "TEXTAREA" && each.type !== "text";
         }
-        this.beside = agent;
-        this.choice.hidden = false;
-        this.choice.replaceChildren(h("p", { textContent: "Somebody has changed this since you looked at it. Now it says:" }), stored, h("div", { className: "buttons" }, button("Store mine", () => this.decide(agent, true)), button("Take this", () => this.decide(agent, false))));
-        this.rest(); // a click was meant for what stood there before
+        return stored;
     }
     decide(agent, mine) {
-        [this.seen, this.beside] = [agent, null];
+        if (!mine)
+            this.replace(agent);
+        [this.seen, this.beside, this.before] = [agent, null, null];
         this.choice.hidden = true;
         this.choice.replaceChildren();
-        if (!mine)
-            this.kind.fill(agent);
         this.changed(this);
     }
+    /** Put this content into the form, whatever stands there. */
+    replace(agent) {
+        document.activeElement?.blur(); // `fill` leaves a field alone while somebody is in it
+        this.kind.fill(agent);
+    }
+    /** What a person still has to do here before it is stored, or why it was not. */
+    get trouble() {
+        return this.said.hidden ? "" : this.said.textContent;
+    }
     say(words) {
-        this.trouble.hidden = words === "";
-        this.trouble.textContent = words;
+        this.said.hidden = words === "";
+        this.said.textContent = words;
     }
 }
 /** Set an input, unless somebody is in it. */
@@ -183,7 +231,7 @@ function details(changed) {
         const name = h("input", { type: "text", value: detail?.name ?? "", placeholder: "Phone number", autocomplete: "off" });
         const type = choice([["text", "a text"], ["number", "a number"], ["yes_no", "yes or no"]], detail?.type ?? "text");
         const required = h("input", { type: "checkbox", checked: detail?.required ?? true });
-        const hint = h("input", { type: "text", value: detail?.hint ?? "", placeholder: "With the area code", autocomplete: "off" });
+        const hint = h("input", { type: "text", value: detail?.hint ?? "", placeholder: detail ? "" : "With the area code", autocomplete: "off" });
         const self = {
             node: h("div", { className: "row" }), inputs: [name, type, required, hint],
             read: () => ({ name: name.value.trim(), type: type.value, required: required.checked, hint: hint.value.trim() }),
@@ -298,8 +346,11 @@ function use(tool, there) {
             has.checked = now !== undefined;
             if (now !== undefined) {
                 version = now.version;
-                takes.forEach((each) => each.fill(now.fixed?.[each.name]));
-                put(approver, now.approver ?? NOBODY);
+                // A proposal leaves out what a person has to say, such as where an email goes. Then that begins as for a new tool.
+                if (now.fixed)
+                    takes.forEach((each) => each.fill(now.fixed[each.name]));
+                if (now.approver !== undefined)
+                    put(approver, now.approver ?? NOBODY);
                 put(most, String(now.at_most ?? ""));
                 put(heading, now.label ?? "");
             }

@@ -8,6 +8,7 @@ import { type Answer, type Body, Refusal, act, ask, attempt as tryTo, insist, no
 import { type Blueprint, Part, type Workspace, choice, label, lines, name, partsOf } from "./form.js";
 import { $, button, h, resting, show, small, time } from "./parts.js";
 import { Talk, cost, drawEntry, isLive, sends, sure } from "./talk.js";
+import { Wizard, needsKey } from "./wizard.js";
 import { type Action, type Entry, standing } from "./words.js";
 
 type Listed = Answer<"blueprint.list">["blueprints"][number];
@@ -25,6 +26,7 @@ type Form = {
   checked: Checked;
   name: Part;
   parts: Part[];
+  wizard: Wizard;
   websites: Website[];
   touched: number; // counts what this page did to the websites,
   seen: number; // and how much of that `websites` shows already
@@ -57,12 +59,13 @@ export function builder(): Builder {
     if (which === null || which !== open) return;
     if (!blueprints.some((each) => each.blueprint === which)) return choose(null); // from another database
     const known = forms.get(which);
-    const touched = known?.touched ?? 0;
-    const [agent, card, checked, record, sites] = await Promise.all([
+    const [touched, run] = [known?.touched ?? 0, known?.wizard.running ?? null];
+    const [agent, card, checked, record, proposal, sites] = await Promise.all([
       ask("blueprint.open", { blueprint: which }),
       ask("blueprint.card", { blueprint: which }),
       ask("blueprint.validate", { blueprint: which }),
       tried === null ? null : ask("execution.inspect", { execution_id: tried }).catch(gone),
+      run === null ? null : ask("execution.inspect", { execution_id: run }).catch(gone),
       known?.seen === touched ? null : ask("deploy.list", {}),
     ]);
     if (which !== open || before !== stores || card.hash !== agent.hash || checked.hash !== agent.hash) return void refresh();
@@ -76,7 +79,9 @@ export function builder(): Builder {
       talk.record = record;
       if (tried !== null && record === null) begin();
     }
+    if (run !== null) form.wizard.hear(run, proposal);
     draw(form);
+    if (known === undefined && form.wizard.running !== null) void refresh(); // it began before this page was loaded again
   }
 
   /** A preview that this database does not know, such as one from before somebody emptied it. */
@@ -87,9 +92,18 @@ export function builder(): Builder {
 
   function built(agent: Blueprint, card: Card, checked: Checked, workspace: Workspace): Form {
     const changed = (part: Part): void => store(form, part);
+    const parts = partsOf(workspace, agent, changed);
+    const { blueprint, draft } = agent;
     const form: Form = {
-      agent, card, checked, websites: [], touched: 0, seen: 0,
-      name: new Part(name, agent, changed), parts: partsOf(workspace, agent, changed),
+      agent, card, checked, websites: [], touched: 0, seen: 0, name: new Part(name, agent, changed), parts,
+      wizard: new Wizard(blueprint, draft.instructions === "", parts, {
+        begin: async (text) => {
+          await stored(form); // what was just typed is part of what the proposal replaces
+          if (form === here()) draw(form); // from now on it keeps still
+          return (await act("wizard.from_description", { blueprint, text })).execution_id;
+        },
+        stop: (run) => act("execution.cancel", { execution_id: run }), attempt,
+      }),
       offer: h("details", { open: true }, h("summary", {}), terms(null, "Make the line for its pages", (chosen) => embed(form, chosen))),
     };
     forms.set(agent.blueprint, form);
@@ -99,22 +113,26 @@ export function builder(): Builder {
   function draw(form: Form): void {
     const all = [form.name, ...form.parts];
     all.forEach((part) => part.update(form.agent));
+    form.wizard.update(form.agent, there!);
     if ($("parts").children[0] !== form.parts[0]!.node) {
       $("called").replaceChildren(form.name.node);
+      $("wizard").replaceChildren(form.wizard.node);
       $("parts").replaceChildren(...form.parts.map((part) => part.node));
     }
+    $("parts").inert = form.wizard.busy; // or else somebody types where a proposal will appear
     $("draft").hidden = false;
     drawCard(form);
     drawWebsites(form);
     drawShelf(form);
     talk.draw();
-    if (created === form.agent.blueprint) form.parts[0]!.node.querySelector("textarea")?.focus();
+    if (created === form.agent.blueprint) form.wizard.focus();
     created = null;
   }
 
   /** Store one part of a form, after everything that is on its way already. */
   function store(form: Form, part: Part): void {
     const save = part.save(form.agent);
+    form.wizard.update(form.agent, there!); // it says which parts still wait for an answer
     drawCard(form); // from now on nobody can publish, until this is stored
     if (save === null) return;
     storing = storing.then(async () => {
@@ -123,6 +141,13 @@ export function builder(): Builder {
       stores++;
       void refresh();
     });
+  }
+
+  /** Wait until everything is stored that was just typed. If something waits for the person, this refuses to go on. */
+  async function stored(form: Form): Promise<void> {
+    for (let last: unknown = null; last !== storing; await storing) last = storing;
+    const waiting = [form.name, ...form.parts].find((part) => part.waiting);
+    if (waiting) throw new Refusal(`this is not stored yet: ${waiting.title}`);
   }
 
   // ----------------------------------------------------------------------- which agent
@@ -157,7 +182,7 @@ export function builder(): Builder {
     $("name-it").hidden = $("try-later").hidden = id !== null;
     $("try-it").hidden = id === null;
     $("draft").hidden = true; // until it is drawn
-    for (const place of ["called", "parts", "card", "sites", "offer"]) $(place).replaceChildren();
+    for (const place of ["called", "wizard", "parts", "card", "sites", "offer"]) $(place).replaceChildren();
     const form = here();
     if (form) form.touched++; // what stands there cost something since
     notice("");
@@ -215,7 +240,7 @@ export function builder(): Builder {
         ...(since ? list(`No longer, since version ${card.compared_with}:`, card.gone, "news") : []),
         ...(since && card.changed.length > 0 ? [small(`Changed since version ${card.compared_with}: ${card.changed.join(", ").replaceAll("_", " ")}.`)] : []),
         ...list("This stops it from running:", checked.problems, "trouble"), ...list("Good to know:", checked.warnings, "warning"),
-        ...(provider ? [h("p", { className: "who" }, "To store a key, run this in the terminal: ", h("code", { textContent: `uv run arrokothi key ${provider}` }))] : []),
+        ...(provider ? [needsKey(provider)] : []),
         ...publishing(form, place, waiting),
       );
       return place;
@@ -349,9 +374,7 @@ export function builder(): Builder {
     {
       begin: async (words) => {
         const form = here()!;
-        for (let last: unknown = null; last !== storing; await storing) last = storing; // what was just typed belongs to it
-        const waiting = [form.name, ...form.parts].find((part) => part.waiting);
-        if (waiting) throw new Refusal(`this is not stored yet: ${waiting.title}`);
+        await stored(form); // what was just typed belongs to it
         const { blueprint, hash, draft } = form.agent;
         const { execution_id: id } = await act("test.chat", { blueprint, hash, text: words });
         const visitors = draft.tools.filter((each) => each.approver === "visitor").map((each) => each.name);
