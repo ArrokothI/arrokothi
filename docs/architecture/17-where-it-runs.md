@@ -16,7 +16,7 @@ An **Execution Host** is a process that runs Runtime code. Chapters 10 and 11 ca
 | --- | --- | --- |
 | Kernel Worker | One process does both jobs | Several processes share the work |
 | Execution Host | The same process | A container for the agent |
-| Database | SQLite, one file | Postgres, on a server |
+| Database | A Postgres that ArrokothI starts and stops itself | A Postgres that runs on a server |
 | What the agent's code can reach | Everything the developer's account can reach | Only the Kernel, the model gateway and the data the team granted |
 | The services' keys | In the same process as the agent's code | In the [trusted adapters](04-publishing-the-report.md) and the gateway, outside the container |
 

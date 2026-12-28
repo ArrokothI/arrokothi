@@ -16,7 +16,7 @@ This page states the rules behind [chapter 16, Adapting a framework](../16-adapt
 | Connection | What the Kernel can manage | What the native system keeps |
 | --- | --- | --- |
 | One operation | The exact action around it | Its internal run, tools, context and recovery |
-| One managed native job | The enclosing Execution, its input and its result | Its session, its algorithm and what its checkpoints mean |
+| One managed native job | The enclosing Execution, its input and its result | Its session, its algorithm and how it saves its state |
 | Selected tools through the Kernel | The same, plus the action paths proven to go through the Kernel | Every other path, and native continuation |
 | ArrokothI's own agent loop | The same protocol, with optional helper libraries | Its algorithm and local state |
 
@@ -32,8 +32,8 @@ A support record names the versions it covers, and answers every row with a decl
 | --- | --- |
 | Identity | How Execution, Activation, native run and native session map to one another; who owns the account and any shared session |
 | Input | The exact native input and configuration; a stable name for each submission; what happens on a duplicate or a lost answer |
-| Progress | Inline, checkpoint or job; format and code versions; resources; retention; what happens when state is missing |
-| Recovery | For each phase: reattach, re-execute, same process only, or refuse; how a stale native writer is excluded; what a repeat costs |
+| Progress | Whether it holds the whole state, or names something kept elsewhere; format and code versions; resources; retention; what happens when state is missing |
+| Recovery | For each point at which work can stop, the answers to [the three questions](recovery.md#rules-for-a-drivers-recovery-contract), as far as they are known in advance; how a second run is kept apart from a first one that still goes on; what a repeat costs |
 | Actions | Direct, indirect, fallback and delegated paths; who actually holds each credential; which paths are proven to go through the Kernel |
 | Pauses and input | The native pause's identity; the one party that resumes it; expiry; a duplicate reply |
 | Output | What completion means; typed and invalid results; provisional output; who delivers it |
@@ -67,7 +67,7 @@ A support record names the versions it covers, and answers every row with a decl
 - A hook that runs after a tool has executed prevents nothing.
 - Nested tools, fallbacks, caches, delegation, terminals and code execution are inspected before the claim is made. Each is a path around the sequence.
 - A hook may reword a result for the model. It cannot change the recorded result: a failure in gentler words is still a failure.
-- A pause held only in a process's memory can continue only in that process, unless the native system offers durable suspension or safe replay. It is not a checkpoint.
+- A pause held only in a process's memory can continue only in that process, unless the native system offers durable suspension or safe replay. It is not saved state.
 - A Driver never serializes a live callback. It never blindly repeats a part of the work that is billed or that called tools.
 - No Effect is sent outside an Outcome while an Activation is unanswered.
 - If pausing at the call would damage the native behavior, the tool stays native and the Kernel governs an outer action, or the stronger claim is refused.

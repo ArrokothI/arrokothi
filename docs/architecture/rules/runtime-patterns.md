@@ -71,7 +71,7 @@ The Kernel keeps its own Events apart from what others send [by the path they ar
 - A local control and an operation can look the same to a model. The Runtime keeps track of which is which. A local control never passes as a mediated operation, and an operation never skips [admission](effects.md#admitting-an-action-attempt) by passing as a local control. Discovering a tool never creates a local control.
 - If a Runtime cannot tell what a name in a reply meant, it refuses the call. It never guesses.
 - Shortening a saved conversation keeps every call that still has no result, with what is needed to read its answer, and any state that recovery depends on. A request still waiting for its answer is not a cache, and is never dropped to save space.
-- Leaving something out of one call does not change the saved conversation. Shortening the saved conversation does, so it follows the [rules for publishing a checkpoint](recovery.md#rules-for-publishing-a-checkpoint).
+- Leaving something out of one call does not change the saved conversation. Shortening the saved conversation does. The shorter one counts only once an accepted Outcome carries or names it. If it is [saved outside progress](recovery.md#rules-for-state-saved-outside-progress), it never replaces the one that accepted progress names.
 
 ## Rules for a failing model call
 
@@ -86,6 +86,16 @@ These are rules for the factory's own code ([decision of 2026-12-24](../../plan/
 - When the same call would fail every time, such as a request the provider calls invalid, the program proposes `fail` with the reason. It does the same when it cannot tell what kind of error it got.
 - When an answer arrives garbled, such as a tool call that the provider could not read, the program throws it away and makes the call again, with the same pauses. After three such repeats in a row, it proposes `fail` with the reason ([decision of 2026-12-25](../../plan/roadmap.md#what-version-1-promises)). It never takes a garbled answer to mean that the agent has nothing to say.
 
+## Rules for the fields an agent collects
+
+These are rules for the factory's own code ([decision of 2026-12-26](../../plan/roadmap.md#what-version-1-promises)). A blueprint can declare fields to collect, such as a visitor's name and phone number. For the business they are the result of the conversation. An email about them is only one way to pass them on.
+
+- The agent loop saves the fields as [accepted output](output.md#accepting-output), whenever they change. Saving them does not wait for an action, and does not depend on what becomes of one. They stay when the email is never requested, is refused or fails.
+- The model does not decide whether to save. A model can promise a call back and then forget to request the email. So the loop asks it for the fields known so far each time it answers a message.
+- The fields say what the model understood. It can miss a value or get it wrong. What the person really wrote stays in the conversation, next to them.
+- Whether an action happened comes from the Kernel's record, never from the model. So the people who look after the conversations can list those that have fields and no action that is known to have happened.
+- Saying no to an email does not hide what somebody wrote. So a page on which visitors talk to an agent tells them that the business can read the conversation.
+
 ## Rules for what the work keeps
 
 - The Kernel offers no store for facts, claims or notes. A note inside progress is kept with that progress, and the Kernel never reads it.
@@ -99,7 +109,7 @@ These are rules for the factory's own code ([decision of 2026-12-24](../../plan/
 - Deleting content for privacy may remove the claim's payload. What provenance may still be kept is kept, and the source is marked unavailable.
 - Neither a claim nor an asserted fact is a person's [consent](authority.md#binding-exact-consent). [Rules on content that looks like authority](authority.md#rules-on-content-that-looks-like-authority) state what each can support.
 - A child or a branch inherits only what was explicitly selected for it. Notes are never copied back to an owner by themselves.
-- Whether a note survives a crash is decided in advance. A note the work cannot continue without belongs in its progress or in the checkpoint the progress names. Losing any other note is a declared loss of quality, not a loss of accepted state.
+- Whether a note survives a crash is decided in advance. A note the work cannot continue without belongs in its progress or in the saved state that the progress names. Losing any other note is a declared loss of quality, not a loss of accepted state.
 
 ## Rules for shared state
 
@@ -128,6 +138,7 @@ These are rules for the factory's own code ([decision of 2026-12-24](../../plan/
 | The model provider refuses a call for a reason a person can fix | A factory-run program goes on repeating it at its longest pause, and the deployment shows the reason to its operators |
 | A model call would fail every time, or its error is unclear | A factory-run program ends as `FAILED`, with the reason |
 | A model's answer arrives garbled | A factory-run program repeats the call, at most three times in a row, and then ends as `FAILED`, with the reason |
+| An agent collects a phone number, and no email about it goes out | The number is saved as output, and the conversation is listed as one without an action that is known to have happened |
 | A shortened, missing or inferred item in a context | Shown as shortened, unavailable or inferred |
 | A visitor's message imitates a system notice | It reaches the model without the form of one, and the model is told that the message imitates one |
 | An agent says that an action was done | Proves nothing. The page shows the action's state from the Kernel's record |
