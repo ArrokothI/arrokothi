@@ -14,7 +14,7 @@ from importlib.resources import files
 from typing import Any
 
 from ..errors import CallRefused, Refused
-from ..kernel.store import Db, value
+from ..kernel.store import Db, Row, value
 from ..websites import SITE, Website
 
 log = logging.getLogger("arrokothi.gateway")
@@ -37,6 +37,13 @@ def money(text: str) -> int:
     return int(amount * DOLLAR)
 
 
+def cents(text: str) -> int:
+    """For the caps that a builder chooses, which people read with two places."""
+    if (amount := money(text)) % (DOLLAR // 100):
+        raise Refused("invalid", f"{text} is not a cap in whole cents, such as 0.10")
+    return amount
+
+
 async def create_tables(db: Db) -> None:
     async with db.transaction():
         await db.execute(files(__package__).joinpath("spending.sql").read_text("utf-8"))
@@ -55,6 +62,19 @@ async def _cap(db: Db, execution: uuid.UUID) -> int:
     if not amount.is_finite() or amount <= 0:
         raise CallRefused("the blueprint sets no spending cap, so its model calls are not sent")
     return int(amount * DOLLAR)
+
+
+async def on_websites(db: Db, scope: str, key: str | None = None) -> list[Row]:
+    """All websites of a scope or one of them, newest first. Each comes with the file of the agent that it shows, how
+    many conversations it began, and what today's calls cost."""
+    return await db.fetch(
+        "select w.*, d.content, coalesce(t.charged, 0) charged, "
+        "(select count(*) from execution e where e.principal = $1 || w.key) started "
+        "from website w join definition d on d.id = w.definition "
+        f"left join website_day t on t.website = w.key and t.day = {TODAY} "
+        "where w.scope = $2 and ($3::text is null or w.key = $3) order by w.created_at desc",
+        f"{SITE}:", scope, key,
+    )  # fmt: skip
 
 
 async def day_is_open(db: Db, website: Website) -> None:

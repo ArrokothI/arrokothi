@@ -29,11 +29,10 @@ from fastapi import APIRouter
 from .errors import Refused
 from .kernel.consent import POWERS, Policy
 from .kernel.store import pool
-from .lab import HOME, OWNER, SCOPE, Lab
+from .lab import HOME, OWNER, SCOPE, VISITORS_PORT, Lab, visitors_address
 from .service import api, building, files, visitors
 from .service.door import Caller, behind_door, key_in
 
-VISITORS_PORT = 8001
 _SETTINGS: dict[str, Any] = {
     "log_level": "warning", "access_log": False, "server_header": False, "timeout_graceful_shutdown": 5,
     "lifespan": "off", "ws": "none",
@@ -152,9 +151,17 @@ def for_page(lab: Lab) -> Policy:
     return dataclasses.replace(lab.policy, name="page/1", powers=powers)
 
 
-def web(lab: Lab, connections: asyncpg.Pool, key: str, emails: EmailStandIn | None = None) -> Server:
+def web(
+    lab: Lab,
+    connections: asyncpg.Pool,
+    key: str,
+    emails: EmailStandIn | None = None,
+    visitors_port: int = VISITORS_PORT,
+) -> Server:
     """The whole web service: the functions, the page, what the demo adds, and the door in front of it all."""
-    on = building.Deployment(connections, lab.policy, defaults=lab.defaults)
+    on = building.Deployment(
+        connections, lab.policy, defaults=lab.defaults, has_key=lab.has_key, visitors=visitors_address(visitors_port)
+    )
     app, extra = building.create_app(on), APIRouter()
     open_paths = [files.add(extra, name) for name in files.FOR_OWNER]  # they hold no secret, so they need no key
     _about(extra, lab, emails)
@@ -181,7 +188,8 @@ async def _run(
 ) -> None:
     await lab.setup()
     async with pool(lab.dsn) as connections, pool(lab.dsn) as more:
-        servers = {web(lab, connections, key, emails): listener}
+        port = for_visitors.getsockname()[1] if for_visitors else VISITORS_PORT
+        servers = {web(lab, connections, key, emails, port): listener}
         if for_visitors is not None:
             servers[web_for_visitors(lab, more)] = for_visitors
         worker = lab.worker(every_agent=True)

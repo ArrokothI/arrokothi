@@ -40,9 +40,9 @@ def factory(b: Bench, db: Any = None) -> Factory:
     return Factory(db or b.db, b.policy, OWNER, SCOPE, b.defaults)
 
 
-async def lead_agent(f: Factory) -> dict[str, Any]:
+async def lead_agent(f: Factory, name: str = "Leads") -> dict[str, Any]:
     """An agent like the lab's, made only with the factory's functions."""
-    made = (await f.create("lead", "Leads"))["blueprint"]
+    made = (await f.create(name, name))["blueprint"]
     await f.set_instructions(made, ABOUT)
     await f.set_model(made, "claude-opus-5-6")  # which the stand-in plays
     await f.set_spending_cap(made, "1.00")
@@ -735,6 +735,7 @@ def test_the_factory_and_the_execution_layer_meet_in_few_places() -> None:
         "kernel.effects.check_use", "kernel.effects.contracts", "kernel.effects.declare_definition",
         "kernel.requests.create",
         "kernel.store.Db", "kernel.store.Row", "kernel.store.as_id",
+        "kernel.store.check_key", "kernel.store.remember", "kernel.store.stored_answer",
     }  # fmt: skip
     below = imported("kernel", "gateway", "agents", "adapters")
     assert below and not {name for name in below if name.startswith(("factory", "service"))}

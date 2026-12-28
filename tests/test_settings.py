@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import pwd
 import subprocess
 import sys
 from pathlib import Path
@@ -21,11 +22,15 @@ CLAUDE, FLASH = MODELS["claude"], MODELS["gemini"]
 
 
 @pytest.fixture(autouse=True)
-def empty_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    """No test sees, or overwrites, a key of the person who runs it."""
-    monkeypatch.setenv("HOME", str(tmp_path))
+def no_settings(monkeypatch: pytest.MonkeyPatch):
     for name in ("ARROKOTHI_MODEL", "ARROKOTHI_MODEL_KEY_FILE", "ARROKOTHI_MODEL_URL"):
         monkeypatch.delenv(name, raising=False)
+
+
+def test_no_test_reaches_the_keys_of_whoever_runs_it():
+    real = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    assert not lab.HOME.expanduser().is_relative_to(real / ".config")
+    assert [lab.Lab().has_key(provider) for provider in ("gemini", "claude")] == [False, False]
 
 
 def test_storing_the_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]):

@@ -29,11 +29,12 @@ def test_what_the_page_says() -> None:
 
 @needs_tools
 def test_the_built_page_belongs_to_its_source(tmp_path: Path) -> None:
-    run("npx", "tsc", "--outDir", tmp_path)
-    built = sorted(file.name for file in tmp_path.iterdir())
+    here = tmp_path / "built"
+    run("npx", "tsc", "--outDir", here)
+    built = sorted(file.name for file in here.iterdir())
     assert built == sorted(file.name for file in PAGE.glob("*.js"))
     for name in built:
-        assert (tmp_path / name).read_text() == (PAGE / name).read_text(), "run `npm run build` in web/"
+        assert (here / name).read_text() == (PAGE / name).read_text(), "run `npm run build` in web/"
 
 
 @needs_tools

@@ -1,10 +1,12 @@
-"""Put the agent on a website: the commands of `arrokothi website`. The factory's `deploy.embed` will take this over.
+"""Put the lab's own agent on a website: the commands of `arrokothi website`. An agent that somebody built on the page
+gets there with the factory's `deploy.embed` instead.
 
     arrokothi website add SITE... --message TEXT     make a key, and print the line for the website's code
     arrokothi website list                           the keys, their limits, and what each one spent today
     arrokothi website deploy KEY                     new conversations get the agent as it is now. Open ones keep theirs
     arrokothi website end KEY                        refuse every request with this key from now on
-    arrokothi website example                        show a made-up website with the chat on this computer
+    arrokothi website example                        show a made-up website with the chat on this computer. If you put
+                                                     an agent from the page on http://localhost:8002, it shows that one
 
 SITE is an address such as https://www.example.com. MESSAGE is what visitors read when the chat cannot go on, such as
 a number to call. The model is the one of --model or ARROKOTHI_MODEL, as for the other commands. With `deploy`, --yes
@@ -15,28 +17,25 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import html
 import json
-import os
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from typing import Any
 
 from . import websites
-from .agents.estimate import messages, one_message
+from .agents.estimate import covered
 from .errors import Refused
-from .gateway import spending
+from .factory import deploy
+from .factory.blueprints import Factory
 from .gateway.spending import DOLLAR, dollars, money
 from .kernel import consent, effects
 from .kernel.store import Db
-from .lab import OWNER, SCOPE, Lab
+from .lab import OWNER, SCOPE, Lab, visitors_address
 from .values import fingerprint
 
 LABEL = "Your message to the company"
-
-_MESSAGES = 6  # in a short conversation
-_FEW = 10
+NAME = "website-chat"  # of the lab's agent, as a website shows it
 
 EXAMPLE = "http://localhost:8002"
 
@@ -49,37 +48,18 @@ def blueprint(lab: Lab, yes: str, cap: int) -> tuple[str, dict[str, Any]]:
     }
     if lab.model:
         content["spending_cap_usd"] = str(Decimal(cap) / DOLLAR)
-    return f"website-chat@{fingerprint(content)[:12]}", content
+    return f"{NAME}@{fingerprint(content)[:12]}", content
 
 
 def estimate(content: dict[str, Any], day: int) -> list[str]:
     """How far the limits go with the blueprint's model, and a warning if that is not far."""
-    if "model" not in content:
-        return ["This agent follows a script and calls no model, so it costs nothing."]
-    name, cap, (most, real) = content["model"]["name"], money(content["spending_cap_usd"]), one_message(content)
-    chats = day // (_MESSAGES * real)
-    said = [
-        f"With {name}, {dollars(cap, 2)} covers about {messages(content)} messages of a visitor in one conversation, "
-        f"and {dollars(day, 2)} about {chats} short conversations a day. These are estimates."
-    ]
-    if messages(content) < _FEW:
-        enough = dollars(most + 20 * real, 2)
-        said.append(
-            f"WARNING: {dollars(cap, 2)} is too little for a conversation with {name}. It would end after very few "
-            f"messages. About {enough} covers 20 (--a-conversation), or choose a smaller model (--model)."
-        )
-    if chats < _FEW:
-        enough = dollars(2 * _FEW * _MESSAGES * real, 2)
-        said.append(
-            f"WARNING: {dollars(day, 2)} a day is too little for {name}. New visitors would soon be refused until the "
-            f"next day. About {enough} covers {2 * _FEW} short conversations (--a-day)."
-        )
-    return said
+    said, warnings = covered(content, day)
+    change = ["You can name more with --a-conversation and --a-day, or a smaller model with --model."]
+    return [said, *(f"WARNING: {warning}" for warning in warnings), *(change if warnings else [])]
 
 
 def snippet(key: str) -> str:
-    address = os.environ.get("ARROKOTHI_VISITORS_ADDRESS", "http://127.0.0.1:8001").rstrip("/")
-    return f'<script src="{html.escape(address)}/widget.js" data-key="{html.escape(key)}" async></script>'
+    return websites.snippet(visitors_address(), key)
 
 
 def main(args: argparse.Namespace) -> None:
@@ -127,7 +107,7 @@ async def run(lab: Lab, args: argparse.Namespace) -> str:
             case "add":
                 return await _add(lab, db, args)
             case "list":
-                return await _list(db)
+                return await _list(lab, db)
             case "deploy":
                 return await _deploy(lab, db, args)
             case "example":
@@ -146,10 +126,14 @@ def _who(yes: str) -> str:
 async def _deploy(lab: Lab, db: Db, args: argparse.Namespace) -> str:
     """Whoever says yes now goes on doing so, unless the command says otherwise. The same for a conversation's money."""
     row = await db.fetchrow(
-        "select w.day_cap, d.content from website w join definition d on d.id = w.definition where w.key = $1", args.key
+        "select w.day_cap, w.definition, d.content from website w join definition d on d.id = w.definition "
+        "where w.key = $1",
+        args.key,
     )
     if row is None:
         raise Refused("not_found", f"no website uses the key {args.key}")
+    if not row["definition"].startswith(f"{NAME}@"):
+        raise Refused("invalid", "this website shows an agent that was built on the page. Give it a new version there")
     before = json.loads(row["content"])
     yes = args.yes or ("visitor" if before["operations"][0].get("approver") == consent.VISITOR else "owner")
     name, content = blueprint(lab, yes, money(args.a_conversation or before.get("spending_cap_usd", "0.10")))
@@ -182,14 +166,19 @@ async def _add(lab: Lab, db: Db, args: argparse.Namespace) -> str:
 
 
 async def _example(lab: Lab, db: Db, args: argparse.Namespace) -> str:
-    """The key of the made-up website: the same one each time, with the agent as it is now."""
+    """The key of the made-up website: the same one each time, with the lab's agent as it is now. If somebody has put
+    an agent from the page there since, it is that one's key."""
+    query = "select key, definition from website where $1 = any(sites) and ended_at is null order by created_at desc"
+    there = await db.fetchrow(query, EXAMPLE)
+    if there is not None and not there["definition"].startswith(f"{NAME}@"):
+        print("It shows the agent that was put on this address on the page.")
+        return there["key"]
     name, content = blueprint(lab, args.yes, money(args.a_conversation))
     await effects.declare_definition(db, name, content)
     print(*estimate(content, DOLLAR), sep="\n")
-    query = "select key from website where sites = $1 and ended_at is null order by created_at desc limit 1"
-    if (key := await db.fetchval(query, [EXAMPLE])) is not None:
-        await websites.deploy(db, key, name)
-        return key
+    if there is not None:
+        await websites.deploy(db, there["key"], name)
+        return there["key"]
     new = await websites.add(
         db, scope=SCOPE, sites=[EXAMPLE], definition=name, day_cap=DOLLAR, hard_stop=2 * DOLLAR, an_hour=30,
         a_minute=10, message="Please call us: 555-0100",
@@ -197,20 +186,16 @@ async def _example(lab: Lab, db: Db, args: argparse.Namespace) -> str:
     return new.key
 
 
-async def _list(db: Db) -> str:
-    rows = await db.fetch(
-        "select w.*, coalesce(d.charged, 0) charged, "
-        "(select count(*) from execution e where e.principal = $1 || w.key) started "
-        f"from website w left join website_day d on d.website = w.key and d.day = {spending.TODAY} "
-        "order by w.created_at",
-        f"{websites.SITE}:",
-    )
+async def _list(lab: Lab, db: Db) -> str:
+    def agent(site: dict[str, Any]) -> str:
+        return f"{site['name']}, version {site['version']}" if site["blueprint"] else site["definition"]
+
     return (
         "\n\n".join(
-            f"{row['key']}  {', '.join(row['sites'])}{'  (no longer used)' if row['ended_at'] else ''}\n"
-            f"  {row['definition']}, {row['started']} conversations, {dollars(row['charged'])} of "
-            f"{dollars(row['day_cap'], 2)} spent today"
-            for row in rows
+            f"{site['key']}  {', '.join(site['sites'])}{'  (no longer used)' if site['ended_at'] else ''}\n"
+            f"  {agent(site)}, {site['conversations']} conversations, ${site['today_usd']} of ${site['a_day_usd']} "
+            "spent today"
+            for site in await deploy.listed(Factory(db, lab.policy, OWNER, SCOPE, lab.defaults))
         )
         or "No website has a key yet."
     )

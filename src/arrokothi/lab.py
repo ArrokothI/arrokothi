@@ -73,6 +73,7 @@ from .worker import Program, Worker
 
 HOME = Path("~/.config/arrokothi")
 IN_DOCKER = "postgresql://postgres:dev@127.0.0.1:54330"  # what the Docker command in README.md starts
+VISITORS_PORT = 8001
 VISITOR, OWNER, SCOPE = "website", "business-owner", "leads"
 ACCOUNT, RECIPIENT = "leads-mailbox", "owner@example.test"
 INSTRUCTIONS = """You are the assistant on a small company's website. You talk with a visitor.
@@ -95,6 +96,11 @@ FIELDS = [
     {"name": "Phone number", "type": "text", "required": True},
     {"name": "What they need", "type": "text", "required": True, "hint": 'In a few words, such as "a new website".'},
 ]
+
+
+def visitors_address(port: int = VISITORS_PORT) -> str:
+    """Where a visitor's browser reaches this program. Without the setting, only one on this computer does."""
+    return os.environ.get("ARROKOTHI_VISITORS_ADDRESS", f"http://127.0.0.1:{port}").rstrip("/")
 
 
 class Lab:
@@ -202,6 +208,11 @@ class Lab:
     def key_file(self, provider: str) -> Path:
         own = self.setting("ARROKOTHI_MODEL_KEY_FILE", provider)
         return Path(own or HOME / f"{provider}.key").expanduser()
+
+    def has_key(self, provider: str) -> bool:
+        """Whether a key is stored. This does not read it."""
+        place = self.key_file(provider)
+        return place.is_file() and place.stat().st_size > 0
 
     def store_key(self, provider: str, key: str) -> dict:
         """Keep a model provider's key in a file that only this user can read."""

@@ -24,6 +24,13 @@ if "ARROKOTHI_TEST_SERVER" not in os.environ and sys.platform == "darwin":
 SERVER = os.environ.setdefault("ARROKOTHI_TEST_SERVER", IN_DOCKER)
 
 
+@pytest.fixture(autouse=True)
+def empty_home(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """No test in this folder sees, or overwrites, a key of the person who runs it."""
+    if request.path.parent == Path(__file__).parent:
+        monkeypatch.setenv("HOME", str(tmp_path))
+
+
 async def admin(sql: str) -> None:
     db = await asyncpg.connect(f"{SERVER}/postgres")
     try:

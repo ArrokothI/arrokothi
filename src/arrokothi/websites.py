@@ -7,7 +7,9 @@ everybody can read it in the website's code. So it can only start conversations 
 from __future__ import annotations
 
 import base64
+import dataclasses
 import hmac
+import html
 import re
 import secrets
 from collections.abc import Sequence
@@ -79,22 +81,43 @@ def as_site(address: str) -> str:
     return f"{parts.scheme}://{host}{port}"
 
 
+def snippet(address: str, key: str) -> str:
+    """The line for the website's pages. The address is where visitors reach this program."""
+    return f'<script src="{html.escape(address)}/widget.js" data-key="{html.escape(key)}" async></script>'
+
+
+def new_key() -> str:
+    return secrets.token_urlsafe(16)
+
+
+def _checked(website: Website) -> Website:
+    if not website.sites:
+        raise Refused("invalid", "name at least one website")
+    if not 0 < min(website.an_hour, website.a_minute, website.day_cap, website.patience):
+        raise Refused("invalid", "a limit has to be more than nothing")
+    if max(website.an_hour, website.a_minute, website.patience) > 1_000_000:
+        raise Refused("invalid", "a limit of more than a million limits nothing")
+    if website.hard_stop < website.day_cap:
+        raise Refused("invalid", "the hard stop cannot be less than the cap for the day")
+    if not 0 < len(message := website.message.strip()) <= 500:
+        raise Refused(
+            "invalid",
+            "write what a visitor reads when the chat cannot go on, such as a number to call, in up to 500 characters",
+        )
+    sites = tuple(dict.fromkeys(as_site(site) for site in website.sites))
+    return dataclasses.replace(website, sites=sites, message=message)
+
+
 async def add(
     db: Db, *, scope: str, sites: Sequence[str], definition: str, day_cap: int, hard_stop: int, an_hour: int,
-    a_minute: int, message: str, patience: int = 30,
+    a_minute: int, message: str, patience: int = 30, key: str | None = None,
 ) -> Website:  # fmt: skip
     """Make a publishable key for one blueprint and the websites that may show it."""
-    if not sites:
-        raise Refused("invalid", "name at least one website")
-    if min(an_hour, a_minute, day_cap, patience) <= 0:
-        raise Refused("invalid", "a limit has to be more than nothing")
-    if hard_stop < day_cap:
-        raise Refused("invalid", "the hard stop cannot be less than the cap for the day")
-    if not message.strip():
-        raise Refused("invalid", "write what a visitor reads when the chat cannot go on, such as a number to call")
-    new = Website(
-        secrets.token_urlsafe(16), scope, tuple(dict.fromkeys(as_site(site) for site in sites)), definition,
-        an_hour, a_minute, day_cap, hard_stop, message.strip(), secrets.token_bytes(32), patience,
+    new = _checked(
+        Website(
+            key or new_key(), scope, tuple(sites), definition, an_hour, a_minute, day_cap, hard_stop, message,
+            secrets.token_bytes(32), patience,
+        )
     )  # fmt: skip
     await db.execute(
         "insert into website "
@@ -121,17 +144,28 @@ async def find(db: Db, key: str, site: str) -> Website:
     return _as_website(row)
 
 
+async def change(db: Db, key: str, **new: Any) -> None:
+    """Change what a key shows or allows, from the next request on. An open conversation keeps its blueprint version."""
+    async with db.transaction():
+        row = await db.fetchrow("select * from website where key = $1 and ended_at is null for update", key)
+        if row is None:
+            raise Refused("not_found", f"no website uses the key {key}")
+        website = _checked(dataclasses.replace(_as_website(row), **new))
+        await db.execute(
+            "update website set sites = $2, definition = $3, an_hour = $4, a_minute = $5, day_cap = $6, "
+            "hard_stop = $7, message = $8, patience = $9 where key = $1",
+            key, list(website.sites), website.definition, website.an_hour, website.a_minute, website.day_cap,
+            website.hard_stop, website.message, website.patience,
+        )  # fmt: skip
+
+
 async def deploy(db: Db, key: str, definition: str) -> None:
     """New conversations start with this blueprint version from now on. Open ones keep theirs."""
-    await _change(db, key, "definition = $2", definition)
+    await change(db, key, definition=definition)
 
 
 async def end(db: Db, key: str) -> None:
     """Refuse every request with this key from now on, also those of open conversations."""
-    await _change(db, key, "ended_at = now()")
-
-
-async def _change(db: Db, key: str, change: str, *values: Any) -> None:
-    query = f"update website set {change} where key = $1 and ended_at is null returning true"
-    if not await db.fetchval(query, key, *values):
+    ended = "update website set ended_at = now() where key = $1 and ended_at is null returning true"
+    if not await db.fetchval(ended, key):
         raise Refused("not_found", f"no website uses the key {key}")

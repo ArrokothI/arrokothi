@@ -5,13 +5,15 @@ As in `api.py`, a function's route is its name, and this file decides nothing. W
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from pydantic import BaseModel, Field
 
-from ..factory import blueprints
+from .. import websites
+from ..factory import blueprints, deploy
 from ..factory.blueprints import NOBODY, Factory
 from . import api
 from .api import Ask, At, Created, Here, Key, StrictRoute, function
@@ -19,13 +21,16 @@ from .api import Ask, At, Created, Here, Key, StrictRoute, function
 
 @dataclass(kw_only=True)
 class Deployment(api.Deployment):
-    """What the owner's service works on: also what a new blueprint begins with."""
+    """What the owner's service works on: also what a builder needs to know about this deployment."""
 
     defaults: blueprints.Defaults
+    has_key: Callable[[str], bool]  # whether the key of a provider of models is stored
+    visitors: str  # the address of the visitors' entry, as a visitor's browser reaches it
 
 
 async def _factory(request: Request, here: Here) -> Factory:
-    return Factory(here.db, here.policy, here.caller.name, here.caller.scope, request.app.state.on.defaults)
+    on = request.app.state.on
+    return Factory(here.db, here.policy, here.caller.name, here.caller.scope, on.defaults, on.has_key)
 
 
 Work = Annotated[Factory, Depends(_factory)]
@@ -122,6 +127,37 @@ class Chat(Which):
     text: str = Field(min_length=1, description="The first message of the person who plays the visitor.")
 
 
+class Embed(Which):
+    request_key: Key
+    version: int = Field(description="Which new conversations start with from now on. Open ones keep theirs.")
+    key: str | None = Field(
+        default=None,
+        description="Of a website that shows this agent already. Then this changes what is named here, and nothing "
+        "else. Without it, this makes a new key.",
+    )
+    sites: list[str] | None = Field(
+        default=None,
+        description="Which websites may show the chat, each as an address such as https://www.example.com.",
+    )
+    message: str | None = Field(
+        default=None, description="What a visitor reads when the chat cannot go on, such as a number to call."
+    )
+    patience_seconds: int | None = Field(
+        default=None, description="How long a visitor waits for an answer until they read the message."
+    )
+    an_hour: int | None = Field(default=None, description="How many new conversations may start in an hour.")
+    a_day_usd: Usd | None = Field(
+        default=None, description="After so much for model calls, no new ones start that day."
+    )
+    hard_stop_usd: Usd | None = Field(
+        default=None, description="After so much, the open ones stop too. For a new key it is twice the cap for a day."
+    )
+
+
+class End(Ask):
+    key: str
+
+
 # ------------------------------------------------------------------ what comes out
 
 
@@ -134,6 +170,7 @@ class Model(BaseModel):
 class ModelOffer(BaseModel):
     name: str
     provider: str
+    key_stored: bool = Field(description="Whether there is a key for this provider. Without one, no model answers.")
 
 
 Touches = Literal["acts outside", "reads outside", "stays inside"]
@@ -147,9 +184,14 @@ class ToolOffer(BaseModel):
 
 
 class Defaults(BaseModel):
+    """What a new draft begins with, and the limits of a new website."""
+
     model: Model
     approver: str
     spending_cap_usd: Usd
+    an_hour: int
+    a_day_usd: Usd
+    patience_seconds: int
 
 
 class Workspace(BaseModel):
@@ -247,6 +289,33 @@ class Difference(BaseModel):
 class Versions(BaseModel):
     versions: list[Version]
     difference: list[Difference] | None
+
+
+class Website(BaseModel):
+    """A publishable key: the agent that it shows, and its limits. The key is no secret."""
+
+    key: str
+    snippet: str = Field(description="The line for the website's pages, at the end of each one.")
+    sites: list[str]
+    blueprint: str | None = Field(description="Null for an agent that was not built here.")
+    name: str | None
+    version: int | None
+    definition: str
+    message: str
+    patience_seconds: int
+    an_hour: int
+    a_day_usd: Usd
+    hard_stop_usd: Usd
+    today_usd: str = Field(description="What today's model calls cost so far. A day starts at 00:00 UTC.")
+    conversations: int = Field(description="That it has started since it exists.")
+    covers: str = Field(description="How far the money goes with this agent's model, about.")
+    warnings: list[str]
+    created_at: At
+    ended_at: At | None = Field(description="Since then, every request with this key is refused.")
+
+
+class Websites(BaseModel):
+    websites: list[Website]
 
 
 # ------------------------------------------------------------------------ the functions
@@ -365,6 +434,35 @@ async def chat(work: Work, ask: Chat) -> Any:
     whoever decides it later: give it with `approval.decide`.
     """
     return await work.chat(ask.blueprint, ask.hash, ask.request_key, ask.text)
+
+
+def _with_line(request: Request, website: dict[str, Any]) -> dict[str, Any]:
+    return website | {"snippet": websites.snippet(request.app.state.on.visitors, website["key"])}
+
+
+@function("deploy.embed", on=router, response_model=Website)
+async def embed(request: Request, work: Work, ask: Embed) -> Any:
+    """Let websites show a published version in a chat window, and return the line for their pages. With the key of one
+    that shows this agent already, change its version or its limits."""
+    return _with_line(
+        request,
+        await deploy.embed(
+            work, ask.request_key, ask.blueprint, ask.version, key=ask.key, sites=ask.sites, message=ask.message,
+            patience=ask.patience_seconds, an_hour=ask.an_hour, a_day=ask.a_day_usd, hard_stop=ask.hard_stop_usd,
+        ),
+    )  # fmt: skip
+
+
+@function("deploy.list", on=router, response_model=Websites)
+async def list_websites(request: Request, work: Work, _: Nothing = Nothing()) -> Any:  # noqa: B008
+    """List the keys of all websites, newest first, with what each one shows, allows, and cost today."""
+    return {"websites": [_with_line(request, website) for website in await deploy.listed(work)]}
+
+
+@function("deploy.end", on=router, response_model=Website)
+async def end(request: Request, work: Work, ask: End) -> Any:
+    """Refuse every request with this key from now on, also those of open conversations."""
+    return _with_line(request, await deploy.end(work, ask.key))
 
 
 def create_app(on: Deployment) -> FastAPI:

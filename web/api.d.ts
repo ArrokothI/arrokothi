@@ -552,6 +552,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/deploy.embed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Embed
+         * @description Let websites show a published version in a chat window, and return the line for their pages. With the key of one
+         *     that shows this agent already, change its version or its limits.
+         */
+        post: operations["deploy.embed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/deploy.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List Websites
+         * @description List the keys of all websites, newest first, with what each one shows, allows, and cost today.
+         */
+        post: operations["deploy.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/deploy.end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End
+         * @description Refuse every request with this key from now on, also those of open conversations.
+         */
+        post: operations["deploy.end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -894,7 +955,10 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** Defaults */
+        /**
+         * Defaults
+         * @description What a new draft begins with, and the limits of a new website.
+         */
         Defaults: {
             model: components["schemas"]["Model"];
             /** Approver */
@@ -904,6 +968,15 @@ export interface components {
              * @description Dollars and whole cents, such as "0.10".
              */
             spending_cap_usd: string;
+            /** An Hour */
+            an_hour: number;
+            /**
+             * A Day Usd
+             * @description Dollars and whole cents, such as "0.10".
+             */
+            a_day_usd: string;
+            /** Patience Seconds */
+            patience_seconds: number;
         };
         /**
          * Detail
@@ -967,6 +1040,61 @@ export interface components {
              * @description Dollars and whole cents, such as "0.10".
              */
             spending_cap_usd: string;
+        };
+        /** Embed */
+        Embed: {
+            /** Blueprint */
+            blueprint: string;
+            /**
+             * Request Key
+             * @description Chosen by the caller. A repeat gets the first answer.
+             */
+            request_key: string;
+            /**
+             * Version
+             * @description Which new conversations start with from now on. Open ones keep theirs.
+             */
+            version: number;
+            /**
+             * Key
+             * @description Of a website that shows this agent already. Then this changes what is named here, and nothing else. Without it, this makes a new key.
+             */
+            key?: string | null;
+            /**
+             * Sites
+             * @description Which websites may show the chat, each as an address such as https://www.example.com.
+             */
+            sites?: string[] | null;
+            /**
+             * Message
+             * @description What a visitor reads when the chat cannot go on, such as a number to call.
+             */
+            message?: string | null;
+            /**
+             * Patience Seconds
+             * @description How long a visitor waits for an answer until they read the message.
+             */
+            patience_seconds?: number | null;
+            /**
+             * An Hour
+             * @description How many new conversations may start in an hour.
+             */
+            an_hour?: number | null;
+            /**
+             * A Day Usd
+             * @description After so much for model calls, no new ones start that day.
+             */
+            a_day_usd?: string | null;
+            /**
+             * Hard Stop Usd
+             * @description After so much, the open ones stop too. For a new key it is twice the cap for a day.
+             */
+            hard_stop_usd?: string | null;
+        };
+        /** End */
+        End: {
+            /** Key */
+            key: string;
         };
         /** Event */
         Event: {
@@ -1195,6 +1323,11 @@ export interface components {
             name: string;
             /** Provider */
             provider: string;
+            /**
+             * Key Stored
+             * @description Whether there is a key for this provider. Without one, no model answers.
+             */
+            key_stored: boolean;
         };
         /** ModelTrouble */
         ModelTrouble: {
@@ -1539,6 +1672,80 @@ export interface components {
             inputs: string[];
             /** Actions */
             actions: string[];
+        };
+        /**
+         * Website
+         * @description A publishable key: the agent that it shows, and its limits. The key is no secret.
+         */
+        Website: {
+            /** Key */
+            key: string;
+            /**
+             * Snippet
+             * @description The line for the website's pages, at the end of each one.
+             */
+            snippet: string;
+            /** Sites */
+            sites: string[];
+            /**
+             * Blueprint
+             * @description Null for an agent that was not built here.
+             */
+            blueprint: string | null;
+            /** Name */
+            name: string | null;
+            /** Version */
+            version: number | null;
+            /** Definition */
+            definition: string;
+            /** Message */
+            message: string;
+            /** Patience Seconds */
+            patience_seconds: number;
+            /** An Hour */
+            an_hour: number;
+            /**
+             * A Day Usd
+             * @description Dollars and whole cents, such as "0.10".
+             */
+            a_day_usd: string;
+            /**
+             * Hard Stop Usd
+             * @description Dollars and whole cents, such as "0.10".
+             */
+            hard_stop_usd: string;
+            /**
+             * Today Usd
+             * @description What today's model calls cost so far. A day starts at 00:00 UTC.
+             */
+            today_usd: string;
+            /**
+             * Conversations
+             * @description That it has started since it exists.
+             */
+            conversations: number;
+            /**
+             * Covers
+             * @description How far the money goes with this agent's model, about.
+             */
+            covers: string;
+            /** Warnings */
+            warnings: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Ended At
+             * @description Since then, every request with this key is refused.
+             */
+            ended_at: string | null;
+        };
+        /** Websites */
+        Websites: {
+            /** Websites */
+            websites: components["schemas"]["Website"][];
         };
         /** Which */
         Which: {
@@ -4113,6 +4320,294 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "deploy.embed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Embed"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Website"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "deploy.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Nothing"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Websites"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "deploy.end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["End"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Website"];
                 };
             };
             /** @description Unauthorized */

@@ -10,15 +10,15 @@ import contextlib
 import json
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib.resources import files
 from typing import Any
 
 from ..agents import fields as details
-from ..agents.estimate import messages, one_message
+from ..agents.estimate import FEW, messages, one_message
 from ..errors import Refused
 from ..gateway.prices import MODELS
-from ..gateway.spending import dollars, money
+from ..gateway.spending import cents, dollars
 from ..kernel.consent import ACTS, STAYS, Policy, approvers, kind, whose_yes
 from ..kernel.effects import check_use, contracts, declare_definition
 from ..kernel.requests import create as create_execution
@@ -29,17 +29,21 @@ from . import card, program
 NOBODY = "nobody"  # in the place of an approver: the agent may act without asking
 MAX_NAME, MAX_TEXT = 100, 50_000
 MAX_GREETING, MAX_QUESTIONS, MAX_QUESTION = 500, 4, 100
-CENT = 10**7
-FEW = 10  # messages in one conversation
 
 
 @dataclass(frozen=True)
 class Defaults:
-    """What a new blueprint begins with, as long as the builder chooses nothing else. The deployment sets it."""
+    """What a new blueprint begins with, and then a website that shows it, as long as the builder chooses nothing else.
+    The deployment sets it."""
 
     model: str
     approver: str  # whose yes a tool needs
     spending_cap_usd: str = "0.10"  # for the model calls of one conversation
+
+    an_hour: int = 30  # new conversations
+    a_minute: int = 10  # messages and decisions, in one conversation
+    a_day_usd: str = "1.00"  # then no new conversations start. At twice of that, the open ones stop too
+    patience_seconds: int = 30  # without an answer, until the visitor reads the builder's message
 
 
 async def create_tables(db: Db) -> None:
@@ -69,13 +73,18 @@ class Factory:
     caller: str
     scope: str
     defaults: Defaults
+    has_key: Callable[[str], bool] = field(default=lambda provider: True)  # whether a provider's key is stored here
 
     # ------------------------------------------------------------------ finding a blueprint
 
     async def workspace(self) -> dict[str, Any]:
         """What there is to choose from."""
+        stored = {provider: self.has_key(provider) for provider in set(MODELS.values())}
         return {
-            "models": [{"name": name, "provider": provider} for name, provider in MODELS.items()],
+            "models": [
+                {"name": name, "provider": provider, "key_stored": stored[provider]}
+                for name, provider in MODELS.items()
+            ],
             "tools": [
                 {"name": tool["name"], "version": tool["version"], "input": tool["input"], "touches": kind(tool)}
                 for tool in await contracts(self.db, self.policy.operations.get(self.scope, ()))
@@ -85,6 +94,9 @@ class Factory:
                 "model": program.model(self.defaults.model),
                 "approver": self.defaults.approver,
                 "spending_cap_usd": self.defaults.spending_cap_usd,
+                "an_hour": self.defaults.an_hour,
+                "a_day_usd": self.defaults.a_day_usd,
+                "patience_seconds": self.defaults.patience_seconds,
             },
         }
 
@@ -118,6 +130,19 @@ class Factory:
         if (row := await self._version(blueprint, number)) is None:
             raise Refused("not_found", f"there is no version {number}")
         return row
+
+    async def version(self, blueprint: str, number: int) -> dict[str, Any]:
+        """One version, without its content."""
+        return _published(await self._this_version((await self._find(blueprint))["id"], number))
+
+    async def published(self) -> list[dict[str, Any]]:
+        """The versions of all blueprints, each with the name that the blueprint has now. If two versions of one are
+        the same, the last one stands for both."""
+        rows = await self.db.fetch(
+            "select distinct on (v.blueprint, v.hash) v.*, b.name from blueprint_version v "
+            "join blueprint b on b.id = v.blueprint order by v.blueprint, v.hash, v.number desc"
+        )
+        return [_published(row) | {"blueprint": str(row["blueprint"]), "name": row["name"]} for row in rows]
 
     # -------------------------------------------------------------------- changing a draft
 
@@ -164,10 +189,8 @@ class Factory:
 
     async def set_spending_cap(self, blueprint: str, usd: str) -> dict[str, Any]:
         """The most that the model calls of one conversation may cost."""
-        amount = money(usd)
-        if amount % CENT:
-            raise Refused("invalid", "a spending cap has whole cents, such as 0.10")
-        return await self._change(blueprint, lambda draft: {"spending_cap_usd": dollars(amount, 2)[1:]})
+        amount = dollars(cents(usd), 2)[1:]
+        return await self._change(blueprint, lambda draft: {"spending_cap_usd": amount})
 
     async def set_fields(self, blueprint: str, fields: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         wanted = [dict(field) for field in fields]
@@ -254,6 +277,8 @@ class Factory:
                 warnings.append(f"With {name}, {cap} covers only about {some} messages of a visitor. {enough}")
             else:
                 problems.append(f"With {name}, {cap} does not cover one answer. {enough}")
+        if name in MODELS and not self.has_key(MODELS[name]):
+            warnings.append(f"No key for {MODELS[name]} is stored here. Until there is one, {name} gives no answer.")
         return problems, warnings
 
     def _whose_yes(self, use: Mapping[str, Any]) -> str | None:
