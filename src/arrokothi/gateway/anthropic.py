@@ -44,7 +44,7 @@ class Gateway(base.Gateway):
         # as a new version of a program can change them. The library then goes on without that thinking, but its
         # version 2.83.0 does not know this about the 5.6 models.
         # https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks
-        profile = AnthropicModelProfile(anthropic_binds_thinking_blocks=True)
+        profile = AnthropicModelProfile(anthropic_binds_thinking_blocks=True, default_structured_output_mode="native")
         if name.startswith("claude-sonnet-5-6"):
             # A Sonnet gets system notices inside the user's turn. This marks the real ones, as for Sonnet 5.5.
             profile["needs_sealed_system_blocks"] = True

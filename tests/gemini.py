@@ -89,7 +89,9 @@ def request(path: str, body: dict) -> dict:
     level = settings.get("thinkingConfig", {}).get("thinking_level")
     output = {"effort": level.lower()} if level else {}
     if settings.get("responseMimeType") == "application/json":
-        output["format"] = {"type": "json_schema", "schema": settings["responseJsonSchema"]}
+        assert "responseJsonSchema" not in settings  # it breaks special letters (gateway/google.py)
+        told = body["systemInstruction"]["parts"][-1]["text"]
+        output["format"] = {"type": "json_schema", "schema": json.loads(told[told.index("{") : told.rindex("}") + 1])}
     return {
         "model": path.removeprefix("/v1beta/models/").removesuffix(":generateContent"),
         "max_tokens": settings["maxOutputTokens"],

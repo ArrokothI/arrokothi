@@ -15,7 +15,7 @@ from ..errors import Refused
 from ..values import misfit, read
 
 TYPES = {"text": "string", "number": "number", "yes_no": "boolean"}
-MOST = 20
+MOST = 16  # with more fields that can be null, Claude's API refuses the form
 TOKENS = 2000  # of a filled-in form, the model's thinking included
 
 _FIELD = {

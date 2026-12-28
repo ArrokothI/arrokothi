@@ -222,7 +222,7 @@ After a change of a web service, `npm run types` makes the pages' types again. `
 | [gateway/spending.py](gateway/spending.py) | The spending cap of an Execution, and a website's money for the day |
 | [gateway/prices.py](gateway/prices.py) | The price list: every model that may be called |
 | [gateway/base.py](gateway/base.py) | The way out to a provider: charge, add the key, send, correct the charge |
-| [gateway/anthropic.py](gateway/anthropic.py), [gateway/google.py](gateway/google.py) | What differs for Claude and for Gemini: the requests that have a known price, and what an answer cost |
+| [gateway/anthropic.py](gateway/anthropic.py), [gateway/google.py](gateway/google.py) | What differs for Claude and for Gemini: the requests that have a known price, what an answer cost, and how a model is asked to fill in a form |
 | [lab.py](lab.py) | The terminal demo |
 | [deploy/](../../deploy/) | The guide, and what a server needs: the files for systemd and nginx |
 
@@ -305,7 +305,7 @@ With a real model:
 - The cap counts what the price list in the code says. A Claude workspace that allows only inference in the US pays 10% more. A Gemini call counts at the price of the paid tier even when it was free, because the answer does not say which tier it came from.
 - An agent hears what became of its request, but not the reason or your note: a visitor could get it to repeat them. Both stand on the owner's page.
 - A model can say something untrue. It can say that a request was passed on while it still waits for a yes. Nothing is sent without the yes, whatever the model says. It can also promise a call back and forget to write the email. Once it has all the details, the program reminds it, once. If no email comes of that either, the saved details bring the visitor to the inbox. Small models err more often. Gemini 3.5 Flash-Lite forgot the email in 3 of 12 of our conversations, and in 2 of 46 since we let it think more. When we replayed one of these two, the reminder brought the email 6 times out of 6. Look through the conversations on the owner's page before you rely on an agent.
-- The saved details are what a model understood, so they can be wrong or incomplete. What the visitor wrote is in the conversation.
+- The saved details are what a model understood, so they can be wrong or incomplete. What the visitor wrote is in the conversation. An agent can ask for at most 16 details, because Claude's API takes no longer form.
 - When a visitor leaves something new after an email went out, the inbox shows the conversation until another email goes out or you press Done. If the details take over five seconds longer than the answer, they are saved after the email that already contains them. Then the inbox shows the conversation too, although nothing is missing.
 - An answer waits up to five seconds for the details. If they take longer, the answer leaves, the chat says that the assistant is still writing, and the visitor's next message is read after them. If somebody ends the conversation in those moments, the details of the last message are not saved.
 - The second call counts against the spending cap too. When it no longer fits, the details stay as they were, and the answer may still fit.

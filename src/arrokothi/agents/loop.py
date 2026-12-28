@@ -132,10 +132,8 @@ class AgentLoop:
         settings = ModelSettings(max_tokens=min(fields.TOKENS, chosen["max_tokens"]))
         if "effort" in chosen:
             settings |= ModelSettings(thinking="low", thinking_summary=False)
-        wanted = ModelRequestParameters(
-            output_mode="native", allow_text_output=False,
-            output_object=OutputObjectDefinition(json_schema=form.schema(), name="form"),
-        )  # fmt: skip
+        shape = OutputObjectDefinition(json_schema=form.schema(), name="form")
+        wanted = ModelRequestParameters(output_mode="auto", output_object=shape)  # the gateway says how to ask
         ask, why = [ModelRequest(parts=[UserPromptPart(form.question())], instructions=fields.TASK)], ""
         for _ in range(WRONG_CALLS):
             try:

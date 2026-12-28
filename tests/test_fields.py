@@ -31,6 +31,7 @@ from provider import (
 from test_agent import email_to, run, start, told
 from test_worker import Email, until
 
+from arrokothi.agents.fields import MOST
 from arrokothi.kernel import effects
 
 pytestmark = pytest.mark.usefixtures("played")
@@ -213,6 +214,17 @@ async def test_a_conversation_that_fails_still_saves_its_fields(b: Bench):
 
 
 @case
+async def test_a_form_with_as_many_fields_as_allowed_is_asked_for(b: Bench):
+    many = [{"name": f"Detail {i}", "type": "text", "required": False} for i in range(MOST)]
+    await blueprint(b, fields=many)
+    provider = Provider(answer(say("Hello.")), forms=[filled(**{field["name"]: "some" for field in many})])
+    made = await start(b)
+    await run(b, provider)
+    [saved] = [emission["payload"] for emission in (await b.record(made))["emissions"] if emission["kind"] == "fields"]
+    assert len(saved) == MOST and all(field["value"] == "some" for field in saved)
+
+
+@case
 async def test_a_form_that_makes_no_sense_changes_nothing(b: Bench):
     await blueprint(b, fields=FIELDS, cap="5")
     provider = Provider(answer(say("Hello.")), forms=[form(Name="Zoë")])
@@ -259,7 +271,7 @@ async def test_fields_that_make_no_sense_say_why(b: Bench):
     for i, (wrong, why) in enumerate(
         [
             ({"Name": "text"}, "a list of at most"),
-            ([name] * 21, "a list of at most"),
+            ([name] * (MOST + 1), "a list of at most"),
             ([name, name], "the same name"),
             ([name | {"type": "date"}], "'date' is not one of"),
             ([{"name": "Name", "type": "text"}], "'required' is a required"),

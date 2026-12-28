@@ -9,6 +9,7 @@ from typing import Any
 import httpx2
 from pydantic_ai.models import Model
 from pydantic_ai.models.google import GoogleModel, GoogleModelSettings
+from pydantic_ai.profiles.google import GoogleModelProfile
 from pydantic_ai.providers.google import GoogleProvider
 
 from ..errors import CallRefused
@@ -17,7 +18,7 @@ from .prices import GEMINI, Price
 
 _PATH = re.compile(r"/v1beta/models/([^/:]+):generateContent")
 _FIELDS = {"contents", "systemInstruction", "tools", "toolConfig", "generationConfig"}
-_SETTINGS = {"maxOutputTokens", "thinkingConfig", "responseModalities", "responseMimeType", "responseJsonSchema"}
+_SETTINGS = {"maxOutputTokens", "thinkingConfig", "responseModalities", "responseMimeType"}
 _PARTS = {"text", "thought", "thoughtSignature", "functionCall", "functionResponse"}
 _RESULT = {"id", "name", "response"}  # a result can also carry files
 
@@ -27,7 +28,11 @@ class Gateway(base.Gateway):
 
     def model(self, execution: str, name: str) -> Model:
         provider = GoogleProvider(api_key="the gateway holds it", base_url=self.url, http_client=self.client(execution))
-        return GoogleModel(name, provider=provider, settings=GoogleModelSettings(max_retries=0))
+        # The model reads which form is wanted, and Google does not hold the answer to a schema. If Google does, Gemini
+        # 3.5 Flash-Lite breaks special letters now and then: J""rgen for Jürgen. On 2026-12-29 it did that in 4 of 26
+        # forms, and in none of 24 that were asked for like this.
+        profile = GoogleModelProfile(default_structured_output_mode="prompted")
+        return GoogleModel(name, provider=provider, profile=profile, settings=GoogleModelSettings(max_retries=0))
 
     def examine(self, request: httpx2.Request, content: bytes) -> tuple[Any, Any]:
         path = _PATH.fullmatch(request.url.path)
