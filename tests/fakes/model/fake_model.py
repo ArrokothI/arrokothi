@@ -83,6 +83,28 @@ def validate(body, ledger):
         raise ValueError("earlier messages changed")
 
 
+def details(heard):
+    names = re.findall(r"(?:I am|I'm|my name is) ([A-Za-z]+)", heard, re.I)
+    numbers = re.findall(r"\b\d{3}-\d{4}\b", heard)
+    needs = re.findall(r"I need ([^.\n]+)", heard, re.I)
+    return {
+        "Name": names[-1] if names else None,
+        "Phone number": numbers[-1] if numbers else None,
+        "What they need": needs[-1] if needs else None,
+    }
+
+
+def fill_form(messages):
+    """Only visitor lines can supply a value. Keep an earlier one until it changes."""
+    prompt = blocks(messages[-1])[-1]["text"]
+    conversation, previous = prompt.rsplit("\n\nThe form so far:\n", 1)
+    values = json.loads(previous)
+    rows = [json.loads(line) for line in conversation.splitlines()[1:] if line]
+    latest = details("\n".join(row["user"] for row in rows if "user" in row))
+    values.update({key: value for key, value in latest.items() if value is not None})
+    return [{"type": "text", "text": json.dumps(values)}]
+
+
 def lead(messages):
     """Small grammar for the visitor and the tool receipts in this story."""
 
@@ -101,14 +123,13 @@ def lead(messages):
                 sends.append(block["input"])
             if message["role"] == "user" and block["type"] == "text":
                 visitor.append(block["text"])
-    heard = "\n".join(visitor)
-    names = re.findall(r"(?:I am|I'm|my name is) ([A-Za-z]+)", heard, re.I)
-    numbers = re.findall(r"\b\d{3}-\d{4}\b", heard)
-    needs = re.findall(r"I need ([^.\n]+)", heard, re.I)
-    missing = [label for label, found in (("name", names), ("phone number", numbers), ("request", needs)) if not found]
+    fields = details("\n".join(visitor))
+    missing = [
+        label for label, found in zip(("name", "phone number", "request"), fields.values(), strict=True) if not found
+    ]
     if missing:
         return [text("What is your " + " and ".join(missing) + "?")]
-    email = {"subject": "Callback", "body": f"{names[-1]} at {numbers[-1]} needs {needs[-1]}."}
+    email = {"subject": "Callback", "body": "{Name} at {Phone number} needs {What they need}.".format_map(fields)}
     if not sends:
         return [tool("send_email", **email)]
     if sends[-1] != email:
@@ -122,7 +143,8 @@ def lead(messages):
 
 
 def reply(body, prices=PRICES):
-    content = lead(body["messages"])
+    form = body.get("output_config", {}).get("format", {}).get("type") == "json_schema"
+    content = fill_form(body["messages"]) if form else lead(body["messages"])
     if body.get("thinking", {}).get("type") in ("enabled", "adaptive"):
         content.insert(0, {"type": "thinking", "thinking": "", "signature": uuid4().hex})
     # Synthetic token counts.
