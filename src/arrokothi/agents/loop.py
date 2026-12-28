@@ -10,33 +10,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import logging
-import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
-os.environ.setdefault("PYDANTIC_AI_NO_VERSION_CHECK", "1")  # otherwise it asks the internet for its newest version
-
 from pydantic_ai import Agent, CallDeferred, DeferredToolRequests, ModelRetry, ModelSettings, RunContext, ToolDefinition
 from pydantic_ai.capabilities import RaiseContentFilterError
-from pydantic_ai.direct import model_request
-from pydantic_ai.exceptions import (
-    AgentRunError,
-    ModelAPIError,
-    ModelAuthenticationError,
-    ModelConnectionError,
-    ModelEmptyResponseError,
-    ModelQuotaExceededError,
-    ModelRateLimitError,
-    ModelRequestTimeout,
-    ModelServerError,
-    ModelUnavailableError,
-    UnexpectedModelBehavior,
-    UserError,
-)
+from pydantic_ai.exceptions import UserError
 from pydantic_ai.messages import (
     ModelMessage,
     ModelMessagesTypeAdapter,
@@ -48,23 +29,19 @@ from pydantic_ai.messages import (
     ToolReturnPart,
     UserPromptPart,
 )
-from pydantic_ai.models import Model, ModelRequestParameters
-from pydantic_ai.models.wrapper import WrapperModel
-from pydantic_ai.output import OutputObjectDefinition
+from pydantic_ai.models import Model
 from pydantic_ai.toolsets import AbstractToolset, ToolsetTool
 from pydantic_core import SchemaValidator, core_schema
 
-from ..errors import CallRefused, Refused
+from ..errors import Refused
 from ..kernel.consent import ACTS, VISITOR
 from ..kernel.exchange import MAX_PARTS, Activation
 from ..kernel.inspection import FIELDS
 from ..values import accept, fingerprint, misfit
 from . import fields
-
-log = logging.getLogger("arrokothi.agent")
+from .calls import FAILURES, TRIES, NoForm, Patient, fill_in, log, why
 
 MODEL_CALLS = 8  # in one Activation. Then its work is accepted, and a new Activation goes on from there
-WRONG_CALLS = 3  # how often in a row the model may call a tool wrongly, or give a garbled answer
 TAKE_BACK = "take_back"
 LAST_CHANCE = 30.0  # how many seconds the end of a conversation waits for the form, because nothing can follow
 
@@ -106,15 +83,15 @@ class AgentLoop:
         try:
             program, tools = _program(activation)
         except UserError as error:
-            return turn.outcome(failure=_why(error))
+            return turn.outcome(failure=why(error))
         told = turn.read(tools)
         form = asyncio.create_task(self._fill_in(turn, program)) if turn.form.due else None
         try:
             if told is not None:
                 try:
                     await self._think(turn, program, tools, told)
-                except (AgentRunError, UserError, CallRefused) as error:
-                    failure = _why(error)
+                except FAILURES as error:
+                    failure = why(error)
             if form is not None:
                 with contextlib.suppress(TimeoutError):  # it is still due, and is asked for again
                     await asyncio.wait_for(form, LAST_CHANCE if failure else None if told is None else self.grace)
@@ -128,24 +105,15 @@ class AgentLoop:
     async def _fill_in(self, turn: _Turn, program: dict[str, Any]) -> None:
         """Ask for the fields known so far. If that fails for good, the user's next message tries again."""
         chosen, form = program["model"], turn.form
-        model = _Patient(self.connect(turn.here, chosen["name"]), self.first_pause, self.longest_pause)
-        settings = ModelSettings(max_tokens=min(fields.TOKENS, chosen["max_tokens"]))
-        if "effort" in chosen:
-            settings |= ModelSettings(thinking="low", thinking_summary=False)
-        shape = OutputObjectDefinition(json_schema=form.schema(), name="form")
-        wanted = ModelRequestParameters(output_mode="auto", output_object=shape)  # the gateway says how to ask
-        ask, why = [ModelRequest(parts=[UserPromptPart(form.question())], instructions=fields.TASK)], ""
-        for _ in range(WRONG_CALLS):
-            try:
-                answer = await model_request(model, ask, model_settings=settings, model_request_parameters=wanted)
-                return form.fill_in(answer.text or "")
-            except Refused as refusal:
-                why = f"no filled-in form ({refusal.message})"
-            except (AgentRunError, UserError, CallRefused) as error:
-                why = _why(error)
-                break
-        form.due = False
-        log.warning("the fields of %s stay as they were: %s", turn.here, why)
+        model = Patient(self.connect(turn.here, chosen["name"]), self.first_pause, self.longest_pause)
+        try:
+            await fill_in(
+                model, fields.TASK, form.question(), form.schema(), form.take,
+                max_tokens=min(fields.TOKENS, chosen["max_tokens"]), effort="low" if "effort" in chosen else None,
+            )  # fmt: skip
+        except NoForm as reason:
+            form.due = False
+            log.warning("the fields of %s stay as they were: %s", turn.here, reason)
 
     async def _think(
         self, turn: _Turn, program: dict[str, Any], tools: dict[str, _Tool], told: list[ModelRequestPart]
@@ -161,7 +129,7 @@ class AgentLoop:
             settings |= ModelSettings(framing_announcement="never")
             rules += _TAGS
         agent = Agent(
-            _Patient(model, self.first_pause, self.longest_pause),
+            Patient(model, self.first_pause, self.longest_pause),
             instructions=f"{program['instructions']}\n\n{rules}" if tools else program["instructions"],
             toolsets=[_Tools(tools, turn)],
             output_type=[str, DeferredToolRequests, type(None)],  # it may also have nothing to say
@@ -510,9 +478,7 @@ class _Tools(AbstractToolset[None]):
         definitions = [tool.definition() for tool in self.tools.values()] + ([_CONTROL] if self.tools else [])
         form = SchemaValidator(core_schema.dict_schema(core_schema.str_schema()))  # `propose` checks the rest
         return {
-            definition.name: ToolsetTool(
-                toolset=self, tool_def=definition, max_retries=WRONG_CALLS, args_validator=form
-            )
+            definition.name: ToolsetTool(toolset=self, tool_def=definition, max_retries=TRIES, args_validator=form)
             for definition in definitions
         }
 
@@ -523,78 +489,3 @@ class _Tools(AbstractToolset[None]):
             return self.turn.take_back(tool_args.get("request"))
         assert ctx.tool_call_id is not None
         return self.turn.propose(self.tools[name], tool_args, ctx.tool_call_id)
-
-
-# ------------------------------------------------------------------ calls that fail
-
-
-_A_PERSON_CAN_FIX = (ModelAuthenticationError, ModelQuotaExceededError)
-_MAY_WORK_LATER = (
-    ModelConnectionError, ModelRequestTimeout, ModelRateLimitError, ModelUnavailableError, ModelServerError,
-    ModelEmptyResponseError,
-)  # fmt: skip
-
-
-class _Patient(WrapperModel):
-    """Repeats a failing call (docs/architecture/rules/runtime-patterns.md#rules-for-a-failing-model-call)."""
-
-    def __init__(self, model: Model, first_pause: float, longest_pause: float) -> None:
-        super().__init__(model)
-        self.first_pause, self.longest_pause = first_pause, longest_pause
-
-    async def request(
-        self, messages: list[ModelMessage], model_settings: ModelSettings | None,
-        model_request_parameters: ModelRequestParameters,
-    ) -> ModelResponse:  # fmt: skip
-        pause, garbled = self.first_pause, 0
-        while True:
-            try:
-                response = await super().request(messages, model_settings, model_request_parameters)
-            except ModelAPIError as error:
-                wait, why = self._wait(error, pause), _why(error)
-                if wait is None:
-                    raise
-            else:
-                if response.finish_reason not in (None, "error"):
-                    return response
-                # Such as a tool call that came out broken. What is left of it, often nothing, would pass as all
-                # that the model had to say, and the request it meant to make would be lost.
-                garbled, wait = garbled + 1, pause
-                end = (response.provider_details or {}).get("finish_reason")
-                if end == "MISSING_THOUGHT_SIGNATURE":  # missing in the request, so it would fail every time
-                    raise UnexpectedModelBehavior(f"the model's provider finds the request incomplete ({end})")
-                why = f"the model's answer was garbled ({end})"
-                if garbled > WRONG_CALLS:
-                    raise UnexpectedModelBehavior(f"{why}, {garbled} times")
-            log.warning("a model call failed, trying again in %.0f s: %s", wait, why)
-            await asyncio.sleep(wait)
-            pause = min(pause * 2, self.longest_pause)
-
-    def _wait(self, error: ModelAPIError, pause: float) -> float | None:
-        """How long to wait before the same call again. None if it would fail every time, or nobody can tell."""
-        if _refusal(error) is not None:
-            return None
-        if isinstance(error, _A_PERSON_CAN_FIX):
-            return self.longest_pause
-        answer = getattr(error.__cause__, "response", None)
-        advice = None if answer is None else answer.headers.get("x-should-retry")  # some providers say it outright
-        if advice == "true" or (advice != "false" and isinstance(error, _MAY_WORK_LATER)):
-            return max(pause, min(error.retry_after or 0, 10 * self.longest_pause))
-        return None
-
-
-def _refusal(error: BaseException | None) -> CallRefused | None:
-    """The gateway's own refusal, which a library reports as a lost connection."""
-    while error is not None and not isinstance(error, CallRefused):
-        error = error.__cause__
-    return error
-
-
-def _why(error: Exception) -> str:
-    if (refusal := _refusal(error)) is not None:
-        return str(refusal)
-    body = getattr(error, "body", None)
-    inner = body.get("error") if isinstance(body, dict) else None
-    said = inner.get("message") if isinstance(inner, dict) else None
-    own = getattr(error, "message", None) or str(error)  # the library's text form can also hold the whole answer
-    return f"{type(error).__name__}: {said or own.partition(chr(10))[0]}"[:500]

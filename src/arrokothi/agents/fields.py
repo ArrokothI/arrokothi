@@ -12,7 +12,7 @@ import json
 from typing import Any
 
 from ..errors import Refused
-from ..values import misfit, read
+from ..values import misfit
 
 TYPES = {"text": "string", "number": "number", "yes_no": "boolean"}
 MOST = 16  # with more fields that can be null, Claude's API refuses the form
@@ -90,15 +90,8 @@ class Form:
         so_far = json.dumps({field["name"]: self.known.get(field["name"]) for field in self.fields}, ensure_ascii=False)
         return "\n".join(["The conversation, one message in each line:", *lines, "", "The form so far:", so_far])
 
-    def fill_in(self, answer: str) -> None:
-        """Take over what the model answered. Refuses what is not this form."""
-        try:
-            values = read(answer.encode("utf-8"))
-        except UnicodeEncodeError:
-            raise Refused("invalid", "a text is not valid Unicode") from None
-        if why := misfit(self.schema(), values):
-            raise Refused("invalid", why)
-        assert isinstance(values, dict)
+    def take(self, values: dict[str, Any]) -> None:
+        """Take over what the model filled in."""
         self.known = {name: value.strip() if isinstance(value, str) else value for name, value in values.items()}
         self.known = {name: value for name, value in self.known.items() if value not in (None, "")}
         self.due = False
