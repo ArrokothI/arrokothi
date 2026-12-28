@@ -301,6 +301,7 @@ test("if somebody else was faster, the person sees both texts and decides", asyn
   await press(about, "Store mine"); // meant for the text that stood there until now
   assert.deepEqual([page.draft().instructions, texts()[1]], ["From another tab, again.", "From another tab, again."]);
   await page.pass(REST);
+  await page.pass(LOOK_AGAIN); // nothing is new, so the box is not drawn again, and takes a click at once
   await press(about, "Store mine");
   assert.deepEqual([page.draft().instructions, texts(), page.publish().disabled], ["Mine, with something of theirs.", ["Mine, with something of theirs."], false]);
   assert.doesNotMatch(about.textContent, /Not stored: this/);
@@ -363,7 +364,7 @@ test("each part of the form can show what somebody else has stored in it", async
       assert.equal(result(agent), stored, title);
       const [beside] = part.querySelectorAll(".stored");
       shows.forEach((each) => assert.ok(fields(beside).includes(each), `${title}: ${fields(beside)}`));
-      assert.ok(beside.querySelectorAll("input, textarea, select, button").every((each) => each.disabled || each.readOnly));
+      assert.ok(beside.querySelectorAll("input, textarea, select, button").every((each) => each.disabled || (each.type === "text" && each.readOnly)));
       await page.pass(REST);
       await press(part, press_);
       assert.equal(result(agent) === stored, wins, `${title}: ${press_}`);
