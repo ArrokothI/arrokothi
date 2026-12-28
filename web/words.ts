@@ -14,6 +14,7 @@ export type ActionState = Schemas["ActionState"];
 
 export type Entry =
   | { who: "you" | "agent"; position: number; at: string; text: string }
+  | { who: "greeting"; position: number; text: string }
   | { who: "record"; position: number; at: string; action: Action }
   | { who: "fields"; position: number; at: string; payload: unknown };
 
@@ -52,12 +53,12 @@ export function fieldsOf(payload: unknown): { name: string; value: string | null
 export const fromWebsite = (record: { principal: string }): boolean => record.principal.startsWith("site:");
 
 /** What became of an action, in one sentence for the person who runs the agent. */
-export function outcome(action: ActionState & { reason?: string | null; disputed?: boolean }): string {
+export function outcome(action: ActionState & { reason?: string | null; disputed?: boolean; simulated?: boolean }): string {
   const why = action.reason ? `: ${action.reason}` : "";
   const visitor = action.approver === "visitor";
   switch (action.state) {
     case "done":
-      return "Done.";
+      return action.simulated ? "Only simulated. Nothing went out." : "Done.";
     case "unknown":
       if (action.responsible !== "execution") return "Nobody can tell whether this happened. It is not tried again.";
       if (action.disputed) return "Trusted reports disagree about whether this happened.";

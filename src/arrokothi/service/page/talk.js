@@ -1,0 +1,185 @@
+/**
+ * One conversation on the screen: the owner's chat, and the chat in which a builder tries a draft.
+ *
+ * It shows the Kernel's record and nothing else. Everything that somebody wrote is put on the page as text, never as
+ * HTML.
+ */
+import { Refusal, act, notice, request, why } from "./ask.js";
+import { drawRequest, h, show, small, time } from "./parts.js";
+import { events, exact, fieldsOf, outcome, timeline } from "./words.js";
+export const LOOK_AGAIN = 2000; // milliseconds, for everything that has no stream
+export const named = (operation) => operation.replaceAll("_", " ");
+export const isLive = (each) => ["READY", "RUNNING", "WAITING"].includes(each.state);
+export class Talk {
+    place;
+    does;
+    id = null; // the conversation on the screen. Null is a new one
+    record = null; // what the Kernel last said about it
+    sending = null; // a message that is not confirmed yet
+    following = null;
+    turn = 0; // of the pages of this chat: a late answer belongs to an earlier one
+    constructor(place, does) {
+        this.place = place;
+        this.does = does;
+    }
+    /** Whether a message to the conversation on the screen is not confirmed yet. */
+    get unconfirmed() {
+        return this.sending !== null && this.sending.to === this.id;
+    }
+    draw() {
+        const { log, send } = this.place;
+        const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+        const entries = [...(this.does.first?.() ?? []), ...(this.record === null ? [] : timeline(this.record))];
+        const { sending, unconfirmed } = this;
+        if (sending !== null && unconfirmed)
+            entries.push({ who: "you", position: -1, at: sending.at, text: sending.words });
+        const key = (entry) => entry.who === "record" ? JSON.stringify(entry.action) : `${entry.who} ${entry.who === "greeting" ? entry.text : entry.position}`;
+        show(log, entries, key, this.does.entry);
+        log.lastElementChild?.classList.toggle("unconfirmed", unconfirmed);
+        if (atEnd)
+            log.scrollTop = log.scrollHeight;
+        send.disabled = sending !== null;
+        this.does.around();
+    }
+    /** Show a conversation, or an empty chat for a new one. */
+    go(id) {
+        this.id = id;
+        this.record = null;
+        this.turn++;
+        this.quiet();
+        this.place.log.replaceChildren();
+        this.draw();
+        void this.does.refresh();
+        this.listen();
+    }
+    /** Stop following the stream: the page is hidden, or shows something else. */
+    quiet() {
+        this.following?.abort();
+    }
+    listen() {
+        this.quiet();
+        if (this.id !== null)
+            void this.follow(this.id);
+    }
+    /** Ask for the record again whenever the stream of the conversation has news. */
+    async follow(id) {
+        const mine = (this.following = new AbortController());
+        let after = 0;
+        while (!mine.signal.aborted) {
+            try {
+                const reply = await request("POST", "/v1/execution.stream", { execution_id: id, after }, mine.signal);
+                const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
+                let received = "";
+                for (let part = await reader.read(); !part.done; part = await reader.read()) {
+                    const found = events(received + part.value);
+                    received = found.rest;
+                    after = Math.max(after, ...found.events.map((event) => event.id));
+                    if (found.events.length > 0)
+                        void this.does.refresh();
+                }
+            }
+            catch (error) {
+                if (error instanceof Refusal)
+                    return;
+            }
+            await new Promise((done) => setTimeout(done, LOOK_AGAIN)); // the program has gone away. Go on where we were
+        }
+    }
+    async send(words = this.place.text.value) {
+        const box = this.place.text;
+        if (this.sending !== null || words.trim() === "")
+            return;
+        const [to, turn] = [this.id, this.turn];
+        this.sending = { to, at: new Date().toISOString(), words };
+        box.value = "";
+        notice("");
+        this.draw();
+        try {
+            if (to === null) {
+                const made = await this.does.begin(words);
+                this.sending = null;
+                if (this.turn === turn)
+                    this.go(made);
+            }
+            else {
+                await act("execution.send_input", { execution_id: to, payload: { text: words } });
+            }
+        }
+        catch (error) {
+            notice(`Not sent: ${why(error)}`);
+            box.value = [words, box.value].filter(Boolean).join("\n");
+        }
+        this.sending = null;
+        await this.does.refresh();
+    }
+}
+/** Send with the button, and with Enter. */
+export function sends(form, text, talk) {
+    form.onsubmit = (event) => {
+        event.preventDefault();
+        void talk.send();
+    };
+    text.onkeydown = (event) => {
+        const composing = event.isComposing || event.keyCode === 229; // an input method. Safari says so only in the code
+        if (event.key === "Enter" && !event.shiftKey && !composing) {
+            event.preventDefault();
+            void talk.send();
+        }
+    };
+}
+/**
+ * What was said or done, for the person who runs the agent. `visitor` is who wrote the visitor's messages. In a
+ * preview, `asks` draws what stands beside an action that waits for a yes.
+ */
+export function drawEntry(entry, visitor, asks) {
+    if (entry.who === "fields") {
+        return h("div", { className: "action noted" }, small("What the agent has understood so far"), drawFields(entry.payload));
+    }
+    if (entry.who === "greeting") {
+        return h("div", { className: "said agent" }, small("The chat begins with"), h("p", { className: "text", textContent: entry.text }));
+    }
+    if (entry.who !== "record") {
+        return h("div", { className: `said ${entry.who}` }, small(`${entry.who === "you" ? visitor : "The agent"}, ${time(entry.at)}`), h("p", { className: "text", textContent: entry.text }));
+    }
+    const action = entry.action;
+    const waits = asks !== undefined && action.disposition === "waiting for approval";
+    const note = action.evidence.at(-1)?.note;
+    const more = h("details", { open: waits }, h("summary", { textContent: "Show the request" }), drawRequest(action.arguments));
+    if (note)
+        more.append(small(`Last report: ${exact(note)}`));
+    return h("div", { className: `action ${action.state.replace(" ", "-")}` }, small("From the record, not from the agent"), h("p", {}, h("b", { textContent: `${named(action.operation)}: ` }), outcome(action)), more, ...(waits ? [asks(action)] : []));
+}
+export function drawFields(payload) {
+    const rows = fieldsOf(payload).flatMap(({ name, value }) => [
+        h("dt", { textContent: exact(name) }),
+        value === null ? h("dd", { className: "who", textContent: "not given" }) : h("dd", { textContent: exact(value) }),
+    ]);
+    return h("dl", { className: "fields" }, ...rows);
+}
+/** What a model has cost in a conversation, or nothing if none was called. */
+export const cost = (record) => record?.model ? `${record.model.name ?? "The model"}, calls: ${record.model.calls}, counted as ${record.model.charged}` : "";
+const REST = 700; // milliseconds in which a second click is no answer
+/** Let a button ask `question` on itself before it does something for good. Returns how to take the question back. */
+export function sure(self, label, question, doing) {
+    let asking = 0;
+    const reset = () => {
+        clearTimeout(asking);
+        self.textContent = label;
+        self.disabled = false;
+    };
+    self.onclick = async () => {
+        clearTimeout(asking);
+        if (self.textContent === question) {
+            await doing();
+            return reset();
+        }
+        self.textContent = question;
+        self.disabled = true; // the second half of a double click is no answer
+        asking = setTimeout(() => {
+            self.disabled = false;
+            asking = setTimeout(reset, 4000);
+        }, REST);
+    };
+    reset();
+    return reset;
+}

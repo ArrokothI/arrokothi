@@ -34,7 +34,7 @@ export function outcome(action) {
     const visitor = action.approver === "visitor";
     switch (action.state) {
         case "done":
-            return "Done.";
+            return action.simulated ? "Only simulated. Nothing went out." : "Done.";
         case "unknown":
             if (action.responsible !== "execution")
                 return "Nobody can tell whether this happened. It is not tried again.";

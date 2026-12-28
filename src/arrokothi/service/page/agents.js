@@ -1,0 +1,331 @@
+/**
+ * Building an agent by hand: the form of its draft, a chat that tries it, its card, and the websites that show it.
+ *
+ * The form stores itself, part by part. The card is what the program made of it. A publish names the card that is on
+ * the screen, so nobody publishes anything else than what they looked at.
+ */
+import { Refusal, act, ask, attempt as tryTo, insist, notice, refreshing } from "./ask.js";
+import { choice, label, lines, nameOf, partsOf } from "./form.js";
+import { $, button, h, resting, show, small, time } from "./parts.js";
+import { Talk, cost, drawEntry, isLive, sends, sure } from "./talk.js";
+import { standing } from "./words.js";
+const EXAMPLE = "http://localhost:8002"; // the made-up website of `arrokothi website example`
+export function builder() {
+    const forms = new Map();
+    let open = null; // the agent on the screen. Null is a new one, which has no name yet
+    let there = null; // what there is to choose from
+    let trial = null;
+    let created = null; // an agent that has just been made, and is not on the screen yet
+    let stores = 0; // counts what was stored. An answer that was asked for before that is old
+    let storing = Promise.resolve();
+    const here = () => (open === null ? undefined : forms.get(open));
+    const refresh = refreshing(load);
+    const attempt = (place, doing) => tryTo(place, doing, refresh);
+    async function load() {
+        const [which, before, tried] = [open, stores, talk.id];
+        const [{ blueprints }, workspace] = await Promise.all([ask("blueprint.list", {}), ask("workspace.inspect", {})]);
+        there = workspace;
+        drawList(blueprints);
+        if (which === null || which !== open)
+            return;
+        if (!blueprints.some((each) => each.blueprint === which))
+            return choose(null); // from another database
+        const known = forms.get(which);
+        const touched = known?.touched ?? 0;
+        const [agent, card, checked, record, sites] = await Promise.all([
+            ask("blueprint.open", { blueprint: which }),
+            ask("blueprint.card", { blueprint: which }),
+            ask("blueprint.validate", { blueprint: which }),
+            tried === null ? null : ask("execution.inspect", { execution_id: tried }).catch(gone),
+            known?.seen === touched ? null : ask("deploy.list", {}),
+        ]);
+        if (which !== open || before !== stores || card.hash !== agent.hash || checked.hash !== agent.hash)
+            return void refresh();
+        const form = known ?? built(agent, card, checked, workspace);
+        Object.assign(form, { agent, card, checked });
+        if (sites) {
+            form.websites = sites.websites.filter((each) => each.blueprint === which && each.ended_at === null);
+            form.seen = touched;
+        }
+        if (tried === talk.id) {
+            talk.record = record;
+            if (tried !== null && record === null)
+                begin();
+        }
+        draw(form);
+    }
+    /** A preview that this database does not know, such as one from before somebody emptied it. */
+    function gone(error) {
+        if (error instanceof Refusal)
+            return null;
+        throw error;
+    }
+    function built(agent, card, checked, workspace) {
+        const form = {
+            agent, card, checked, websites: [], touched: 0, seen: 0,
+            name: nameOf((part) => store(form, part)), parts: partsOf(workspace, agent, (part) => store(form, part)),
+            offer: h("details", { open: true }, h("summary", {}), terms(null, "Make the line for its pages", (chosen) => embed(form, chosen))),
+        };
+        forms.set(agent.blueprint, form);
+        return form;
+    }
+    function draw(form) {
+        const all = [form.name, ...form.parts];
+        all.forEach((part) => part.update(form.agent));
+        if ($("parts").children[0] !== form.parts[0].node) {
+            $("called").replaceChildren(form.name.node);
+            $("parts").replaceChildren(...form.parts.map((part) => part.node));
+        }
+        $("draft").hidden = false;
+        drawCard(form);
+        drawWebsites(form);
+        talk.draw();
+        if (created === form.agent.blueprint)
+            form.parts[0].node.querySelector("textarea")?.focus();
+        created = null;
+    }
+    /** Store one part of a form, after everything that is on its way already. */
+    function store(form, part) {
+        const save = part.save(form.agent);
+        drawCard(form); // from now on nobody can publish, until this is stored
+        if (save === null)
+            return;
+        storing = storing.then(async () => {
+            stores++;
+            form.agent = (await save()) ?? form.agent;
+            stores++;
+            void refresh();
+        });
+    }
+    // ----------------------------------------------------------------------- which agent
+    function drawList(all) {
+        const state = ({ published, hash }) => published === null ? "Not published yet" : `Version ${published.number}${published.hash === hash ? "" : ", changed since"}`;
+        $("new-agent").setAttribute("aria-current", String(open === null));
+        show($("agent-list"), all, (each) => JSON.stringify([each.blueprint, each.name, state(each), each.blueprint === open]), (each) => {
+            const item = button("", () => choose(each.blueprint));
+            item.setAttribute("aria-current", String(each.blueprint === open));
+            item.append(h("b", { textContent: each.name }), h("span", { textContent: state(each) }));
+            return item;
+        });
+    }
+    /** Show one agent, or the page for a new one. */
+    function choose(id) {
+        if (id !== null && id === open)
+            return;
+        open = id;
+        sessionStorage.setItem("agent", id ?? "");
+        trial = JSON.parse(sessionStorage.getItem(`try ${id}`) ?? "null");
+        $("name-it").hidden = $("try-later").hidden = id !== null;
+        $("try-it").hidden = id === null;
+        $("draft").hidden = true; // until it is drawn
+        for (const place of ["called", "parts", "card", "sites", "offer"])
+            $(place).replaceChildren();
+        const form = here();
+        if (form)
+            form.touched++; // what stands there cost something since
+        notice("");
+        talk.go(trial?.id ?? null);
+        if (form)
+            draw(form);
+        if (id === null)
+            $("name").focus();
+    }
+    async function create() {
+        const name = $("name");
+        await attempt($("name-it"), async () => {
+            const { blueprint } = await act("blueprint.create", { name: name.value });
+            name.value = "";
+            choose(blueprint);
+            created = blueprint;
+        });
+    }
+    // -------------------------------------------------------------------------- the card
+    const rest = resting($("card"));
+    function drawCard(form) {
+        if (form !== here())
+            return;
+        const { agent, card, checked, websites } = form;
+        const waiting = [form.name, ...form.parts].filter((part) => part.waiting).map((part) => part.title);
+        const provider = there?.models.find((each) => each.name === agent.draft.model.name && !each.key_stored)?.provider;
+        const shown = websites.map(({ key, version, sites }) => ({ key, version, sites }));
+        const all = JSON.stringify([agent.blueprint, agent.published, card, checked, waiting, provider, shown]);
+        if ($("card").children[0]?.dataset["key"] === all)
+            return;
+        show($("card"), [all], (key) => key, () => {
+            const place = h("div", {});
+            const list = (words, items, className = "") => items.length === 0 ? [] : [h("div", { className }, h("p", { textContent: words }), h("ul", {}, ...items.map((item) => h("li", { textContent: item }))))];
+            const since = card.compared_with !== null && agent.published?.hash !== card.hash;
+            place.append(h("h2", { textContent: "What it can do at most" }), small("Nobody wrote this. The program made it from what stands above, and holds the agent to it."), ...(card.can.length > 0 ? list("It can:", card.can) : [h("p", { textContent: "It can only talk." })]), ...list("It cannot:", card.cannot), ...list("It spends:", card.spends), ...(since ? list(`New since version ${card.compared_with}:`, card.new, "news") : []), ...(since ? list(`No longer, since version ${card.compared_with}:`, card.gone, "news") : []), ...(since && card.changed.length > 0 ? [small(`Changed since version ${card.compared_with}: ${card.changed.join(", ").replaceAll("_", " ")}.`)] : []), ...list("This stops it from running:", checked.problems, "trouble"), ...list("Good to know:", checked.warnings, "warning"), ...(provider ? [h("p", { className: "who" }, "To store a key, run this in the terminal: ", h("code", { textContent: `uv run arrokothi key ${provider}` }))] : []), ...publishing(form, place, waiting));
+            return place;
+        });
+        rest(); // a click was meant for the card that stood here before
+    }
+    function publishing(form, place, waiting) {
+        const { agent: { blueprint, published }, card, checked, websites } = form;
+        if (published?.hash === card.hash && waiting.length === 0) {
+            return [h("p", { className: "done", textContent: `This is version ${published.number}, published ${time(published.published_at)}.` })];
+        }
+        const number = (published?.number ?? 0) + 1;
+        const boxes = websites.map((site) => ({ site, box: h("input", { type: "checkbox", checked: true }) }));
+        const press = button(`Publish as version ${number}`, () => attempt(place, async () => {
+            const made = await insist("blueprint.publish", { blueprint, hash: card.hash });
+            for (const { site, box } of boxes) {
+                if (box.checked)
+                    await embed(form, {}, site.key, made.number);
+            }
+        }), "main");
+        press.disabled = checked.problems.length > 0 || waiting.length > 0;
+        return [
+            ...boxes.map(({ site, box }) => h("label", { className: "tick" }, box, `Show it on ${site.sites.join(", ")} too, instead of version ${site.version}`)),
+            ...(boxes.length > 0 ? [small("New visitors get the new version. Open conversations finish with the old one.")] : []),
+            ...waiting.map((title) => small(`Not stored yet: ${title}`)),
+            h("div", { className: "buttons" }, press),
+        ];
+    }
+    // ----------------------------------------------------------------------- the websites
+    /** Do something to a website, and look at all of them again, whatever came of it. */
+    const touch = (form, doing) => doing.finally(() => form.touched++);
+    function embed(form, chosen, key, version) {
+        const { blueprint, published } = form.agent;
+        const which = { blueprint, version: version ?? published.number, ...(key === undefined ? {} : { key }) };
+        return touch(form, act("deploy.embed", { ...which, ...chosen }));
+    }
+    function drawWebsites(form) {
+        const { agent: { published }, websites } = form;
+        $("later").hidden = published !== null;
+        $("offer").hidden = published === null;
+        if ($("offer").children[0] !== form.offer)
+            $("offer").replaceChildren(form.offer);
+        const words = websites.length === 0 ? "Put it on a website" : "Put it on one more website";
+        const summary = form.offer.children[0];
+        if (summary.textContent !== words) {
+            summary.textContent = words;
+            form.offer.open = websites.length === 0;
+        }
+        show($("sites"), websites, (site) => JSON.stringify([site, published?.number]), (site) => drawWebsite(form, site));
+    }
+    function drawWebsite(form, site) {
+        const place = h("article", {});
+        const last = form.agent.published?.number ?? 0;
+        const version = choice(Array.from({ length: last }, (_, i) => [String(last - i), `version ${last - i}`]), String(site.version));
+        version.onchange = async () => {
+            await attempt(place, () => embed(form, {}, site.key, Number(version.value)));
+            version.value = String(site.version); // if it worked, this is no longer on the page
+        };
+        const line = h("input", { type: "text", readOnly: true, value: site.snippet });
+        const copy = button("Copy the line", async () => {
+            line.select();
+            copy.textContent = await navigator.clipboard.writeText(site.snippet).then(() => "Copied", () => "Please copy it yourself");
+        });
+        const stop = button("", () => undefined);
+        sure(stop, "Stop it for good", "Really stop it?", () => attempt(place, () => touch(form, insist("deploy.end", { key: site.key }))));
+        place.append(h("h3", { textContent: site.sites.join(", ") }), label("New visitors get", version), h("p", { textContent: `Conversations so far: ${site.conversations}. Today they cost $${site.today_usd} of $${site.a_day_usd}.` }), small(site.covers), ...site.warnings.map((words) => h("p", { className: "warning", textContent: words })), label("The line for the website's pages, at the end of each one", line), h("details", {}, h("summary", { textContent: "Change it" }), terms(site, "Store", (chosen) => embed(form, chosen, site.key, site.version))), h("div", { className: "buttons" }, copy, stop), small("When you stop it, the chat is gone from these pages at once, also for whoever is writing."));
+        return place;
+    }
+    /** What a website may do. Without `site`, it is a new one. */
+    function terms(site, words, done) {
+        const defaults = there.defaults;
+        const sites = h("textarea", { rows: 2, required: true, placeholder: "https://www.example.com", value: site?.sites.join("\n") ?? "" });
+        const message = h("input", { type: "text", required: true, maxLength: 500, placeholder: "Please call us: 555-0100", value: site?.message ?? "" });
+        const number = (value) => h("input", { type: "number", min: "1", step: "1", required: true, value: String(value) });
+        const dollars = (value, more = {}) => h("input", { type: "text", inputMode: "decimal", value, ...more });
+        const patience = number(site?.patience_seconds ?? defaults.patience_seconds);
+        const hour = number(site?.an_hour ?? defaults.an_hour);
+        const day = dollars(site?.a_day_usd ?? defaults.a_day_usd, { required: true });
+        const stop = dollars(site?.hard_stop_usd ?? "", site ? { required: true } : { placeholder: "twice as much" });
+        const place = h("form", { className: "terms" }, label("The websites that may show it, one address on each line", sites), label("What a visitor reads when the chat cannot go on, such as a number to call", message), h("details", {}, h("summary", { textContent: "Limits" }), label("New conversations in an hour, at most", hour), label("After so many dollars a day, no new ones begin", day), label("After so many dollars a day, the open ones stop too", stop), label("So many seconds without an answer, and the visitor reads the text above", patience)), h("button", { textContent: words }), ...(site ? [] : [h("p", { className: "who" }, "To see it on this computer first, take the address ", h("code", { textContent: EXAMPLE }), " and run this in the terminal: ", h("code", { textContent: "uv run arrokothi website example" }))]));
+        place.onsubmit = (event) => {
+            event.preventDefault();
+            void attempt(place, async () => {
+                await done({
+                    sites: lines(sites.value), message: message.value, an_hour: Number(hour.value), a_day_usd: day.value.trim(),
+                    hard_stop_usd: stop.value.trim() || null, patience_seconds: Number(patience.value),
+                });
+                if (site === null)
+                    sites.value = "";
+            });
+        };
+        return place;
+    }
+    // ------------------------------------------------------------------------- trying it
+    const talk = new Talk({ log: $("try-log"), text: $("try-text"), send: $("try-send") }, {
+        begin: async (words) => {
+            const form = here();
+            for (let last = null; last !== storing; await storing)
+                last = storing; // what was just typed belongs to it
+            const waiting = [form.name, ...form.parts].find((part) => part.waiting);
+            if (waiting)
+                throw new Refusal(`this is not stored yet: ${waiting.title}`);
+            const { blueprint, hash, draft } = form.agent;
+            const { execution_id: id } = await act("test.chat", { blueprint, hash, text: words });
+            const visitors = draft.tools.filter((each) => each.approver === "visitor").map((each) => each.name);
+            const made = { id, hash, greeting: draft.opening.greeting, visitors };
+            sessionStorage.setItem(`try ${blueprint}`, JSON.stringify(made));
+            if (open === blueprint)
+                trial = made;
+            return id;
+        },
+        entry: (entry) => drawEntry(entry, "You, as a visitor", asks),
+        first: () => {
+            const greeting = trial?.greeting ?? here()?.agent.draft.opening.greeting;
+            return greeting ? [{ who: "greeting", position: 0, text: greeting }] : [];
+        },
+        around: drawAround,
+        refresh,
+    });
+    function drawAround() {
+        const { id, record, unconfirmed } = talk;
+        const form = here();
+        const fresh = id === null && !unconfirmed;
+        const first = fresh ? "Write what a visitor would write." : "";
+        $("try-standing").textContent = record === null ? first : record.held ? `On hold: ${record.held}.` : standing(record);
+        $("try-cost").textContent = cost(record);
+        $("try-again").hidden = id === null;
+        $("try-stale").hidden = id === null || form === undefined || trial?.hash === form.agent.hash;
+        $("try-form").hidden = record !== null && (!isLive(record) || Boolean(record.held));
+        const questions = fresh ? form?.agent.draft.opening.questions ?? [] : [];
+        show($("try-questions"), questions, (each) => each, (each) => button(each, () => talk.send(each)));
+    }
+    /** In a preview, whoever runs it says yes or no, whoever is asked in a real conversation. */
+    function asks(action) {
+        const place = h("div", {});
+        const visitor = trial?.visitors.includes(action.operation);
+        const who = visitor ? "In a real conversation, the visitor is asked in the chat." : "In a real conversation, this waits in the inbox.";
+        const decide = (approve) => attempt(place, () => act("approval.decide", { action_id: action.id, request_hash: action.request_hash, approve }));
+        place.append(small(`${who} For now you decide, and nothing goes out.`), h("div", { className: "buttons" }, button("Yes, exactly this", () => decide(true)), button("No", () => decide(false))));
+        return place;
+    }
+    /** An empty chat, with the draft as it is now. */
+    function begin() {
+        sessionStorage.setItem(`try ${open}`, "null");
+        trial = null;
+        notice("");
+        talk.go(null);
+    }
+    // ----------------------------------------------------------------------------- start
+    $("new-agent").onclick = () => choose(null);
+    $("try-again").onclick = begin;
+    $("name-it").onsubmit = (event) => {
+        event.preventDefault();
+        void create();
+    };
+    sends($("try-form"), $("try-text"), talk);
+    window.onbeforeunload = (event) => {
+        if ([...forms.values()].some((form) => [form.name, ...form.parts].some((part) => !part.isStored(form.agent))))
+            event.preventDefault();
+    };
+    let first = true;
+    return {
+        /** Ask for everything again. The first time, open the agent that was open before this page was loaded again. */
+        look: async () => {
+            const before = first ? sessionStorage.getItem("agent") : null;
+            first = false;
+            if (before)
+                choose(before);
+            else
+                await refresh();
+        },
+        listen: () => talk.listen(),
+        quiet: () => talk.quiet(),
+    };
+}

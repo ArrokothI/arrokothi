@@ -19,10 +19,12 @@ h1 { font-size: 1.1rem; margin: 0; }
 aside h1 { margin-bottom: 0.6rem; }
 h2 { font-size: 1rem; margin: 0 0 0.5rem; }
 p { margin: 0 0 0.5rem; }
-button, textarea, input { font: inherit; color: inherit; }
+button, textarea, input, select { font: inherit; color: inherit; }
 button { border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); padding: 0.4rem 0.8rem; cursor: pointer; }
 button:hover:enabled { border-color: var(--main); }
 button:disabled { opacity: 0.55; cursor: default; }
+button.main { border-color: var(--main); background: var(--main); color: var(--sheet); }
+code { overflow-wrap: anywhere; }
 :focus-visible { outline: 2px solid var(--main); outline-offset: 2px; }
 .who { color: var(--soft); font-size: 0.85rem; }
 .link { border: 0; padding: 0; background: none; color: var(--main); text-decoration: underline; text-align: left; }
@@ -40,6 +42,10 @@ nav, aside { overflow-y: auto; }
 nav { border-right: 1px solid var(--line); }
 nav button { display: block; width: 100%; margin-bottom: 0.4rem; border-color: transparent; background: none; text-align: left; }
 nav button[aria-current="true"] { background: var(--sheet); border-color: var(--line); }
+#views { display: flex; margin-bottom: 0.8rem; border-bottom: 1px solid var(--line); }
+#views button { width: auto; margin: 0 0 -1px; padding-inline: 0.5rem; border-radius: 0; border-bottom: 2px solid transparent; color: var(--soft); white-space: nowrap; }
+#views button[aria-pressed="true"] { border-bottom-color: var(--main); color: var(--ink); }
+#views span { display: inline; font-size: inherit; color: var(--waits); }
 nav b, nav span { display: block; overflow: hidden; text-overflow: ellipsis; }
 nav b { font-weight: 600; white-space: nowrap; }
 nav span { color: var(--soft); font-size: 0.85rem; }
@@ -60,8 +66,8 @@ main header #end { margin-left: auto; }
 .action.unknown { border-left-color: var(--bad); }
 .action.noted { border-left-color: var(--line); }
 #standing { min-height: 1.45em; color: var(--soft); }
-#form { display: flex; gap: 0.6rem; align-items: end; }
-textarea { flex: 1; resize: vertical; padding: 0.55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); }
+#form, #try-form { display: flex; gap: 0.6rem; align-items: end; }
+textarea { flex: 1; min-width: 0; resize: vertical; padding: 0.55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); }
 
 aside { border-left: 1px solid var(--line); }
 #nothing { color: var(--soft); }
@@ -76,9 +82,48 @@ dd { margin: 0 0 0.5rem; }
 .action .fields { margin: 0; }
 .fixed { margin-left: 0.5rem; padding: 0 0.4rem; border: 1px solid var(--line); border-radius: 6px; }
 label { display: block; margin-bottom: 0.5rem; }
-label input { display: block; width: 100%; margin-top: 0.2rem; padding: 0.4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--back); }
+label input, .part input, .part select, label select { display: block; width: 100%; margin-top: 0.2rem; padding: 0.4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--back); }
+.part textarea, label textarea { display: block; width: 100%; margin-top: 0.2rem; background: var(--back); }
+.tick { display: flex; gap: 0.5rem; align-items: baseline; }
+.tick input, .part .tick input { flex: none; width: auto; margin: 0; }
 .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 summary { cursor: pointer; }
+
+/* Building an agent. Its form is a column of parts, and the chat that tries it stays beside them. */
+#agent { display: block; overflow-y: auto; }
+#agent > *, #agent header { max-width: 46rem; margin-inline: auto; }
+#agent header { display: block; min-height: 0; padding: 0; border: 0; }
+.part, #card, #websites { margin-bottom: 1rem; padding: 0.9rem 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); }
+#card { border-left: 4px solid var(--main); }
+#card ul { margin: 0 0 0.7rem; padding-left: 1.2rem; }
+#card li { overflow-wrap: anywhere; }
+#card p { margin-bottom: 0.2rem; }
+#card .who, #card .tick { margin-bottom: 0.7rem; }
+h3 { font-size: 0.95rem; margin: 0.9rem 0 0.4rem; }
+.trouble { color: var(--bad); }
+.warning { color: var(--waits); }
+.done { color: var(--done); }
+.row { display: grid; grid-template-columns: 2fr 1fr; gap: 0 0.8rem; margin-bottom: 0.8rem; padding-bottom: 0.8rem; border-bottom: 1px solid var(--line); }
+.row label:nth-of-type(3) { grid-column: 1 / -1; }
+.row button { justify-self: end; }
+.argument { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 0 0.8rem; align-items: end; margin-bottom: 0.5rem; }
+.argument label { margin: 0; }
+.argument .who { grid-column: 1 / -1; }
+.settings { margin-top: 0.6rem; padding-left: 1rem; border-left: 2px solid var(--line); }
+.money { display: flex; gap: 0.4rem; align-items: baseline; }
+.money input { width: 7rem; }
+.terms { margin-top: 0.6rem; }
+.terms > button { margin-top: 0.6rem; }
+#websites article { background: var(--back); }
+#websites h3 { margin-top: 0; }
+#websites article input, #websites article textarea, #websites article select { background: var(--sheet); }
+
+#try { display: flex; flex-direction: column; }
+#try header { display: flex; align-items: center; justify-content: space-between; min-height: 2.4rem; }
+#try-it { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#try-log { flex: 1; min-height: 8rem; overflow-y: auto; padding-top: 0.5rem; }
+#try-questions { margin-bottom: 0.5rem; }
+.stale { padding: 0.5rem 0.7rem; border-left: 4px solid var(--waits); background: var(--sheet); }
 
 /* Narrower: the conversations become one row, whose height stays the same. */
 @media (max-width: 70rem) {
@@ -86,12 +131,18 @@ summary { cursor: pointer; }
   nav { grid-column: 1 / -1; display: flex; gap: 0.5rem; padding-block: 0.6rem; border-right: 0; border-bottom: 1px solid var(--line); overflow: auto hidden; }
   nav button { flex: none; width: 13rem; margin: 0; }
   nav span { white-space: nowrap; }
-  #list { display: flex; gap: 0.5rem; }
+  #views { flex: none; flex-direction: column; margin: 0; border: 0; }
+  #views button { border-bottom: 0; border-left: 2px solid transparent; }
+  #views button[aria-pressed="true"] { border-left-color: var(--main); }
+  .names, #list, #agent-list { display: flex; gap: 0.5rem; }
 }
 
 /* A phone: one below the other. The chat keeps its height too, because the inbox is below it. */
 @media (max-width: 46rem) {
   #app { display: block; height: auto; }
   main { height: 85vh; height: 85svh; }
+  #agent { height: auto; }
+  #try { height: 85vh; height: 85svh; }
   aside { border-left: 0; border-top: 1px solid var(--line); }
+  .argument, .row { grid-template-columns: minmax(0, 1fr); }
 }

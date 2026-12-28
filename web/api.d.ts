@@ -968,6 +968,11 @@ export interface components {
              * @description Dollars and whole cents, such as "0.10".
              */
             spending_cap_usd: string;
+            /**
+             * At Most
+             * @description Uses of a tool that acts outside, in one conversation. For a form to fill in.
+             */
+            at_most: number;
             /** An Hour */
             an_hour: number;
             /**
@@ -1648,7 +1653,7 @@ export interface components {
             hash: string;
             /**
              * Definition
-             * @description What `execution.create` and `execution.list` call this version.
+             * @description What `execution.create` and `execution.list` call this version. The part before the @ is the blueprint.
              */
             definition: string;
             /** Published By */

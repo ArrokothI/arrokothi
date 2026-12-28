@@ -1,141 +1,46 @@
 /**
- * The page of `arrokothi serve`: a chat to try the agent, and the inbox of the person who says yes or no.
+ * The page of `arrokothi serve`: a chat to try the agent, the inbox of the person who says yes or no, and the form in
+ * which a person builds agents (agents.ts).
  *
  * It shows the Kernel's record and nothing else. After every change it asks for the record again and draws what
  * changed. Everything that somebody wrote is put on the page as text, never as HTML.
  */
-import type { paths } from "./api.js";
-import { type Action, type ActionState, type Entry, type Execution, type Summary } from "./words.js";
+import { builder } from "./agents.js";
+import { type Answer, KEY, NoAnswer, act, ask, attempt as tryTo, notice, refreshing, request, signIn, signedOut, silent } from "./ask.js";
 import { $, button, drawRequest, h, resting, show, small, time } from "./parts.js";
-import { brief, events, exact, fieldsOf, fromWebsite, outcome, standing, text, timeline } from "./words.js";
+import { LOOK_AGAIN, Talk, cost, drawEntry, drawFields, isLive, named, sends, sure } from "./talk.js";
+import { type Action, type ActionState, type Execution, type Summary } from "./words.js";
+import { brief, exact, fromWebsite, outcome, standing, text } from "./words.js";
 
-type NameOf<Path> = Path extends `/v1/${infer Name}` ? Name : never;
-type Name = NameOf<keyof paths>;
-type Post<N extends Name> = paths[`/v1/${N}`]["post"];
-type Body<N extends Name> = NonNullable<Post<N>["requestBody"]>["content"]["application/json"];
-type Answer<N extends Name> = Post<N>["responses"][200]["content"] extends { "application/json": infer A } ? A : never;
 type Approval = Answer<"approval.list">["approvals"][number];
 type Email = { seq: number; committed_at: string; to: string; subject: string; body: string };
 
-const KEY = /^#([A-Za-z0-9_-]{43})$/;
-const LOOK_AGAIN = 2000; // milliseconds, for the inbox and the list. The open conversation has a stream
-const REST = 700; // milliseconds in which a second click is no answer
 const MOST = 10; // conversations of one kind in the inbox at the same time, such as those on hold
 const QUIET = 5 * 60_000; // milliseconds without news, after which somebody should look at a lead that nobody got
 const LEADS = 100; // of them that one look asks for
 
-// ------------------------------------------------------------------------------ asking
-
-class Refusal extends Error {}
-class NoAnswer extends Error {}
-
-/** The key of the private link. It leaves the address bar at once, and stays in this tab. */
-function signIn(): string | null {
-  const found = KEY.exec(location.hash);
-  if (found) {
-    sessionStorage.setItem("key", found[1]!);
-    history.replaceState(null, "", "/");
-  }
-  return sessionStorage.getItem("key");
-}
-
-async function request(method: "GET" | "POST", path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
-  let reply: Response;
-  try {
-    reply = await fetch(path, {
-      method, signal: signal ?? null, credentials: "omit", redirect: "error",
-      headers: { Authorization: `Bearer ${sessionStorage.getItem("key")}`, "Content-Type": "application/json" },
-      body: body === undefined ? null : JSON.stringify(body),
-    });
-  } catch {
-    throw new NoAnswer();
-  }
-  if (reply.ok) return reply;
-  if (reply.status >= 500) throw new NoAnswer();
-  if (reply.status === 401) signedOut();
-  const problem = (await reply.json().catch(() => null)) as { why?: string } | null;
-  throw new Refusal(problem?.why ?? (reply.status === 413 ? "this is too long" : `the program refused it (${reply.status})`));
-}
-
-async function ask<N extends Name>(name: N, body: Body<N>): Promise<Answer<N>> {
-  const reply = await request("POST", `/v1/${name}`, body);
-  return reply.json().catch(() => Promise.reject(new NoAnswer()));
-}
-
-/** Do one thing once: the same request with the same key, until there is an answer. */
-async function act<N extends Name>(name: N, body: Omit<Body<N>, "request_key">): Promise<Answer<N>> {
-  const same = { ...body, request_key: crypto.randomUUID() } as unknown as Body<N>;
-  for (let pause = 250; ; pause = Math.min(pause * 2, 4000)) {
-    try {
-      return await ask(name, same);
-    } catch (error) {
-      if (!(error instanceof NoAnswer)) throw error;
-      silent(true);
-      await new Promise((done) => setTimeout(done, pause));
-    }
-  }
-}
-
-// ----------------------------------------------------------------------------- drawing
-
 const title = (payload: unknown): string => [...text(payload).replace(/\s+/g, " ")].slice(0, 70).join("") || "(nothing)";
-const named = (operation: string): string => operation.replaceAll("_", " ");
-const isLive = (each: { state: string }): boolean => ["READY", "RUNNING", "WAITING"].includes(each.state);
-
-function silent(yes: boolean): void {
-  $("silent").hidden = !yes;
-}
-
-function signedOut(): void {
-  sessionStorage.removeItem("key");
-  $("app").hidden = true;
-  $("signed-out").hidden = false;
-}
-
-function notice(words: string): void {
-  $("notice").hidden = words === "";
-  $("notice").replaceChildren(h("p", { textContent: words }), button("OK", () => notice("")));
-}
-
-const why = (error: unknown): string => (error instanceof Error && error.message ? error.message : String(error));
 
 // ------------------------------------------------------------------------------- state
 
-let open: string | null = null; // the conversation on the screen
-let record: Execution | null = null; // what the Kernel last said about it
-let sending: { to: string | null; at: string; words: string } | null = null; // a message that is not confirmed yet
 let blueprint = "";
-let following: AbortController | null = null;
+let built = new Map<string, string>(); // the names of the agents that somebody built here
 let uncertain: string[] = []; // the conversations in the inbox with a result that nobody knows
 let onHold: string[] = []; // and those that go no further
 let left: string[] = []; // and those with details that nothing has passed on
 
-let loading = false;
-let again = false;
+/** The name of the agent in a conversation, if somebody built it here. A version is called after its blueprint. */
+const agentOf = (each: { blueprint: string }): string | undefined => built.get(each.blueprint.split("@")[0]!);
 
-/** Ask for everything on the screen, and draw it. */
-async function refresh(): Promise<void> {
-  again = true;
-  if (loading) return;
-  loading = true;
-  try {
-    while (again) {
-      again = false;
-      await load();
-    }
-    silent(false);
-  } catch (error) {
-    if (error instanceof NoAnswer) silent(true);
-    else notice(why(error));
-  } finally {
-    loading = false;
-  }
-}
+/** Ask for everything about the conversations, and draw it. */
+const refresh = refreshing(load);
+const attempt = (place: HTMLElement, doing: () => Promise<unknown>): Promise<void> => tryTo(place, doing, refresh);
 
 async function load(): Promise<void> {
-  const shown = open;
+  const shown = chat.id;
   const list = await ask("execution.list", { limit: 30 }); // alone, because the program may be down
-  const [unknown, held, undelivered, waiting, found, emails] = await Promise.all([
+  const [{ blueprints }, unknown, held, undelivered, waiting, found, emails] = await Promise.all([
+    ask("blueprint.list", {}),
     some(uncertain, { unknown: true }),
     some(onHold, { held: true }),
     ask("execution.list", { limit: LEADS, undelivered: true }),
@@ -143,19 +48,20 @@ async function load(): Promise<void> {
     shown === null ? null : ask("execution.inspect", { execution_id: shown }),
     $("emails").hidden ? null : request("GET", "/lab/emails").then((reply) => reply.json() as Promise<{ emails: Email[] }>),
   ]);
+  built = new Map(blueprints.map((each) => [each.blueprint, each.name]));
   uncertain = unknown.records.filter((each) => each.actions.some(isUncertain)).map((each) => each.id);
   onHold = held.records.filter((each) => each.held).map((each) => each.id);
   const leads = undelivered.executions.filter(isLeft);
   const now = [...leads.filter(({ id }) => left.includes(id)), ...leads.filter(({ id }) => !left.includes(id))].slice(0, MOST);
   left = now.map((each) => each.id);
   const more = unknown.more || held.more || leads.length > MOST || undelivered.executions.length === LEADS;
-  const names = new Map([...now, ...list.executions].map((summary) => [summary.id, title(summary.first_input)]));
+  const about = new Map([...now, ...list.executions].map((each) => [each.id, { words: title(each.first_input), agent: agentOf(each) }]));
   drawList(list.executions);
-  drawInbox(waiting.approvals, unknown.records, held.records, now, names, more);
+  drawInbox(waiting.approvals, unknown.records, held.records, now, about, more);
   if (emails) drawEmails(emails.emails);
-  if (shown === open) {
-    record = found;
-    drawChat();
+  if (shown === chat.id) {
+    chat.record = found;
+    chat.draw();
   }
 }
 
@@ -173,176 +79,57 @@ async function some(here: string[], reason: { unknown?: true; held?: true }): Pr
 
 // -------------------------------------------------------------------------------- chat
 
+const chat: Talk = new Talk(
+  { log: $("log"), text: $("text"), send: $("send") },
+  {
+    begin: async (words) => (await act("execution.create", { blueprint, payload: { text: words } })).execution_id,
+    entry: (entry) => drawEntry(entry, chat.record !== null && fromWebsite(chat.record) ? "The visitor" : "You, as a visitor"),
+    around: drawAround,
+    refresh,
+  },
+);
+
 function drawList(summaries: Summary[]): void {
-  $("new").setAttribute("aria-current", String(open === null));
+  $("new").setAttribute("aria-current", String(chat.id === null));
   show(
     $("list"), summaries,
-    (summary) => JSON.stringify([summary.id, brief(summary), summary.id === open]),
+    (summary) => JSON.stringify([summary.id, brief(summary), agentOf(summary), summary.id === chat.id]),
     (summary) => {
       const item = button("", () => go(summary.id));
-      item.setAttribute("aria-current", String(summary.id === open));
-      item.append(h("b", { textContent: title(summary.first_input) }), h("span", { textContent: brief(summary) }));
+      item.setAttribute("aria-current", String(summary.id === chat.id));
+      const [agent, state] = [agentOf(summary), brief(summary)];
+      item.append(h("b", { textContent: title(summary.first_input) }), h("span", { textContent: agent ? `${agent}: ${state}` : state }));
       return item;
     },
   );
 }
 
-function drawEntry(entry: Entry): HTMLElement {
-  if (entry.who === "fields") {
-    return h("div", { className: "action noted" }, small("What the agent has understood so far"), drawFields(entry.payload));
-  }
-  if (entry.who !== "record") {
-    const visitor = record !== null && fromWebsite(record) ? "The visitor" : "You, as a visitor";
-    const who = entry.who === "you" ? visitor : "The agent";
-    return h(
-      "div", { className: `said ${entry.who}` },
-      small(`${who}, ${time(entry.at)}`),
-      h("p", { className: "text", textContent: entry.text }),
-    );
-  }
-  const action = entry.action;
-  const note = action.evidence.at(-1)?.note;
-  const more = h("details", {}, h("summary", { textContent: "Show the request" }), drawRequest(action.arguments));
-  if (note) more.append(small(`Last report: ${exact(note)}`));
-  return h(
-    "div", { className: `action ${action.state.replace(" ", "-")}` },
-    small("From the record, not from the agent"),
-    h("p", {}, h("b", { textContent: `${named(action.operation)}: ` }), outcome(action)),
-    more,
-  );
-}
-
-function drawFields(payload: unknown): HTMLElement {
-  const rows = fieldsOf(payload).flatMap(({ name, value }) => [
-    h("dt", { textContent: exact(name) }),
-    value === null ? h("dd", { className: "who", textContent: "not given" }) : h("dd", { textContent: exact(value) }),
-  ]);
-  return h("dl", { className: "fields" }, ...rows);
-}
-
-function drawChat(): void {
-  const log = $("log");
-  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-  const entries: Entry[] = record === null ? [] : timeline(record);
-  const unconfirmed = sending !== null && sending.to === open;
-  if (sending !== null && unconfirmed) entries.push({ who: "you", position: -1, at: sending.at, text: sending.words });
-  const key = (entry: Entry): string => (entry.who === "record" ? JSON.stringify(entry.action) : `${entry.who} ${entry.position}`);
-  show(log, entries, key, drawEntry);
-  log.lastElementChild?.classList.toggle("unconfirmed", unconfirmed);
-  if (atEnd) log.scrollTop = log.scrollHeight;
-
+function drawAround(): void {
+  const { id, record, unconfirmed } = chat;
   const live = record === null || isLive(record);
-  const first = open === null && !unconfirmed ? "Write the first message, as a visitor of the website would." : "";
+  const first = id === null && !unconfirmed ? "Write the first message, as a visitor of the website would." : "";
   $("standing").textContent = record === null ? first : standing(record);
-  const model = record?.model;
-  $("cost").textContent = model ? `${model.name ?? "The model"}, calls: ${model.calls}, counted as ${model.charged}` : "";
+  $("cost").textContent = cost(record);
   $("end").hidden = record === null || !live;
   $("form").hidden = !live || Boolean(record?.held) || (record !== null && fromWebsite(record)); // it is the visitor's
-  const example = open === null ? "Hello, I am Zoe. I need a new website." : "Your next message, as the visitor";
+  const example = id === null ? "Hello, I am Zoe. I need a new website." : "Your next message, as the visitor";
   $<HTMLTextAreaElement>("text").placeholder = example;
-  $<HTMLButtonElement>("send").disabled = sending !== null;
 }
 
 /** Open a conversation, or an empty chat for a new one. */
 function go(id: string | null): void {
-  open = id;
-  record = null;
-  following?.abort();
   notice("");
-  $("log").replaceChildren();
-  sure(false);
-  drawChat();
-  void refresh();
-  if (id !== null) void follow(id);
-  else $("text").focus();
+  calm();
+  chat.go(id);
+  if (id === null) $("text").focus();
 }
 
-/** Ask for the record again whenever the stream of the open conversation has news. */
-async function follow(id: string): Promise<void> {
-  const mine = (following = new AbortController());
-  let after = 0;
-  while (!mine.signal.aborted) {
-    try {
-      const reply = await request("POST", "/v1/execution.stream", { execution_id: id, after }, mine.signal);
-      const reader = reply.body!.pipeThrough(new TextDecoderStream()).getReader();
-      let received = "";
-      for (let part = await reader.read(); !part.done; part = await reader.read()) {
-        const found = events(received + part.value);
-        received = found.rest;
-        after = Math.max(after, ...found.events.map((event) => event.id));
-        if (found.events.length > 0) void refresh();
-      }
-    } catch (error) {
-      if (error instanceof Refusal) return;
-    }
-    await new Promise((done) => setTimeout(done, LOOK_AGAIN)); // the program has gone away. Go on where we were
-  }
-}
-
-async function send(): Promise<void> {
-  const box = $<HTMLTextAreaElement>("text");
-  const words = box.value;
-  if (sending !== null || words.trim() === "") return;
-  const to = open;
-  sending = { to, at: new Date().toISOString(), words };
-  box.value = "";
-  notice("");
-  drawChat();
-  try {
-    if (to === null) {
-      const made = await act("execution.create", { blueprint, payload: { text: words } });
-      sending = null;
-      if (open === null) go(made.execution_id);
-    } else {
-      await act("execution.send_input", { execution_id: to, payload: { text: words } });
-    }
-  } catch (error) {
-    notice(`Not sent: ${why(error)}`);
-    box.value = [words, box.value].filter(Boolean).join("\n");
-  }
-  sending = null;
-  await refresh();
-}
-
-let asking = 0;
-
-/** Ask "End it for good?" on the button itself. The second half of a double click is no answer. */
-function sure(ask: boolean): void {
-  const self = $<HTMLButtonElement>("end");
-  clearTimeout(asking);
-  self.textContent = ask ? "End it for good?" : "End";
-  self.disabled = ask;
-  if (!ask) return;
-  asking = setTimeout(() => {
-    self.disabled = false;
-    asking = setTimeout(() => sure(false), 4000);
-  }, REST);
-}
-
-async function end(): Promise<void> {
-  const id = open;
-  if (id === null) return;
-  if ($("end").textContent === "End") return sure(true);
-  await attempt($("end").parentElement!, () => act("execution.cancel", { execution_id: id }));
-  sure(false);
-}
+const calm = sure($("end"), "End", "End it for good?", async () => {
+  const id = chat.id;
+  if (id !== null) await attempt($("end").parentElement!, () => act("execution.cancel", { execution_id: id }));
+});
 
 // ------------------------------------------------------------------------------- inbox
-
-/** Do something for a person, with the buttons locked until there is an answer. */
-async function attempt(place: HTMLElement, doing: () => Promise<unknown>): Promise<void> {
-  const buttons = [...place.querySelectorAll("button")];
-  buttons.forEach((each) => (each.disabled = true));
-  notice("");
-  try {
-    await doing();
-  } catch (error) {
-    notice(why(error));
-  } finally {
-    buttons.forEach((each) => (each.disabled = false));
-  }
-  await refresh();
-}
 
 /** Whether somebody still has to find out if this happened. */
 const isUncertain = (action: ActionState): boolean => action.state === "unknown" && action.responsible === "execution";
@@ -357,6 +144,7 @@ const isLeft = (each: Summary): boolean =>
   !each.actions.some((action) => isUncertain(action) || isAsked(action)) &&
   (left.includes(each.id) || !isLive(each) || Date.now() - Date.parse(each.changed_at) > QUIET);
 
+type About = Map<string, { words: string; agent: string | undefined }>; // conversations: how each began, and with whom
 type Item = { key: string; draw: () => HTMLElement; over?: string };
 const GONE = "This is no longer asked. If the agent changed it, the new request is below.";
 const settled = new Set<string>(); // what the person has put away. A list that was asked for earlier may still name it
@@ -368,10 +156,12 @@ const rest = resting($("inbox"));
  * What is new goes to the end. What is no longer asked stays where it is, until the person puts it away.
  */
 function drawInbox(
-  approvals: Approval[], unknown: Execution[], held: Execution[], leads: Summary[], names: Map<string, string>, more: boolean,
+  approvals: Approval[], unknown: Execution[], held: Execution[], leads: Summary[], about: About, more: boolean,
 ): void {
-  const from = (id: string): HTMLElement =>
-    h("p", { className: "who" }, "From the conversation ", button(names.get(id) ?? "Show it", () => go(id), "link"));
+  const from = (id: string): HTMLElement => {
+    const { words, agent } = about.get(id) ?? { words: "Show it" };
+    return h("p", { className: "who" }, "From the conversation ", button(words, () => go(id), "link"), agent ? ` with ${agent}` : "");
+  };
   const items: Item[] = [
     ...approvals.map((item) => ({
       key: `${item.request.action_id} ${item.request_hash}`,
@@ -414,7 +204,9 @@ function drawInbox(
     rest();
   }
   $("nothing").hidden = place.children.length > 0;
-  document.title = items.length > 0 ? `(${items.length}${more ? "+" : ""}) ArrokothI` : "ArrokothI";
+  const count = items.length > 0 ? `(${items.length}${more ? "+" : ""}) ` : "";
+  document.title = `${count}ArrokothI`;
+  $("waits").textContent = count;
 }
 
 function putAway(node: HTMLElement): void {
@@ -525,6 +317,30 @@ function drawEmails(emails: Email[]): void {
 
 // ------------------------------------------------------------------------------- start
 
+const agents = builder();
+let building = false; // whether the screen shows the agents, and not the conversations
+
+/** Show the conversations and the inbox, or the agents. Only what is on the screen follows a stream. */
+function turnTo(theAgents: boolean): void {
+  building = theAgents;
+  for (const id of ["chats", "chat", "inbox"]) $(id).hidden = building;
+  for (const id of ["agents", "agent", "try"]) $(id).hidden = !building;
+  $("to-chats").setAttribute("aria-pressed", String(!building));
+  $("to-agents").setAttribute("aria-pressed", String(building));
+  notice("");
+  follow();
+  if (building) agents.look();
+}
+
+/** A hidden page keeps no stream: a browser allows only a few connections, for all its tabs together. */
+function follow(): void {
+  chat.quiet();
+  agents.quiet();
+  if (document.hidden || $("app").hidden) return;
+  if (building) agents.listen();
+  else chat.listen();
+}
+
 async function start(): Promise<void> {
   if (signIn() === null) return signedOut();
   $("signed-out").hidden = true;
@@ -540,25 +356,16 @@ async function start(): Promise<void> {
     return;
   }
   blueprint = about.blueprint;
-  $("agent").textContent = about.model ? `New ones use ${about.model}.` : "New ones use the agent that follows a script.";
+  $("lab").textContent = about.model ? `New ones use ${about.model}.` : "New ones use the agent that follows a script.";
   $("emails").hidden = !about.test_emails;
   $("app").hidden = false;
-  go(open);
+  go(chat.id);
 }
 
 $("new").onclick = () => go(null);
-$("end").onclick = () => end();
-$("form").onsubmit = (event) => {
-  event.preventDefault();
-  void send();
-};
-$("text").onkeydown = (event) => {
-  const composing = event.isComposing || event.keyCode === 229; // an input method. Safari says so only in the code
-  if (event.key === "Enter" && !event.shiftKey && !composing) {
-    event.preventDefault();
-    void send();
-  }
-};
+$("to-chats").onclick = () => turnTo(false);
+$("to-agents").onclick = () => turnTo(true);
+sends($("form"), $("text"), chat);
 $("lose").onclick = () =>
   attempt($("emails"), async () => {
     await request("POST", "/lab/lose");
@@ -566,11 +373,10 @@ $("lose").onclick = () =>
   });
 
 window.onhashchange = () => KEY.test(location.hash) && void start();
-setInterval(() => !document.hidden && !$("app").hidden && void refresh(), LOOK_AGAIN);
-// A hidden page keeps no stream: a browser allows only a few connections, for all its tabs together.
-document.onvisibilitychange = () => {
-  if ($("app").hidden || open === null) return;
-  following?.abort();
-  if (!document.hidden) void follow(open);
-};
+setInterval(() => {
+  if (document.hidden || $("app").hidden) return;
+  void refresh(); // also while the inbox is not on the screen, because its number is
+  if (building) agents.look();
+}, LOOK_AGAIN);
+document.onvisibilitychange = follow;
 void start();

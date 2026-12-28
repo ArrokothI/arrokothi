@@ -4,48 +4,9 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PAGE, Stand, elements, press, settled, stand } from "./stand.js";
+import { ownersPage as load } from "./stand.js";
 
 const [REST, LOOK_AGAIN] = [700, 2000]; // milliseconds, as in page.ts
-
-let loaded = 0;
-
-/** The page with these answers. An answer may be a function, and a `Response` or an error in it is one. */
-async function load(t, answers) {
-  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
-  const ids = elements("index.html");
-  ids["inbox"].append(ids["waiting"], ids["emails"]);
-  new Stand().append(ids["end"]);
-  const all = {
-    "/lab/about": { blueprint: "lead-agent@2", model: null, test_emails: false },
-    "/v1/execution.list": { executions: [] }, "/v1/approval.list": { approvals: [] },
-    "/v1/execution.stream": () => new Promise(() => {}), ...answers,
-  };
-  const asked = [];
-  const kept = new Map();
-  const fetch = async (path, { body }) => {
-    asked.push([path, body]);
-    const answer = await (typeof all[path] === "function" ? all[path](JSON.parse(body)) : all[path]);
-    return answer instanceof Response ? answer : { ok: true, status: 200, json: async () => answer };
-  };
-  const globals = {
-    fetch, window: {}, location: { hash: `#${"k".repeat(43)}` }, history: { replaceState() {} },
-    sessionStorage: { getItem: (name) => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value) },
-    document: {
-      hidden: false, title: "", getElementById: (id) => ids[id], createElement: (tag) => new Stand(tag),
-    },
-  };
-  stand(globals);
-  await import(new URL(`page.js?${++loaded}`, PAGE));
-  await settled();
-  return {
-    ids, all,
-    asked: (path) => asked.filter(([each]) => each === path).map(([, body]) => body),
-    cards: () => ids["waiting"].children,
-    pass: async (ms) => { t.mock.timers.tick(ms); await settled(); },
-    press,
-  };
-}
 
 const approval = (n, more = {}) => ({
   request: {
@@ -179,7 +140,7 @@ test("a conversation on hold is in the inbox with its reason, until a person end
 });
 
 test("the second half of a double click does not end a conversation", async (t) => {
-  const summary = { id: "execution-1", principal: "business-owner", state: "WAITING", first_input: { text: "Hello" }, actions: [] };
+  const summary = { id: "execution-1", principal: "business-owner", blueprint: "lead-agent@2", state: "WAITING", first_input: { text: "Hello" }, actions: [] };
   const page = await load(t, {
     "/v1/execution.list": ({ unknown }) => ({ executions: unknown ? [] : [summary] }),
     "/v1/execution.inspect": { ...summary, events: [], emissions: [], actions: [] },
@@ -202,8 +163,22 @@ test("the second half of a double click does not end a conversation", async (t) 
   assert.equal(cancelled(), 1);
 });
 
+test("a conversation says which of the owner's agents is in it", async (t) => {
+  const built = { id: "execution-1", principal: "site:a-key", blueprint: "agent-1@0123456789ab", state: "WAITING", first_input: { text: "Hello" }, actions: [] };
+  const own = { ...built, id: "execution-2", principal: "business-owner", blueprint: "lead-agent@2", first_input: { text: "A test" } };
+  const page = await load(t, {
+    "/v1/blueprint.list": { blueprints: [{ blueprint: "agent-1", name: "Bicycle shop" }] },
+    "/v1/execution.list": ({ unknown, held }) => ({ executions: unknown || held ? [] : [built, own] }),
+    "/v1/approval.list": { approvals: [approval(1), approval(2)] },
+  });
+  const list = page.ids["list"].children.map((each) => each.textContent);
+  assert.deepEqual(list, ["HelloBicycle shop: Waits for the visitor", "A testYour turn"]);
+  assert.match(page.cards()[0].textContent, /From the conversation Hello with Bicycle shop/);
+  assert.doesNotMatch(page.cards()[1].textContent, / with /);
+});
+
 test("nobody writes in a website visitor's place", async (t) => {
-  const summary = { id: "execution-1", principal: "site:a-key", state: "WAITING", first_input: { text: "Hello" }, actions: [] };
+  const summary = { id: "execution-1", principal: "site:a-key", blueprint: "lead-agent@2", state: "WAITING", first_input: { text: "Hello" }, actions: [] };
   const said = { source: "input", position: 1, accepted_at: "2026-12-25T12:00:00Z", payload: { text: "Hello" } };
   const page = await load(t, {
     "/v1/execution.list": ({ unknown, held }) => ({ executions: unknown || held ? [] : [summary] }),
@@ -218,7 +193,7 @@ test("nobody writes in a website visitor's place", async (t) => {
 
 const MINUTE = 60_000;
 const lead = (n, more = {}) => ({
-  id: `execution-${n}`, principal: "site:a-key", state: "WAITING", first_input: { text: `Hello ${n}` }, actions: [],
+  id: `execution-${n}`, principal: "site:a-key", blueprint: "lead-agent@2", state: "WAITING", first_input: { text: `Hello ${n}` }, actions: [],
   changed_at: new Date(Date.now() - 6 * MINUTE).toISOString(),
   fields: { position: 10 + n, accepted_at: "2026-12-28T12:00:00Z", payload: [{ name: "Name", value: `Zoë ${n}` }, { name: "Phone", value: null }], set_aside: false },
   ...more,

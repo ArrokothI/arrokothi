@@ -11,8 +11,13 @@ export const PAGE = new URL("../src/arrokothi/service/page/", import.meta.url);
 export class Stand {
   constructor(tag = "") { this.tag = tag; }
 
-  nodes = []; parentElement = null; dataset = {}; names = new Set(); listeners = []; onclick = null;
-  hidden = false; disabled = false; value = ""; scrollTop = 0; scrollHeight = 0; clientHeight = 0;
+  #value = "";
+  nodes = []; parentElement = null; dataset = {}; names = new Set(); listeners = []; changes = []; onclick = null;
+  hidden = false; disabled = false; checked = false; open = false; scrollTop = 0; scrollHeight = 0; clientHeight = 0;
+  /** Of a choice: one of its options, and the first one until somebody chooses. */
+  get value() { return this.tag === "select" ? this.#chosen()?.value ?? "" : this.#value; }
+  set value(value) { this.#value = String(value); }
+  #chosen() { return this.children.find((each) => each.value === this.#value) ?? this.children[0]; }
   get className() { return [...this.names].join(" "); }
   set className(words) { this.names = new Set(words.split(" ").filter(Boolean)); }
   get classList() {
@@ -43,9 +48,24 @@ export class Stand {
   }
   querySelector(what) { return this.querySelectorAll(what)[0] ?? null; }
   setAttribute() {}
-  focus() {}
+  /** What the browser calls the active element. The test says when somebody leaves it. */
+  focus() { document.activeElement = this; }
+  select() {}
   reportValidity() { return true; }
-  addEventListener(kind, listener, first) { assert.deepEqual([kind, first], ["click", true]); this.listeners.push(listener); }
+  addEventListener(kind, listener, first) {
+    if (kind === "change") return void this.changes.push(listener);
+    assert.deepEqual([kind, first], ["click", true]);
+    this.listeners.push(listener);
+  }
+  /** Somebody writes this into an input, or chooses it, and goes on to the next one. */
+  enter(value) {
+    this[typeof value === "boolean" ? "checked" : "value"] = value;
+    document.activeElement = null;
+    for (let at = this; at !== null; at = at.parentElement) {
+      at.changes.forEach((listener) => listener());
+      at.onchange?.();
+    }
+  }
   /** A mouse, a finger or a key: for a button, a browser makes a click of each. Who listens around it hears it first. */
   click() {
     if (this.disabled) return;
@@ -83,4 +103,45 @@ export async function press(place, label) {
   assert.ok(found, `no button "${label}"`);
   found.click();
   await settled();
+}
+
+let loaded = 0;
+
+/**
+ * The owner's page with these answers. An answer may be a function, and a `Response` or an error in it is one. `kept` is
+ * what the browser's tab remembers.
+ */
+export async function ownersPage(t, answers, kept = new Map()) {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const ids = elements("index.html");
+  ids["inbox"].append(ids["waiting"], ids["emails"]);
+  new Stand().append(ids["end"]);
+  const all = {
+    "/lab/about": { blueprint: "lead-agent@2", model: null, test_emails: false },
+    "/v1/execution.list": { executions: [] }, "/v1/approval.list": { approvals: [] }, "/v1/blueprint.list": { blueprints: [] },
+    "/v1/execution.stream": () => new Promise(() => {}), ...answers,
+  };
+  const asked = [];
+  const fetch = async (path, { body }) => {
+    asked.push([path, body]);
+    const answer = await (typeof all[path] === "function" ? all[path](JSON.parse(body)) : all[path]);
+    return answer instanceof Response ? answer : { ok: true, status: 200, json: async () => answer };
+  };
+  const globals = {
+    fetch, window: {}, navigator: {}, location: { hash: `#${"k".repeat(43)}` }, history: { replaceState() {} },
+    sessionStorage: { getItem: (name) => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value) },
+    document: {
+      hidden: false, title: "", getElementById: (id) => ids[id], createElement: (tag) => new Stand(tag),
+    },
+  };
+  stand(globals);
+  await import(new URL(`page.js?${++loaded}`, PAGE));
+  await settled();
+  return {
+    ids, all, kept,
+    asked: (path) => asked.filter(([each]) => each === path).map(([, body]) => body),
+    cards: () => ids["waiting"].children,
+    pass: async (ms) => { t.mock.timers.tick(ms); await settled(); },
+    press,
+  };
 }

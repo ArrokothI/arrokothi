@@ -189,6 +189,7 @@ class Defaults(BaseModel):
     model: Model
     approver: str
     spending_cap_usd: Usd
+    at_most: int = Field(description="Uses of a tool that acts outside, in one conversation. For a form to fill in.")
     an_hour: int
     a_day_usd: Usd
     patience_seconds: int
@@ -235,7 +236,10 @@ class Draft(BaseModel):
 class Version(BaseModel):
     number: int
     hash: str
-    definition: str = Field(description="What `execution.create` and `execution.list` call this version.")
+    definition: str = Field(
+        description="What `execution.create` and `execution.list` call this version. The part before the @ is the "
+        "blueprint."
+    )
     published_by: str
     published_at: At
 

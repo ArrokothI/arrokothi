@@ -17,11 +17,21 @@
       Please open the private link that <code>arrokothi serve</code> printed in your terminal.
     </p>
     <div id="app" hidden>
-      <nav aria-label="Conversations">
-        <button id="new" type="button"><b>New conversation</b><span id="agent"></span></button>
-        <div id="list"></div>
+      <nav aria-label="Conversations and agents">
+        <div id="views">
+          <button id="to-chats" type="button" aria-pressed="true"><span id="waits"></span>Conversations</button>
+          <button id="to-agents" type="button" aria-pressed="false">Agents</button>
+        </div>
+        <div id="chats" class="names">
+          <button id="new" type="button"><b>New conversation</b><span id="lab"></span></button>
+          <div id="list"></div>
+        </div>
+        <div id="agents" class="names" hidden>
+          <button id="new-agent" type="button"><b>New agent</b><span>Describe it, try it, publish it</span></button>
+          <div id="agent-list"></div>
+        </div>
       </nav>
-      <main>
+      <main id="chat">
         <header>
           <h1>Chat</h1>
           <span id="cost" class="who"></span>
@@ -48,6 +58,49 @@
           <p>To see what happens when nobody knows whether an email went out:</p>
           <button id="lose" type="button">Lose the next answer</button>
         </section>
+      </aside>
+      <main id="agent" hidden>
+        <form id="name-it">
+          <h1>A new agent</h1>
+          <label>What is it called? <input id="name" maxlength="100" required autocomplete="off" /></label>
+          <p class="who">The name is only for you. A visitor never sees it.</p>
+          <button>Begin</button>
+        </form>
+        <div id="draft" hidden>
+          <header id="called"></header>
+          <div id="parts"></div>
+          <section id="card" aria-label="What it can do"></section>
+          <section id="websites">
+            <h2>The websites that show it</h2>
+            <p id="later" class="who">When you have published it, you can put it on a website here.</p>
+            <div id="sites"></div>
+            <div id="offer" hidden></div>
+          </section>
+        </div>
+      </main>
+      <aside id="try" hidden>
+        <header>
+          <h1>Try it</h1>
+          <button id="try-again" type="button" hidden>Begin again</button>
+        </header>
+        <div id="try-it" hidden>
+          <p class="who">
+            You are the visitor here. The real model answers, and each answer costs what it always costs. But what the
+            agent does outside is only simulated: nothing goes out.
+          </p>
+          <p id="try-stale" class="stale" hidden>
+            You have changed the agent since this conversation began. It still runs as it was.
+          </p>
+          <div id="try-log" role="log" aria-label="The conversation in which you try the agent" tabindex="0"></div>
+          <div id="try-questions" class="buttons"></div>
+          <p id="try-standing" class="who" role="status"></p>
+          <form id="try-form">
+            <textarea id="try-text" rows="2" aria-label="Your message, as a visitor"></textarea>
+            <button id="try-send">Send</button>
+          </form>
+          <p id="try-cost" class="who"></p>
+        </div>
+        <p id="try-later" class="who">You can talk to the agent here as soon as it has a name.</p>
       </aside>
     </div>
     <div id="notice" role="alert" hidden></div>
