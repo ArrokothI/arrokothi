@@ -55,7 +55,7 @@ export function builder() {
                 begin();
         }
         if (run !== null)
-            form.wizard.hear(run, proposal);
+            form.wizard.hear(proposal);
         draw(form);
         if (known === undefined && form.wizard.running !== null)
             void refresh(); // it began before this page was loaded again

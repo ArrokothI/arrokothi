@@ -79,7 +79,7 @@ export function builder(): Builder {
       talk.record = record;
       if (tried !== null && record === null) begin();
     }
-    if (run !== null) form.wizard.hear(run, proposal);
+    if (run !== null) form.wizard.hear(proposal);
     draw(form);
     if (known === undefined && form.wizard.running !== null) void refresh(); // it began before this page was loaded again
   }

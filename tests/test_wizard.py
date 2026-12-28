@@ -141,7 +141,7 @@ async def test_the_model_gets_another_try_and_then_the_run_says_why(b: Bench):
     chat, unknown = answer(say("What a nice shop!")), form(tools=["send_money"])
     for key, forms, state in [
         ("wrong twice", [chat, unknown, form()], "COMPLETED"),
-        ("busy", [error(529, "overloaded_error", "busy"), form()], "COMPLETED"),
+        ("busy", [error(529, "overloaded_error", "busy"), form(tools=[])], "COMPLETED"),
         ("always wrong", [form(fields=many), form(fields=[REACH, REACH]), form(about=" ")], "FAILED"),
         ("not possible", [error(400, "invalid_request_error", "the prompt is wrong")], "FAILED"),
     ]:
@@ -152,6 +152,9 @@ async def test_the_model_gets_another_try_and_then_the_run_says_why(b: Bench):
         if state == "FAILED":
             why = "no filled-in form" if key == "always wrong" else "the prompt is wrong"
             assert why in record["result"]["reason"]
+        else:
+            tools = [call for call in record["result"]["calls"] if call["function"] == "blueprint.add_tool"]
+            assert len(tools) == (key != "busy")  # only what the model has chosen
 
 
 @case

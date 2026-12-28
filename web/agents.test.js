@@ -542,6 +542,7 @@ test("a person can change a proposal and then use all of them, or none", async (
   const about = page.part(ABOUT);
   const texts = () => about.querySelectorAll("textarea").map((each) => each.value);
   assert.deepEqual([texts(), buttons(about)], [[JOB, "Answer."], ["Use the proposal", "Keep this"]]); // both are there
+  about.querySelector("textarea").focus(); // in Safari, a click on a button leaves the cursor in the text
   await press(page.ids["wizard"], "Use none of them");
   assert.deepEqual([texts(), content(page.draft())], [["Answer."], { ...EMPTY, instructions: "Answer." }]);
   assert.deepEqual([page.part("send email").querySelector("input").checked, page.publish().disabled], [false, false]);
@@ -662,6 +663,7 @@ test("what was typed just before is stored first, and what is not stored keeps a
   assert.equal(page.trials.get("run-1").proposal.calls[0].arguments.replaces, "Something new.");
   await arrives(page);
   await describe(page); // nobody has decided about the first one yet
+  assert.equal(page.ids["wizard"].querySelector("button").disabled, true);
   await press(page.ids["wizard"], "Use all proposals");
   await arrive();
   await describe(page); // and nobody has said where the emails go

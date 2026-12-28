@@ -81,10 +81,8 @@ export class Wizard {
             }
         });
     }
-    /** What the program says about this run. Null: it does not know it any more. */
-    hear(run, record) {
-        if (run !== this.kept.run)
-            return; // there is a newer one
+    /** What the program says about the run that is `running`. Null: it does not know it any more. */
+    hear(record) {
         if (record === null)
             this.keep({ run: null });
         this.record = record;
