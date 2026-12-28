@@ -196,21 +196,26 @@ async def executions(
     find out, `held` those that go no further. `undelivered` keeps those with fields that no action is known to have
     passed on, and that no person has set aside.
     """
+    only = (  # only in the question when it is asked, or Postgres looks through all rows for it
+        "and not exists (select 1 from action a where a.execution = e.id and a.certainty = 'success') "
+        "and exists (select 1 from emission m where m.execution = e.id and m.kind = $8 and not exists ("
+        "  select 1 from history h where h.execution = e.id and h.what = $9 and h.position > m.position)) "
+    )
     rows = await db.fetch(
         "select e.*, (select payload from event where execution = e.id order by position limit 1) first_input, "
         "f.position fields_position, f.accepted_at fields_accepted_at, f.payload fields, f.set_aside "
-        "from execution e left join lateral ("
+        "from ("  # first which ones, and only then the fields of these
+        "  select * from execution e where scope = any($1) and ($3::text is null or definition = $3) "
+        "  and ($4::text is null or state = $4) and ($5::timestamptz is null or created_at < $5) "
+        "  and (not $6 or exists (select 1 from action a where a.execution = e.id and a.certainty = 'unknown' "
+        "    and a.responsible = 'execution')) and (not $7 or held is not null) "
+        f"  {only if undelivered else ''}order by created_at desc limit $2) e "
+        "left join lateral ("
         "  select m.position, m.accepted_at, m.payload, exists (select 1 from history h "
-        "    where h.execution = e.id and h.what = $10 and h.position > m.position) set_aside "
-        "  from emission m where m.execution = e.id and m.kind = $9 order by m.position desc limit 1) f on true "
-        "where scope = any($1) and ($3::text is null or definition = $3) "
-        "and ($4::text is null or state = $4) and ($5::timestamptz is null or created_at < $5) "
-        "and (not $6 or exists (select 1 from action a where a.execution = e.id and a.certainty = 'unknown' "
-        "  and a.responsible = 'execution')) and (not $7 or held is not null) "
-        "and (not $8 or not f.set_aside and not exists (select 1 from action a "
-        "  where a.execution = e.id and a.certainty = 'success')) order by created_at desc limit $2",
-        everywhere(policy, caller, "inspect"), limit, definition, state, before, unknown, held, undelivered,
-        FIELDS, SET_ASIDE,
+        "    where h.execution = e.id and h.what = $9 and h.position > m.position) set_aside "
+        "  from emission m where m.execution = e.id and m.kind = $8 order by m.position desc limit 1) f on true "
+        "order by created_at desc",
+        everywhere(policy, caller, "inspect"), limit, definition, state, before, unknown, held, FIELDS, SET_ASIDE,
     )  # fmt: skip
     actions = await db.fetch(
         "select * from action where execution = any($1) order by position", [row["id"] for row in rows]
