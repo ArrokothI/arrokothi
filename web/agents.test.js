@@ -638,7 +638,7 @@ test("the page says why there is no proposal", async (t) => {
   const model = { name: "small-model", calls: 3, charged: "$0.01" };
   for (const [id, more, words, still] of [
     ["run-1", { state: "RUNNING", model: { ...model, no_answer: { reason: "The quota is used up." } } }, /is asked again\. The quota is used up\./, true],
-    ["run-1", { state: "FAILED", model, result: { reason: "no filled-in form" } }, /There is no proposal: no filled-in formsmall-model, calls: 3/, false],
+    ["run-1", { state: "FAILED", model, result: { reason: "its form is wrong" } }, /There is no proposal: its form is wrongYou can try it again.*small-model, calls: 3/, false],
     ["run-2", { state: "RUNNING", held: "It was already run 3 times" }, /On hold: It was already run 3 times\./, true],
   ]) {
     if (!page.trials.has(id)) await describe(page);

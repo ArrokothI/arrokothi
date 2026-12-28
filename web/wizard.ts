@@ -151,7 +151,10 @@ export class Wizard {
       ...(provider ? [needsKey(provider)] : []),
       ...(busy ? [h("p", { textContent: trouble || "It is writing a proposal. That takes some seconds." })] : []),
       ...(this.running ? [h("div", { className: "buttons" }, stop)] : []),
-      ...(record?.state === "FAILED" ? [h("p", { className: "trouble", textContent: `There is no proposal: ${(record.result as { reason: string }).reason}` })] : []),
+      ...(record?.state === "FAILED" ? [
+        h("p", { className: "trouble", textContent: `There is no proposal: ${(record.result as { reason: string }).reason}` }),
+        h("p", { textContent: "You can try it again, or fill in the form yourself." }),
+      ] : []),
       ...(record?.state === "CANCELLED" ? [h("p", { textContent: "It was stopped, and nothing has changed." })] : []),
       ...(open.length > 0 ? [h("p", {
         textContent: "The proposals stand in the form below, and nothing of them is stored until you use them. A model wrote "

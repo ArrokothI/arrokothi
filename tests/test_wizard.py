@@ -150,7 +150,7 @@ async def test_the_model_gets_another_try_and_then_the_run_says_why(b: Bench):
         record = await b.record(run["execution_id"])
         assert (record["state"], provider.forms) == (state, []), key
         if state == "FAILED":
-            why = "no filled-in form" if key == "always wrong" else "the prompt is wrong"
+            why = "its form wrong 3 times (" if key == "always wrong" else "the prompt is wrong"
             assert why in record["result"]["reason"]
         else:
             tools = [call for call in record["result"]["calls"] if call["function"] == "blueprint.add_tool"]

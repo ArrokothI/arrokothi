@@ -116,7 +116,10 @@ export class Wizard {
         const settle = (some, use) => some.forEach((part) => part.settle(use));
         const list = (words, items) => items.length === 0 ? [] : [h("p", { textContent: words }), h("ul", {}, ...items.map((item) => h("li", { textContent: item })))];
         const stop = button("Stop", () => this.does.attempt(this.says, () => this.does.stop(this.kept.run)));
-        this.says.replaceChildren(...(provider ? [needsKey(provider)] : []), ...(busy ? [h("p", { textContent: trouble || "It is writing a proposal. That takes some seconds." })] : []), ...(this.running ? [h("div", { className: "buttons" }, stop)] : []), ...(record?.state === "FAILED" ? [h("p", { className: "trouble", textContent: `There is no proposal: ${record.result.reason}` })] : []), ...(record?.state === "CANCELLED" ? [h("p", { textContent: "It was stopped, and nothing has changed." })] : []), ...(open.length > 0 ? [h("p", {
+        this.says.replaceChildren(...(provider ? [needsKey(provider)] : []), ...(busy ? [h("p", { textContent: trouble || "It is writing a proposal. That takes some seconds." })] : []), ...(this.running ? [h("div", { className: "buttons" }, stop)] : []), ...(record?.state === "FAILED" ? [
+            h("p", { className: "trouble", textContent: `There is no proposal: ${record.result.reason}` }),
+            h("p", { textContent: "You can try it again, or fill in the form yourself." }),
+        ] : []), ...(record?.state === "CANCELLED" ? [h("p", { textContent: "It was stopped, and nothing has changed." })] : []), ...(open.length > 0 ? [h("p", {
                 textContent: "The proposals stand in the form below, and nothing of them is stored until you use them. A model wrote "
                     + "them, so check what they say, and the numbers above all.",
             })] : []), ...(ready.length > 0 ? [h("div", { className: "buttons" }, button("Use all proposals", () => settle(ready, true)), button("Use none of them", () => settle(open, false)))] : []), ...list("Look at this in the form below:", todo.map((part) => `${part.title} ${part.trouble}`)), ...list("What the agent will not do:", proposal?.cannot ?? []), ...list("Visitors may ask this, and your description does not say it:", proposal?.missing ?? []), ...(record?.model ? [small(cost(record))] : []));

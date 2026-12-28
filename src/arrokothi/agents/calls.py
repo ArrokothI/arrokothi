@@ -68,7 +68,7 @@ async def fill_in[T](
             wrong = refusal.message
         except FAILURES as error:
             raise NoForm(why(error)) from None
-    raise NoForm(f"no filled-in form ({wrong})")
+    raise NoForm(f"the model filled in its form wrong {TRIES} times ({wrong})")
 
 
 def _filled(shape: dict[str, Any], text: str) -> Any:

@@ -300,7 +300,7 @@ Building an agent:
 
 - The only tool so far sends an email, and it goes to the test email service. Saved tests, documents to answer from, skills, tools of MCP servers and guardrails are in the catalog, but not here yet.
 - The wizard reads the description and nothing else. It does not know what you have changed in the form since. It asks the model that this program uses for a new chat, whichever one your agent has.
-- A run of the wizard is an Execution like any other, because it costs money. So `execution.list` shows it. The page leaves it out of the conversations.
+- A run of the wizard is an Execution like any other, because it costs money. So `execution.list` shows it. The page leaves it out of the conversations. But if the program has died four times during the same run, the run is on hold, and the inbox calls it a conversation.
 - A preview is in no list. The browser's tab remembers the last one of each agent, and forgets it when you close the tab.
 - In a preview, an action that you approve always succeeds, with the simplest answer that fits. You cannot try a failure yet, and a preview cannot send for real.
 - A program from before 2026-12-28 does not know previews. If it still runs on the same database, it can send what a preview only wanted to simulate. Stop it before you start the new one.
