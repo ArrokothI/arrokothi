@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypeVar
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from pydantic import BaseModel, Field
@@ -35,10 +35,59 @@ async def _factory(request: Request, here: Here) -> Factory:
 
 Work = Annotated[Factory, Depends(_factory)]
 
+# --------------------------------------------------------------- the parts of a draft
+
+Touches = Literal["acts outside", "reads outside", "stays inside"]
+
+
+class Model(BaseModel):
+    name: str
+    max_tokens: int
+    effort: str
+
+
+class Opening(BaseModel):
+    greeting: str
+    questions: list[str]
+
+
+class DetailShown(BaseModel):
+    name: str
+    type: Literal["text", "number", "yes_no"]
+    required: bool
+    hint: str | None = None
+
+
+class ToolUse(BaseModel):
+    name: str
+    version: str
+    fixed: dict[str, Any] = {}
+    approver: str | None = Field(default=None, description="With null, the agent acts without anybody's yes.")
+    at_most: int | None = None
+    label: str | None = None
+    touches: Touches = "acts outside"
+
+
 # ------------------------------------------------------------------- what goes in
 
 Hash = Annotated[str, Field(description="Of the content that the person looked at.")]
 Usd = Annotated[str, Field(description='Dollars and whole cents, such as "0.10".')]
+Part = TypeVar("Part")
+Replaces = Annotated[
+    Part | None,
+    Field(
+        description="What stood in this part when you last looked, as an answer shows it. For a tool that was not "
+        "there, it is null. If something else stands there by now, nothing changes, and the refusal shows it as "
+        "`now`. Left out, this change wins."
+    ),
+]
+
+
+def _seen(ask: Ask) -> dict[str, Any]:
+    """What a change replaces, in the form of a draft: it leaves out what nobody chose, and an answer fills that in."""
+    if "replaces" not in ask.model_fields_set:
+        return {}
+    return {"replaces": ask.model_dump(exclude_defaults=True).get("replaces")}
 
 
 class Nothing(Ask):
@@ -60,6 +109,7 @@ class Which(Ask):
 
 class Rename(Which):
     name: str
+    replaces: Replaces[str] = None
 
 
 class Archive(Which):
@@ -68,21 +118,25 @@ class Archive(Which):
 
 class SetInstructions(Which):
     text: str = Field(description="What the agent is for, how it behaves, and what it has to know.")
+    replaces: Replaces[str] = None
 
 
 class SetOpening(Which):
     greeting: str = ""
     questions: list[str] = Field(default=[], description="A visitor can choose one instead of writing.")
+    replaces: Replaces[Opening] = None
 
 
 class SetModel(Which):
     model: str
     max_tokens: int | None = Field(default=None, description="Of one answer, the model's thinking included.")
     effort: Literal["low", "medium", "high"] | None = Field(default=None, description="How long the model may think.")
+    replaces: Replaces[Model] = None
 
 
 class SetSpendingCap(Which):
     usd: Usd
+    replaces: Replaces[str] = None
 
 
 class Detail(Ask):
@@ -96,6 +150,7 @@ class Detail(Ask):
 
 class SetFields(Which):
     fields: list[Detail]
+    replaces: Replaces[list[DetailShown]] = None
 
 
 class AddTool(Which):
@@ -109,10 +164,12 @@ class AddTool(Which):
     )
     at_most: int | None = Field(default=None, description="How often in one conversation. Without it, no limit.")
     label: str | None = Field(default=None, description="Under which a visitor sees what became of it.")
+    replaces: Replaces[ToolUse] = None
 
 
 class RemoveTool(Which):
     tool: str
+    replaces: Replaces[ToolUse] = None
 
 
 class ShowCard(Which):
@@ -169,19 +226,10 @@ class End(Ask):
 # ------------------------------------------------------------------ what comes out
 
 
-class Model(BaseModel):
-    name: str
-    max_tokens: int
-    effort: str
-
-
 class ModelOffer(BaseModel):
     name: str
     provider: str
     key_stored: bool = Field(description="Whether there is a key for this provider. Without one, no model answers.")
-
-
-Touches = Literal["acts outside", "reads outside", "stays inside"]
 
 
 class ToolOffer(BaseModel):
@@ -209,28 +257,6 @@ class Workspace(BaseModel):
     tools: list[ToolOffer]
     approvers: list[str]
     defaults: Defaults
-
-
-class Opening(BaseModel):
-    greeting: str
-    questions: list[str]
-
-
-class DetailShown(BaseModel):
-    name: str
-    type: Literal["text", "number", "yes_no"]
-    required: bool
-    hint: str | None = None
-
-
-class ToolUse(BaseModel):
-    name: str
-    version: str
-    fixed: dict[str, Any] = {}
-    approver: str | None = Field(default=None, description="With null, the agent acts without anybody's yes.")
-    at_most: int | None = None
-    label: str | None = None
-    touches: Touches = "acts outside"
 
 
 class Draft(BaseModel):
@@ -332,9 +358,20 @@ class Websites(BaseModel):
     websites: list[Website]
 
 
+class Overtaken(api.Problem):
+    """Something else stands there than what the change named."""
+
+    now: Any = Field(description="What stands there now.")
+
+
 # ------------------------------------------------------------------------ the functions
 
 router = APIRouter(prefix="/v1", route_class=StrictRoute)
+
+
+def changing(name: str) -> Callable[[Any], Any]:
+    """Register a function that changes one part of a draft, and returns the blueprint as it is then."""
+    return function(name, on=router, response_model=Blueprint, refusals={409: Overtaken})
 
 
 @function("workspace.inspect", on=router, response_model=Workspace)
@@ -361,10 +398,10 @@ async def open_blueprint(work: Work, ask: Which) -> Any:
     return await work.open(ask.blueprint)
 
 
-@function("blueprint.rename", on=router, response_model=Blueprint)
+@changing("blueprint.rename")
 async def rename(work: Work, ask: Rename) -> Any:
     """Change the name, which is only for people."""
-    return await work.rename(ask.blueprint, ask.name)
+    return await work.rename(ask.blueprint, ask.name, **_seen(ask))
 
 
 @function("blueprint.archive", on=router, response_model=Blueprint)
@@ -374,53 +411,53 @@ async def archive(work: Work, ask: Archive) -> Any:
     return await deploy.archive(work, ask.blueprint, ask.archived)
 
 
-@function("blueprint.set_instructions", on=router, response_model=Blueprint)
+@changing("blueprint.set_instructions")
 async def set_instructions(work: Work, ask: SetInstructions) -> Any:
     """Set what the agent is for and how it behaves."""
-    return await work.set_instructions(ask.blueprint, ask.text)
+    return await work.set_instructions(ask.blueprint, ask.text, **_seen(ask))
 
 
-@function("blueprint.set_opening", on=router, response_model=Blueprint)
+@changing("blueprint.set_opening")
 async def set_opening(work: Work, ask: SetOpening) -> Any:
     """Set what the chat shows before the visitor writes: a greeting, and questions to choose from."""
-    return await work.set_opening(ask.blueprint, ask.greeting, ask.questions)
+    return await work.set_opening(ask.blueprint, ask.greeting, ask.questions, **_seen(ask))
 
 
-@function("blueprint.set_model", on=router, response_model=Blueprint)
+@changing("blueprint.set_model")
 async def set_model(work: Work, ask: SetModel) -> Any:
     """Choose the model. Settings that are left out get the ones that we tried with it."""
-    return await work.set_model(ask.blueprint, ask.model, ask.max_tokens, ask.effort)
+    return await work.set_model(ask.blueprint, ask.model, ask.max_tokens, ask.effort, **_seen(ask))
 
 
-@function("blueprint.set_spending_cap", on=router, response_model=Blueprint)
+@changing("blueprint.set_spending_cap")
 async def set_spending_cap(work: Work, ask: SetSpendingCap) -> Any:
     """Set the most that the model calls of one conversation may cost."""
-    return await work.set_spending_cap(ask.blueprint, ask.usd)
+    return await work.set_spending_cap(ask.blueprint, ask.usd, **_seen(ask))
 
 
-@function("blueprint.set_fields", on=router, response_model=Blueprint)
+@changing("blueprint.set_fields")
 async def set_fields(work: Work, ask: SetFields) -> Any:
     """Set all fields that the agent collects. It asks for the required ones, and notes the others."""
     fields = [
         {name: value for name, value in field.model_dump().items() if value not in (None, "")} for field in ask.fields
     ]
-    return await work.set_fields(ask.blueprint, fields)
+    return await work.set_fields(ask.blueprint, fields, **_seen(ask))
 
 
-@function("blueprint.add_tool", on=router, response_model=Blueprint)
+@changing("blueprint.add_tool")
 async def add_tool(work: Work, ask: AddTool) -> Any:
     """Attach a tool, or change how the draft uses it. Every use needs a yes, unless the builder turns that off or
     the tool stays inside."""
     return await work.add_tool(
         ask.blueprint, ask.tool, version=ask.version, fixed=ask.fixed, approver=ask.approver, at_most=ask.at_most,
-        label=ask.label,
+        label=ask.label, **_seen(ask),
     )  # fmt: skip
 
 
-@function("blueprint.remove_tool", on=router, response_model=Blueprint)
+@changing("blueprint.remove_tool")
 async def remove_tool(work: Work, ask: RemoveTool) -> Any:
     """Take a tool out of the draft again."""
-    return await work.remove_tool(ask.blueprint, ask.tool)
+    return await work.remove_tool(ask.blueprint, ask.tool, **_seen(ask))
 
 
 @function("blueprint.validate", on=router, response_model=Checked)

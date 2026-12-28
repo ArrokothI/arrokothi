@@ -2,6 +2,9 @@
 
 A draft is known by the hash of the file that it would become. Whoever tries or publishes one names that hash, so
 nobody tries or publishes anything else than what they looked at. A version never changes.
+
+Whoever changes a part of a draft can say what they last saw there, as `replaces`. If something else stands there by
+now, nothing changes, and the refusal shows it. So nobody's work is overwritten unnoticed.
 """
 
 from __future__ import annotations
@@ -23,10 +26,11 @@ from ..kernel.consent import ACTS, STAYS, Policy, approvers, kind, whose_yes
 from ..kernel.effects import check_use, contracts, declare_definition
 from ..kernel.requests import create as create_execution
 from ..kernel.store import Db, Row, as_id, check_key, remember, stored_answer
-from ..values import accept, canonical, fingerprint, misfit
+from ..values import accept, canonical, equal, fingerprint, misfit
 from . import card, program
 
 NOBODY = "nobody"  # in the place of an approver: the agent may act without asking
+ANYTHING: Any = object()  # in the place of `replaces`: this change wins, whatever stands there
 MAX_NAME, MAX_TEXT = 100, 50_000
 MAX_GREETING, MAX_QUESTIONS, MAX_QUESTION = 500, 4, 100
 
@@ -178,49 +182,51 @@ class Factory:
                 answer = await stored_answer(self.db, self.caller, target, key, asked)
             return await self.open(answer["blueprint"])
 
-    async def rename(self, blueprint: str, name: str) -> dict[str, Any]:
+    async def rename(self, blueprint: str, name: str, *, replaces: Any = ANYTHING) -> dict[str, Any]:
         """The name is for people. It is no part of a version, so this publishes nothing and changes no hash."""
-        here = (await self.find(blueprint))["id"]
-        await self.db.execute("update blueprint set name = $2, changed_at = now() where id = $1", here, _name(name))
-        return await self.open(blueprint)
+        return await self._change(blueprint, "name", _name(name), replaces)
 
-    async def set_instructions(self, blueprint: str, text: str) -> dict[str, Any]:
-        text = _text(text, MAX_TEXT, "the text")
-        return await self._change(blueprint, lambda draft: {"instructions": text})
+    async def set_instructions(self, blueprint: str, text: str, *, replaces: Any = ANYTHING) -> dict[str, Any]:
+        return await self._change(blueprint, "instructions", _text(text, MAX_TEXT, "the text"), replaces)
 
-    async def set_opening(self, blueprint: str, greeting: str, questions: Sequence[str]) -> dict[str, Any]:
+    async def set_opening(
+        self, blueprint: str, greeting: str, questions: Sequence[str], *, replaces: Any = ANYTHING
+    ) -> dict[str, Any]:
         """What the chat shows before the visitor writes: a greeting, and questions to choose from."""
         chosen = [_text(question, MAX_QUESTION, "a question") for question in questions]
         if len(chosen) > MAX_QUESTIONS or not all(chosen) or len(set(chosen)) < len(chosen):
             raise Refused("invalid", f"at most {MAX_QUESTIONS} questions, all different and none empty")
         opening = {"greeting": _text(greeting, MAX_GREETING, "the greeting"), "questions": chosen}
-        return await self._change(blueprint, lambda draft: {"opening": opening})
+        return await self._change(blueprint, "opening", opening, replaces)
 
     async def set_model(
-        self, blueprint: str, name: str, max_tokens: int | None = None, effort: str | None = None
-    ) -> dict[str, Any]:
+        self, blueprint: str, name: str, max_tokens: int | None = None, effort: str | None = None, *,
+        replaces: Any = ANYTHING,
+    ) -> dict[str, Any]:  # fmt: skip
         if name not in MODELS:
             raise Refused("invalid", f"the model {name} is not on the price list: {', '.join(MODELS)}")
         if effort not in (None, *program.EFFORTS) or (max_tokens is not None and not 0 < max_tokens <= 32_000):
             raise Refused("invalid", f"an effort is {', '.join(program.EFFORTS)}, and an answer has 1 to 32000 tokens")
-        return await self._change(blueprint, lambda draft: {"model": program.model(name, max_tokens, effort)})
+        return await self._change(blueprint, "model", program.model(name, max_tokens, effort), replaces)
 
-    async def set_spending_cap(self, blueprint: str, usd: str) -> dict[str, Any]:
+    async def set_spending_cap(self, blueprint: str, usd: str, *, replaces: Any = ANYTHING) -> dict[str, Any]:
         """The most that the model calls of one conversation may cost."""
-        amount = dollars(cents(usd), 2)[1:]
-        return await self._change(blueprint, lambda draft: {"spending_cap_usd": amount})
+        return await self._change(blueprint, "spending_cap_usd", dollars(cents(usd), 2)[1:], replaces)
 
-    async def set_fields(self, blueprint: str, fields: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    async def set_fields(
+        self, blueprint: str, fields: Sequence[Mapping[str, Any]], *, replaces: Any = ANYTHING
+    ) -> dict[str, Any]:
         wanted = [dict(field) for field in fields]
         details.check(wanted)
-        return await self._change(blueprint, lambda draft: {"fields": wanted})
+        return await self._change(blueprint, "fields", wanted, replaces)
 
     async def add_tool(
         self, blueprint: str, tool: str, *, version: str | None = None, fixed: Mapping[str, Any] | None = None,
-        approver: str | None = None, at_most: int | None = None, label: str | None = None,
+        approver: str | None = None, at_most: int | None = None, label: str | None = None, replaces: Any = ANYTHING,
     ) -> dict[str, Any]:  # fmt: skip
         """Attach a tool, or change how the draft uses it. Somebody has to approve each use, unless `approver` is
         NOBODY, or is left out for a tool that stays inside. Where the deployment asks for a yes, that changes nothing.
+        If the draft did not have this tool, the change replaces None.
         """
         offered = await contracts(self.db, self.policy.operations.get(self.scope, ()))
         found = [one for one in offered if one["name"] == tool and version in (None, one["version"])]
@@ -242,29 +248,32 @@ class Factory:
         check_use(use)
         if touches != ACTS:
             use["touches"] = touches  # for the draft only: `program` tells the agent which tools pass something on
+        return await self._change(blueprint, "tools", use, replaces, tool)
 
-        def changed(draft: dict[str, Any]) -> dict[str, Any]:
-            others = [one for one in draft["tools"] if one["name"] != tool]
-            place = next((i for i, one in enumerate(draft["tools"]) if one["name"] == tool), len(others))
-            return {"tools": [*others[:place], use, *others[place:]]}
+    async def remove_tool(self, blueprint: str, tool: str, *, replaces: Any = ANYTHING) -> dict[str, Any]:
+        return await self._change(blueprint, "tools", None, replaces, tool)
 
-        return await self._change(blueprint, changed)
-
-    async def remove_tool(self, blueprint: str, tool: str) -> dict[str, Any]:
-        return await self._change(
-            blueprint, lambda draft: {"tools": [one for one in draft["tools"] if one["name"] != tool]}
-        )
-
-    async def _change(self, blueprint: str, change: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any]:
-        """Replace one part of the draft. So two people who change different parts do not undo each other's work."""
+    async def _change(
+        self, blueprint: str, part: str, new: Any, replaces: Any, tool: str | None = None
+    ) -> dict[str, Any]:
+        """Put `new` in one part of the draft: in the use of `tool`, if there is one. So two people who change
+        different parts do not undo each other's work."""
         async with self.db.transaction():
             row = await self.find(blueprint, lock=True)
-            draft = json.loads(row["draft"])
-            draft |= change(draft)
-            accept(program.content(draft))  # refused if the file would be too large
-            await self.db.execute(
-                "update blueprint set draft = $2, changed_at = now() where id = $1", row["id"], canonical(draft)
-            )
+            draft = {"name": row["name"], **json.loads(row["draft"])}
+            uses = {use["name"]: use for use in draft["tools"]}
+            now = draft[part] if tool is None else uses.get(tool)
+            if not equal(now, new):
+                if replaces is not ANYTHING and not equal(now, replaces):
+                    raise Refused("conflict", "this part is not what you looked at any more. Look at it again", now=now)
+                if tool is None:
+                    draft[part] = new
+                else:
+                    draft["tools"] = [use for use in (uses | {tool: new}).values() if use]  # each one in its place
+                name = draft.pop("name")
+                accept(program.content(draft))  # refused if the file would be too large
+                query = "update blueprint set name = $2, draft = $3, changed_at = now() where id = $1"
+                await self.db.execute(query, row["id"], name, canonical(draft))
             return await self.open(blueprint)
 
     # ----------------------------------------------------------------- looking before leaping

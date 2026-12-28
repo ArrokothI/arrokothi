@@ -770,6 +770,8 @@ export interface components {
              * @description Under which a visitor sees what became of it.
              */
             label?: string | null;
+            /** @description What stood in this part when you last looked, as an answer shows it. For a tool that was not there, it is null. If something else stands there by now, nothing changes, and the refusal shows it as `now`. Left out, this change wins. */
+            replaces?: components["schemas"]["ToolUse"] | null;
         };
         /** Approval */
         Approval: {
@@ -1437,6 +1439,27 @@ export interface components {
             /** Payload */
             payload: unknown;
         };
+        /**
+         * Overtaken
+         * @description Something else stands there than what the change named.
+         */
+        Overtaken: {
+            /**
+             * Code
+             * @description For programs.
+             */
+            code: string;
+            /**
+             * Why
+             * @description For people.
+             */
+            why: string;
+            /**
+             * Now
+             * @description What stands there now.
+             */
+            now: unknown;
+        };
         /** Problem */
         Problem: {
             /**
@@ -1473,6 +1496,8 @@ export interface components {
             blueprint: string;
             /** Tool */
             tool: string;
+            /** @description What stood in this part when you last looked, as an answer shows it. For a tool that was not there, it is null. If something else stands there by now, nothing changes, and the refusal shows it as `now`. Left out, this change wins. */
+            replaces?: components["schemas"]["ToolUse"] | null;
         };
         /** Rename */
         Rename: {
@@ -1480,6 +1505,11 @@ export interface components {
             blueprint: string;
             /** Name */
             name: string;
+            /**
+             * Replaces
+             * @description What stood in this part when you last looked, as an answer shows it. For a tool that was not there, it is null. If something else stands there by now, nothing changes, and the refusal shows it as `now`. Left out, this change wins.
+             */
+            replaces?: string | null;
         };
         /** Report */
         Report: {
@@ -1572,6 +1602,11 @@ export interface components {
             blueprint: string;
             /** Fields */
             fields: components["schemas"]["Detail"][];
+            /**
+             * Replaces
+             * @description What stood in this part when you last looked, as an answer shows it. For a tool that was not there, it is null. If something else stands there by now, nothing changes, and the refusal shows it as `now`. Left out, this change wins.
+             */
+            replaces?: components["schemas"]["DetailShown"][] | null;
         };
         /** SetInstructions */
         SetInstructions: {
@@ -1582,6 +1617,11 @@ export interface components {
              * @description What the agent is for, how it behaves, and what it has to know.
              */
             text: string;
+            /**
+             * Replaces
+             * @description What stood in this part when you last looked, as an answer shows it. For a tool that was not there, it is null. If something else stands there by now, nothing changes, and the refusal shows it as `now`. Left out, this change wins.
+             */
+            replaces?: string | null;
         };
         /** SetModel */
         SetModel: {
@@ -1599,6 +1639,8 @@ export interface components {
              * @description How long the model may think.
              */
             effort?: ("low" | "medium" | "high") | null;
+            /** @description What stood in this part when you last looked, as an answer shows it. For a tool that was not there, it is null. If something else stands there by now, nothing changes, and the refusal shows it as `now`. Left out, this change wins. */
+            replaces?: components["schemas"]["Model"] | null;
         };
         /** SetOpening */
         SetOpening: {
@@ -1615,6 +1657,8 @@ export interface components {
              * @default []
              */
             questions?: string[];
+            /** @description What stood in this part when you last looked, as an answer shows it. For a tool that was not there, it is null. If something else stands there by now, nothing changes, and the refusal shows it as `now`. Left out, this change wins. */
+            replaces?: components["schemas"]["Opening"] | null;
         };
         /** SetSpendingCap */
         SetSpendingCap: {
@@ -1625,6 +1669,11 @@ export interface components {
              * @description Dollars and whole cents, such as "0.10".
              */
             usd: string;
+            /**
+             * Replaces
+             * @description What stood in this part when you last looked, as an answer shows it. For a tool that was not there, it is null. If something else stands there by now, nothing changes, and the refusal shows it as `now`. Left out, this change wins.
+             */
+            replaces?: string | null;
         };
         /** ShowCard */
         ShowCard: {
@@ -3264,7 +3313,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Overtaken"];
                 };
             };
             /** @description Content Too Large */
@@ -3456,7 +3505,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Overtaken"];
                 };
             };
             /** @description Content Too Large */
@@ -3552,7 +3601,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Overtaken"];
                 };
             };
             /** @description Content Too Large */
@@ -3648,7 +3697,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Overtaken"];
                 };
             };
             /** @description Content Too Large */
@@ -3744,7 +3793,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Overtaken"];
                 };
             };
             /** @description Content Too Large */
@@ -3840,7 +3889,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Overtaken"];
                 };
             };
             /** @description Content Too Large */
@@ -3936,7 +3985,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Overtaken"];
                 };
             };
             /** @description Content Too Large */
@@ -4032,7 +4081,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Overtaken"];
                 };
             };
             /** @description Content Too Large */

@@ -155,6 +155,66 @@ async def test_each_function_changes_its_part_only(b: Bench):
 
 
 @case
+async def test_a_change_can_name_what_it_replaces(b: Bench):
+    """So nobody's work is overwritten unnoticed (catalog.md, rule 11). Ann and Ben both look at the same part, and
+    then change it."""
+    f = factory(b)
+    made = (await lead_agent(f))["blueprint"]
+
+    def tool(agent: dict) -> dict | None:
+        return next((use for use in agent["draft"]["tools"] if use["name"] == "send_email"), None)
+
+    async def use(blueprint: str, most: int | None, **more: Any) -> dict:
+        if most is None:
+            return await f.remove_tool(blueprint, "send_email", **more)
+        return await f.add_tool(blueprint, "send_email", at_most=most, **more)
+
+    async def book(blueprint: str, name: str, **more: Any) -> dict:
+        return await f.set_opening(blueprint, "Hello!", [name], **more)
+
+    async def field(blueprint: str, name: str, **more: Any) -> dict:
+        return await f.set_fields(blueprint, [{**PHONE, "name": name}], **more)
+
+    for part, put, old, anns, bens in [
+        (lambda agent: agent["name"], f.rename, "Old", "Ann's", "Ben's"),
+        (lambda agent: agent["draft"]["instructions"], f.set_instructions, "Old", "Ann's", "Ben's"),
+        (lambda agent: agent["draft"]["opening"], book, "Old", "Ann's", "Ben's"),
+        (lambda agent: agent["draft"]["fields"], field, "Old", "Ann's", "Ben's"),
+        (lambda agent: agent["draft"]["model"], f.set_model, *list(program._EFFORT), "claude-opus-5-6"),
+        (lambda agent: agent["draft"]["spending_cap_usd"], f.set_spending_cap, "1.00", "2.00", "3.00"),
+        (tool, use, 1, 2, 3),
+        (tool, use, 1, None, 3),  # Ann takes it out
+        (tool, use, None, 2, 3),  # both add it
+        (tool, use, 1, 2, None),  # Ben takes it out
+    ]:
+        seen = part(await put(made, old))
+        after = await put(made, anns, replaces=seen)
+        assert part(after) != seen
+        async with refused("conflict", "Look at it again") as no:
+            await put(made, bens, replaces=seen)
+        assert no.value.more == {"now": part(after)}  # which Ben has to see
+        assert await f.open(made) == after
+        assert await put(made, anns, replaces=seen) == after  # the answer to Ann's change got lost
+        assert part(await put(made, bens, replaces=part(after))) != part(after)  # Ben has seen both, and decides
+        assert part(await put(made, old)) == seen  # whoever does not name it overwrites it
+
+
+@case
+async def test_only_what_is_really_the_same_counts_as_done(b: Bench):
+    """In Python, 1 and True are equal. In JSON they are not."""
+    await effects.declare_operation(b.db, {**BOOKING, "input": {"type": "object", "properties": {"hour": {}}}})
+    factory(b)
+    b.policy = dataclasses.replace(b.policy, operations={SCOPE: {"book_appointment@1"}})
+    f = factory(b)
+    made = (await f.create("k", "Practice"))["blueprint"]
+    [one] = (await f.add_tool(made, "book_appointment", fixed={"hour": 1}))["draft"]["tools"]
+    [yes] = (await f.add_tool(made, "book_appointment", fixed={"hour": True}, replaces=one))["draft"]["tools"]
+    assert yes["fixed"]["hour"] is True
+    async with refused("conflict"):
+        await f.remove_tool(made, "book_appointment", replaces=one)
+
+
+@case
 async def test_wrong_values_change_nothing(b: Bench):
     f = factory(b)
     draft = await lead_agent(f)
@@ -280,7 +340,15 @@ async def test_two_people_do_not_undo_each_others_work(b: Bench):
             await asyncio.sleep(0.2)
             assert not other.done()
         both = (await other)["draft"]
-    assert (both["instructions"], both["opening"]["greeting"]) == ("Written by Ann", "Written by Ben")
+        assert (both["instructions"], both["opening"]["greeting"]) == ("Written by Ann", "Written by Ben")
+        for change, seen in [("set_instructions", "Written by Ann"), ("rename", "Leads")]:
+            async with b.db.transaction():
+                await getattr(f, change)(made, "Ann again", replaces=seen)
+                other = asyncio.create_task(getattr(factory(b, db), change)(made, "Ben again", replaces=seen))
+                await asyncio.sleep(0.2)
+                assert not other.done()
+            async with refused("conflict"):  # he waited for her, and then looked at what stands there
+                await other
 
 
 @case
@@ -824,3 +892,44 @@ async def test_building_over_http(b: Bench):
         assert (await change("archive", archived=False))["archived_at"] is None
         assert (await web.ask("blueprint.list"))["blueprints"] == [listed]
         assert (await web.ask("blueprint.open", 404, blueprint=str(uuid.uuid4())))["code"] == "not_found"
+
+
+@case
+async def test_a_change_over_http_names_what_an_answer_showed(b: Bench):
+    async with serving(b) as web:
+        made = (await web.ask("blueprint.create", request_key="k", name="Leads"))["blueprint"]
+
+        async def change(name: str, /, status: int = 200, **more: Any) -> dict:
+            return await web.ask(f"blueprint.{name}", status, blueprint=made, **more)
+
+        await change("set_instructions", text=ABOUT)
+        await change("set_fields", fields=[{"name": "Phone number", "required": True}, {"name": "Garden", "hint": "?"}])
+        agent = await change("add_tool", tool="send_email", approver=NOBODY, fixed={"to": TO})
+        draft = agent["draft"]
+        [tool] = draft["tools"]
+        assert (tool["approver"], tool["at_most"], draft["fields"][0]["hint"]) == (None, None, None)
+        for name, seen, more in [
+            ("rename", agent["name"], {"name": "Gardens"}),
+            ("set_instructions", draft["instructions"], {"text": "We plan big gardens."}),
+            ("set_opening", draft["opening"], {"greeting": "Welcome!"}),
+            ("set_fields", draft["fields"], {"fields": [{"name": "Phone number"}]}),
+            ("set_model", draft["model"], {"model": draft["model"]["name"], "max_tokens": 1000}),
+            ("set_spending_cap", draft["spending_cap_usd"], {"usd": "0.6"}),
+            ("add_tool", tool, {"tool": "send_email", "at_most": 2}),
+        ]:
+            after = await change(name, replaces=seen, **more)
+            assert after["hash"] != agent["hash"] or name == "rename"
+            assert await change(name, replaces=seen, **more) == after  # a repeat
+            agent = after
+        no = await change("set_instructions", 409, text="Mine", replaces=draft["instructions"])
+        assert (no["code"], no["now"]) == ("conflict", "We plan big gardens.") and "Look at it again" in no["why"]
+        assert (await change("add_tool", 409, tool="send_email", replaces=None))["now"]["at_most"] == 2
+        assert (await change("remove_tool", 409, tool="send_email", replaces=tool))["now"]["at_most"] == 2
+        assert "now" not in await change("set_spending_cap", 422, usd="0.001", replaces="0.60")
+        assert await change("open") == agent
+
+        [tool] = agent["draft"]["tools"]
+        assert (await change("remove_tool", tool="send_email", replaces=tool))["draft"]["tools"] == []
+        assert (await change("add_tool", 409, tool="send_email", replaces=tool))["now"] is None
+        again = await change("add_tool", tool="send_email", at_most=2, replaces=None)  # it was not there
+        assert again["draft"]["tools"] == [tool]

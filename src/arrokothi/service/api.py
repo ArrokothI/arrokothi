@@ -11,7 +11,7 @@ accepted: send exactly the same request again. Its request key makes that safe.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, cast
 
@@ -395,9 +395,12 @@ _PROBLEMS: dict[int | str, dict[str, Any]] = {
 }
 
 
-def function(name: str, *, on: APIRouter = router, **more: Any) -> Callable[[Any], Any]:
-    """Register one function of the catalog under its own name."""
-    return on.post(f"/{name}", operation_id=name, responses=_PROBLEMS, **more)
+def function(
+    name: str, *, on: APIRouter = router, refusals: Mapping[int, type[Problem]] = {}, **more: Any
+) -> Callable[[Any], Any]:  # fmt: skip
+    """Register one function of the catalog under its own name. `refusals` are those that say more than others do."""
+    special = {status: {"model": model} for status, model in refusals.items()}
+    return on.post(f"/{name}", operation_id=name, responses=_PROBLEMS | special, **more)
 
 
 @function("execution.create", response_model=Created)
@@ -543,12 +546,12 @@ _STATUS = {
 _CODE = {404: "not_found", 405: "not_found", 413: "too_large", 422: "invalid"}
 
 
-def problem(status: int, code: str, why: str) -> JSONResponse:
-    return JSONResponse({"code": code, "why": why}, status)
+def problem(status: int, code: str, why: str, **more: Any) -> JSONResponse:
+    return JSONResponse({"code": code, "why": why, **more}, status)
 
 
 def refusal(no: Refused, why: str | None = None) -> JSONResponse:
-    return problem(_STATUS.get(no.code, 409), no.code, why or no.message)
+    return problem(_STATUS.get(no.code, 409), no.code, why or no.message, **no.more)
 
 
 async def _refused(_: Request, no: Any) -> JSONResponse:

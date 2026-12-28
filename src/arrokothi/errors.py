@@ -1,17 +1,21 @@
 """How the Kernel says no, and how the model gateway does."""
 
+from typing import Any
+
 
 class Refused(Exception):
     """A request the Kernel refuses. Nothing it asked for has changed.
 
     `code` is for programs, the message for people:
     not_found, not_allowed, conflict, invalid, ended, full, stale, token, cancelled.
+    `more` is what else a program can read in the answer.
     """
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, **more: Any) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
+        self.more = more
 
 
 class NoAnswer(Exception):
