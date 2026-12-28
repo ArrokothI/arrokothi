@@ -395,6 +395,81 @@ async def test_contracts_never_change(b: Bench):
         await effects.declare_definition(b.db, b.definition, {**b.blueprint, "operations": []})
 
 
+async def limited(b: Bench, at_most: Any) -> None:
+    """From here on, the bench's new conversations may send only so many emails."""
+    [use] = b.blueprint["operations"]
+    b.definition = f"at-most-{at_most}@1"
+    await effects.declare_definition(b.db, b.definition, {**b.blueprint, "operations": [{**use, "at_most": at_most}]})
+
+
+@case
+async def test_a_limit_on_how_often(b: Bench):
+    for wrong in (0, -1, True, 1.5, "2", None):
+        async with refused("invalid", "whole number"):
+            await limited(b, wrong)
+    await limited(b, 2)
+    made, _, _ = await b.propose(b.email("a"), b.email("b"), b.email("c"))
+    actions = (await b.record(made))["actions"]
+    assert sorted(a["disposition"] for a in actions) == ["refused", "waiting for approval", "waiting for approval"]
+    assert [a["reason"] for a in actions if a["reason"]] == ["send_email has a limit of 2 in one Execution"]
+    assert len(await b.inbox(b.db)) == 2  # nobody is asked about the third
+    activation, _ = await b.answer()
+    assert [event["payload"]["disposition"] for event in activation.events] == ["refused"]
+    await b.propose(text="another conversation")
+    assert len(await b.inbox(b.db)) == 3
+
+
+@case
+async def test_what_counts_against_a_limit_on_how_often(b: Bench):
+    await limited(b, 1)
+    for first, counts in {
+        "it waits": True, "it is on its way": True, "success": True, "unknown": True,
+        "a no": False, "taken back": False, "failure": False,
+    }.items():  # fmt: skip
+        made, activation, [action] = await b.propose(text=first)
+        if first not in ("it waits", "taken back"):
+            await b.yes(action, first != "a no", key=first)
+        send = await b.admit()
+        if first in ("success", "unknown", "failure"):
+            await b.settle(send.attempt, first)
+        await b.say(b.db, made, "m", "and another one")
+        back = [name(activation)] if first == "taken back" else []
+        await b.answer(withdrawals=back, effects=[b.email("email-2")])
+        [_, second] = (await b.record(made))["actions"]
+        assert second["disposition"] == ("refused" if counts else "waiting for approval"), first
+        await b.cancel(b.db, made, "c")
+
+
+@case
+async def test_a_retry_does_not_count_against_a_limit_on_how_often(b: Bench):
+    contract = {**b.operation, "same_key_once_for": 60}
+    await b.db.execute("update operation set contract = $1", effects.canonical(contract))
+    await limited(b, 1)
+    _, _, [action] = await b.propose()
+    await b.yes(action)
+    for certainty in ("not started", "unknown", "success"):
+        send = await b.admit()
+        assert isinstance(send, Send)
+        await b.settle(send.attempt, certainty)
+
+
+@case
+async def test_a_late_report_can_use_up_a_limit_on_how_often(b: Bench):
+    """What was within the limit when it was accepted still goes. What came after it does not."""
+    await limited(b, 2)
+    made, _, [first, _] = await b.propose(b.email("email-1"), b.email("email-2"))
+    await b.yes(first)
+    send = await b.admit()
+    await b.settle(send.attempt, "failure")
+    await b.answer(effects=[b.email("email-3")])
+    assert await b.settle(send.attempt, "success", key="late") == "unknown"
+    for waiting in await b.inbox(b.db):
+        await b.yes(waiting["request"]["action_id"], key=waiting["request_hash"])
+    assert isinstance(await b.admit(), Send)
+    assert await b.admit() == "closed"
+    assert [a["disposition"] for a in (await b.record(made))["actions"]] == ["open", "open", "refused"]
+
+
 def test_what_a_page_may_say_about_an_action() -> None:
     """The four words of requests.md, "Accepting a request through a website widget"."""
     for disposition, certainty, word in [

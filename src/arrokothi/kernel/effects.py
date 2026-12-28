@@ -87,14 +87,17 @@ async def declare_operation(db: Db, contract: Mapping[str, Any]) -> None:
 async def declare_definition(db: Db, name: str, content: Mapping[str, Any]) -> None:
     """Store one blueprint version: its program, and its operations.
 
-    For each operation it can fix arguments, name the approver, and give a label under which a visitor sees the action.
+    For each operation it can fix arguments, name the approver, limit how often one Execution may use it, and give a
+    label under which a visitor sees the action.
     """
     content = accept(dict(content))  # type: ignore[assignment]
     if not isinstance(content.get("runtime_contract"), str) or not isinstance(content.get("operations"), list):
         raise Refused("invalid", "a Definition names its runtime_contract and its operations")
     for use in content["operations"]:
-        if not {"name", "version"} <= set(use) <= {"name", "version", "fixed", "approver", "label"}:
-            raise Refused("invalid", "an operation is given by name, version, fixed, approver and label")
+        if not {"name", "version"} <= set(use) <= {"name", "version", "fixed", "approver", "at_most", "label"}:
+            raise Refused("invalid", "an operation is given by name, version, fixed, approver, at_most and label")
+        if "at_most" in use and not (type(use["at_most"]) is int and use["at_most"] > 0):
+            raise Refused("invalid", "a limit on how often is a whole number from 1")
         if "label" in use and not (isinstance(use["label"], str) and 0 < len(use["label"]) <= 100):
             raise Refused("invalid", "a label for visitors is a text of 1 to 100 characters")
         if use.get("approver") == consent.VISITOR and "label" not in use:
@@ -110,9 +113,12 @@ async def declare_definition(db: Db, name: str, content: Mapping[str, Any]) -> N
 
 
 async def _examine(
-    db: Db, policy: Policy, execution: Row, name: str, version: str, arguments: Any
+    db: Db, policy: Policy, execution: Row, name: str, version: str, arguments: Any, position: int | None = None
 ) -> tuple[dict, str | None]:
-    """The checks of admission that need no person. Returns the contract and whose yes it needs."""
+    """The checks of admission that need no person. Returns the contract and whose yes it needs.
+
+    An action that was accepted before has a `position`. Only what was accepted before it counts against its limit.
+    """
     program = await value(db, "select content from definition where id = $1", execution["definition"])
     use = consent.used(program, name, version)
     if use is None:
@@ -125,6 +131,15 @@ async def _examine(
     for key, fixed in use.get("fixed", {}).items():
         if not isinstance(arguments, dict) or key not in arguments or not equal(arguments[key], fixed):
             raise Refused("invalid", f"the blueprint fixes {key}, and the request changes it")
+    if "at_most" in use:
+        others = await value(
+            db,
+            "select count(*) from action where execution = $1 and operation = $2 and certainty <> 'failure' "
+            "and disposition <> all($3) and ($4::bigint is null or position < $4)",
+            execution["id"], name, list(CLOSED), position,
+        )  # fmt: skip
+        if others >= use["at_most"]:
+            raise Refused("invalid", f"{name} has a limit of {use['at_most']} in one Execution")
     approver = consent.whose_yes(policy, execution["scope"], f"{name}@{version}", use.get("approver"))
     return contract, approver
 
@@ -247,7 +262,7 @@ async def admit(
         arguments = json.loads(action["arguments"])
         try:
             contract, approver = await _examine(
-                db, policy, execution, action["operation"], action["version"], arguments
+                db, policy, execution, action["operation"], action["version"], arguments, action["position"]
             )
             request = consent.exact_request(execution, action["id"], contract, arguments)
             if fingerprint(request) != action["request_hash"]:

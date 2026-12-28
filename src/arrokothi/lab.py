@@ -89,6 +89,8 @@ Write in the visitor's language. Write one to three short sentences, without hea
 # the email in 20 of 20 (2026-12-25). For Haiku, "medium" is the provider's own choice. We have not tried it.
 EFFORT = {"gemini-3.5-flash-lite": "medium", "claude-haiku-5-5": "medium"}
 
+AT_MOST = 2  # emails in one conversation: a value for this example. Every tool of a blueprint can have its own, or none
+
 
 class Lab:
     """One deployment: one blueprint, one operation, two callers."""
@@ -131,8 +133,10 @@ class Lab:
         if self.model:
             if self.model not in MODELS:
                 raise Refused("invalid", f"the model {self.model} is not on the price list: {', '.join(MODELS)}")
+            [email] = self.blueprint["operations"]
             self.blueprint |= {
                 "runtime_contract": "agent/1",
+                "operations": [email | {"at_most": AT_MOST}],
                 "instructions": INSTRUCTIONS,
                 "model": {"name": self.model, "max_tokens": 4096, "effort": EFFORT.get(self.model, "low")},
                 "spending_cap_usd": env("ARROKOTHI_SPENDING_CAP", "0.50"),

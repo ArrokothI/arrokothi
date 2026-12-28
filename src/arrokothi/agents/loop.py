@@ -165,6 +165,7 @@ class _Turn:
             status, details = _news(event, tools[request["operation"]].approver)
             details = _disarmed(details)
             request["state"] = "closed" if event["kind"] == "action.closed" else "started"
+            request["failed"] = event["payload"].get("certainty") == "failure"
             if request["call"] and request["result"] is None:
                 request["result"] = f"{name} {status}. {details}".strip()
             else:
@@ -209,6 +210,11 @@ class _Turn:
                 raise Refused("invalid", why)
         except Refused as refusal:
             raise ModelRetry(f"Nothing was requested: {refusal.message}") from None
+        if tool.at_most is not None and self._made(tool.name) >= tool.at_most:
+            return (  # not an error: a model that makes too many of those ends the conversation
+                f"Nothing was requested. The limit for {tool.name} in one conversation is {tool.at_most}, and it is "
+                "reached. Do not call it again. Tell the user plainly that it cannot be done again here."
+            )
         content = fingerprint([tool.name, tool.version, whole])
         waiting = [n for n, r in self.requests.items() if r["state"] == "open" and not r["taken_back"]]
         twin = next((n for n in waiting if self.requests[n].get("content") == content), None)
@@ -240,6 +246,14 @@ class _Turn:
         return (
             f"Recorded as {name}. Nothing has been done yet: {waits} "
             "You will be told what happens. Until then, do not tell the user that it was done, sent or passed on."
+        )
+
+    def _made(self, operation: str) -> int:
+        """How many requests count against a limit on how often. The Kernel counts for itself, and decides."""
+        return sum(
+            request["operation"] == operation
+            and not (request["state"] == "closed" or request["taken_back"] or request.get("failed"))
+            for request in self.requests.values()
         )
 
     def take_back(self, name: Any) -> str:
@@ -345,6 +359,7 @@ class _Tool:
     input: dict[str, Any]  # the operation's input schema
     fixed: dict[str, Any]
     approver: str | None  # whose yes it needs, if anybody's
+    at_most: int | None  # how often in one conversation
 
     def definition(self) -> ToolDefinition:
         """What the model sees: only the arguments that it chooses."""
@@ -397,7 +412,7 @@ def _program(activation: Activation) -> tuple[dict[str, Any], dict[str, _Tool]]:
             raise UserError(f"two tools of this blueprint are called {name}")
         if schema.get("type") != "object":
             raise UserError(f"the input of {name} is not an object, so a model cannot fill it in")
-        tools[name] = _Tool(name, version, schema, use.get("fixed", {}), use.get("approver"))
+        tools[name] = _Tool(name, version, schema, use.get("fixed", {}), use.get("approver"), use.get("at_most"))
     return program, tools
 
 

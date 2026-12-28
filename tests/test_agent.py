@@ -209,6 +209,36 @@ async def test_an_equal_request_counts_and_the_model_hears_of_the_first(b: Bench
 
 
 @case
+async def test_a_limit_on_how_often_is_told_at_once(b: Bench):
+    """Before the model tells the visitor that it asked for something. What failed or was taken back does not count."""
+    use = {"name": "send_email", "version": b.operation["version"], "fixed": {"to": "owner@example.test"}}
+    await blueprint(b, operations=[use | {"approver": "business-owner", "at_most": 1}])
+    provider, email = Provider(answer(email_to("1"), email_to("2")), answer(say("Thank you."))), Email()
+    made = await start(b)
+    await run(b, provider, email)
+    no = (
+        "Nothing was requested. The limit for send_email in one conversation is 1, and it is reached. Do not call it "
+        "again. Tell the user plainly that it cannot be done again here."
+    )
+    assert told(provider)[1] == ("result", no)
+
+    provider.answers = [answer(call("take_back", request="send_email-1"), email_to("3")), answer(say("Corrected."))]
+    await b.say(b.db, made, "correction", "No, 3")
+    await run(b, provider, email)
+    email.answers = [Evidence("failure")]
+    for number in ("4", "5"):
+        [waiting] = await b.inbox(b.db)
+        provider.answers = [answer(email_to(number)), answer(say("One moment."))]
+        await b.yes(waiting["request"]["action_id"], key=number)
+        await run(b, provider, email)
+    assert told(provider) == [("result", no)] and await b.inbox(b.db) == []
+    actions = (await b.record(made))["actions"]
+    assert [(a["arguments"]["body"], a["disposition"], a["certainty"]) for a in actions] == [
+        ("Zoë, 1", "withdrawn", "no attempt"), ("Zoë, 3", "open", "failure"), ("Zoë, 4", "open", "success"),
+    ]  # fmt: skip
+
+
+@case
 async def test_a_request_of_the_same_turn_never_leaves(b: Bench):
     await blueprint(b)
     provider = Provider(
