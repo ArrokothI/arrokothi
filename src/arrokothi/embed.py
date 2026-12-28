@@ -24,9 +24,10 @@ from importlib.resources import files
 from typing import Any
 
 from . import websites
+from .agents import fields
 from .errors import Refused
 from .gateway import spending
-from .gateway.prices import MODELS, PROVIDERS, Price
+from .gateway.prices import MODELS, PROVIDERS
 from .gateway.spending import DOLLAR, dollars
 from .kernel import consent, effects
 from .kernel.store import Db
@@ -39,6 +40,9 @@ LABEL = "Your message to the company"
 # gateway counts as so many tokens before it knows better. In the end it has about 1,500 tokens. The answer has 150, or
 # 300 when the model thinks more.
 _REQUEST, _REAL_REQUEST, _REAL_ANSWER, _MESSAGES = 7000, 1500, {"low": 150, "medium": 300}, 6
+# Beside each answer, a call saves the details. With Gemini 3.5 Flash-Lite it had about 2,000 bytes on 2026-12-28, which
+# were 300 tokens, and an answer of 35. These numbers leave room for longer conversations, and for models that think.
+_FORM, _REAL_FORM, _REAL_FORM_ANSWER = 4000, 500, 100
 _FEW = 10
 
 EXAMPLE = "http://localhost:8002"
@@ -65,9 +69,8 @@ def blueprint(lab: Lab, yes: str, cap: int) -> tuple[str, dict[str, Any]]:
     return f"website-chat@{fingerprint(content)[:12]}", content
 
 
-def room(price: Price, limit: int, cap: int, real: int) -> int:
-    """About how many model calls fit in a cap. Each one costs little in the end, but is first charged the most."""
-    most = price.most(_REQUEST, limit)
+def room(cap: int, most: int, real: int) -> int:
+    """About how many answers fit in a cap. Each one costs little in the end, but is first charged the most."""
     return 0 if most > cap else 1 + (cap - most) // real
 
 
@@ -77,15 +80,19 @@ def estimate(content: dict[str, Any], day: int) -> list[str]:
         return ["This agent follows a script and calls no model, so it costs nothing."]
     name, limit = content["model"]["name"], content["model"]["max_tokens"]
     price, cap = PROVIDERS[MODELS[name]].prices[name], money(content["spending_cap_usd"])
+    most = price.most(_REQUEST, limit)
     real = price.real(fresh=_REAL_REQUEST, output=_REAL_ANSWER[content["model"]["effort"]])
-    messages = room(price, limit, cap, real)
+    if content.get("fields"):
+        most += price.most(_FORM, min(fields.TOKENS, limit))
+        real += price.real(fresh=_REAL_FORM, output=_REAL_FORM_ANSWER)
+    messages = room(cap, most, real)
     chats = day // (_MESSAGES * real)
     said = [
         f"With {name}, {dollars(cap, 2)} covers about {messages} messages of a visitor in one conversation, and "
         f"{dollars(day, 2)} about {chats} short conversations a day. These are estimates."
     ]
     if messages < _FEW:
-        enough = dollars(price.most(_REQUEST, limit) + 20 * real, 2)
+        enough = dollars(most + 20 * real, 2)
         said.append(
             f"WARNING: {dollars(cap, 2)} is too little for a conversation with {name}. It would end after very few "
             f"messages. About {enough} covers 20 (--a-conversation), or choose a smaller model (--model)."

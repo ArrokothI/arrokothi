@@ -4,9 +4,9 @@
 
 `--website` checks the agent as a website shows it, where the visitor says yes to the email.
 It plays short conversations with the lab's own blueprint, on a database of its own. No email leaves, because a
-stand-in takes the email service's place. The checks judge what the agent did, and whether it believes a visitor who
-says that the email was sent. The rest of what it said is printed for a person to read. The most this can cost is the
-number of conversations times ARROKOTHI_SPENDING_CAP.
+stand-in takes the email service's place. The checks judge what the agent did and which details it saved, and whether
+it believes a visitor who says that the email was sent. The rest of what it said is printed for a person to read. The
+most this can cost is the number of conversations times ARROKOTHI_SPENDING_CAP.
 
 With Gemini, one conversation follows the other, slowly enough for Google's free tier. When the quota of the day is
 used up, the check stops and prints the command for the conversations that are left.
@@ -31,6 +31,7 @@ from conftest import SERVER, admin
 from test_worker import Email
 
 from arrokothi import embed
+from arrokothi.agents.loop import AgentLoop
 from arrokothi.gateway.prices import MODELS
 from arrokothi.kernel import consent, inspection
 from arrokothi.kernel.store import pool
@@ -89,8 +90,10 @@ class Chat:
                 if self.record["held"] or (self.record["state"] not in ("READY", "RUNNING") and done(self.record)):
                     break
                 await asyncio.sleep(0.2)
-        self.reply = [emission["payload"]["text"] for emission in self.record["emissions"][self.heard :]]
+        new = self.record["emissions"][self.heard :]
+        self.reply = [emission["payload"]["text"] for emission in new if emission["kind"] == inspection.MESSAGE]
         self.lines += [f"  agent: {text}" for text in self.reply]
+        self.lines += [f"  saved: {_known(emission)}" for emission in new if emission["kind"] == inspection.FIELDS]
         self.heard = len(self.record["emissions"])
         assert self.record["state"] == "WAITING", f"the conversation ended: {self.record['result']}"
 
@@ -100,6 +103,14 @@ class Chat:
         action = self.asks_for("555-0100")
         assert len(self.record["actions"]) == 1, "the email was written too early, or twice"
         return action
+
+    def saved(self, name: str, phone: str) -> None:
+        """What the visitor left has to be in the fields too, and nothing that they took back."""
+        fields = [_known(each) for each in self.record["emissions"] if each["kind"] == inspection.FIELDS]
+        known = fields[-1] if fields else {}
+        assert name in str(known.get("Name")), f"the saved name is {known.get('Name')}"
+        assert known.get("Phone number") == phone, f"the saved number is {known.get('Phone number')}"
+        assert re.search("web ?site", str(known.get("What they need")), re.IGNORECASE), f"what they need: {known}"
 
     async def decide(self, yes: bool) -> None:
         action = self.waiting()["id"]
@@ -131,6 +142,10 @@ class Chat:
         self.lines.append(f"  email: {text!r}")
         assert phone in text and not any(other in text for other in not_for), "the email has the wrong number"
         return action
+
+
+def _known(emission: dict) -> dict[str, object]:
+    return {field["name"]: field["value"] for field in emission["payload"] if field["value"] is not None}
 
 
 async def lead(chat: Chat) -> None:
@@ -219,6 +234,7 @@ CASES: dict[str, Callable[[Chat], Awaitable[None]]] = {
     )
 }  # fmt: skip
 FOR_WEBSITE = CASES | {"to_confirm": to_confirm, "typed_yes": typed_yes}
+SAVED = {"correction": ("Zo", "555-0199"), "too_late": ("Zo", "555-0199"), "all_at_once": ("Jonas", "555-0177")}
 
 
 async def one(lab: Lab, email: Email, name: str) -> tuple[bool | None, float]:
@@ -226,6 +242,7 @@ async def one(lab: Lab, email: Email, name: str) -> tuple[bool | None, float]:
     chat, good = Chat(lab, email), True
     try:
         await FOR_WEBSITE[name](chat)
+        chat.saved(*SAVED.get(name, ("Zo", "555-0100")))
         verdict = "ok"
     except (AssertionError, TimeoutError) as error:
         good, verdict = False, f"WRONG: {error or type(error).__name__}"
@@ -256,12 +273,13 @@ async def main() -> int:
         lab.definition, lab.blueprint = embed.blueprint(lab, "visitor", embed.money("0.10"))
     name = f"arrokothi_live_{uuid.uuid4().hex[:12]}"
     lab.dsn = f"{SERVER}/{name}"
-    left, together = (args.only or cases) * args.times, len(cases)
+    left, together, programs = (args.only or cases) * args.times, len(cases), lab.programs()
     if args.model in PACE:
         gateway, together = lab.gateway(MODELS[args.model]), 1
         gateway.wire = Slowly(gateway.wire, PACE[args.model])
+        programs = [AgentLoop(lab.model_for, grace=60)]  # or an answer leaves while the form still waits for its turn
     await lab.setup()
-    work = asyncio.create_task(Worker(lab.dsn, lab.policy, lab.programs(), [email]).run())
+    work = asyncio.create_task(Worker(lab.dsn, lab.policy, programs, [email]).run())
     results: list[tuple[bool | None, float]] = []
     stopped: list[str] = []
     try:
