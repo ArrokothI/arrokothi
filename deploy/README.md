@@ -42,7 +42,7 @@ In both, the agent's emails go to a test list, which your page shows. No real co
 
 Ctrl-C stops each of them. What was said and decided stays, and the next start goes on with it.
 
-The agent follows a script until you [give it a real model](../src/arrokothi/README.md#with-a-real-model). Only you can open these pages. To show the chat to somebody else, put it on a server.
+The agent follows a script until you [give it a real model](../src/arrokothi/README.md#with-a-real-model). Then you can also [build an agent of your own](../src/arrokothi/README.md#building-an-agent-without-code), under **Agents** on your page. Only you can open these pages. To show the chat to somebody else, put it on a server.
 
 ## On a server
 
@@ -181,13 +181,15 @@ If `ssh` says that the address is in use, ArrokothI runs on your computer as wel
 
 ### 5. Put the chat on your website
 
-Run this on the server, with your website's address and what visitors read when the chat cannot go on:
+**An agent that you built:** open it on your page, under **Agents**, and publish it. Then name your website's address, and what visitors read when the chat cannot go on.
+
+**The lead agent,** which comes with the program: run this on the server, with the same two things:
 
 ```bash
 sudo -iu arrokothi arrokothi website add https://www.example.com --message "Please call us: 555-0100"
 ```
 
-It prints one line. Put it at the end of your website's pages, before `</body>`. The README has [more about the chat and its limits](../src/arrokothi/README.md#the-chat-on-a-website).
+Both give you one line. Put it at the end of your website's pages, before `</body>`. The README has [more about the chat and its limits](../src/arrokothi/README.md#the-chat-on-a-website).
 
 `https://www.example.com` and `https://example.com` are two addresses. If your website has both, name both.
 
@@ -217,7 +219,7 @@ sudo systemctl restart arrokothi
 
 Postgres and nginx belong to Ubuntu, which usually installs their security updates by itself. The program goes on when Postgres starts again.
 
-**Give a website the new agent.** The chat on a website keeps the agent that it was made with. So after you changed the model or got a newer version, hand over the new one. This shows the website's key:
+**Give a website the new agent.** The chat on a website keeps the agent that it was made with. An agent that you built gets its new version when you publish it on your page. The lead agent needs a command after you changed the model or got a newer version of the program. This shows the website's key:
 
 ```bash
 sudo -iu arrokothi arrokothi website list
@@ -255,7 +257,7 @@ The program then knows nothing of what came after the copy. That includes emails
 | certbot says that it cannot reach the address | The `A` record does not work yet, or a firewall closes port 80. `getent ahostsv4 chat.example.com` should print the server's IP address |
 | "The chat is not available right now" | nginx works, and the program does not run. Look at its status |
 | No chat button on the website | Open `https://chat.example.com/widget.js` with your address. If it works, look for the line in the page's source. A content security policy of the website has to allow the chat's address |
-| "This chat is not set up for this website" | The page's address is not one of those that you named in `website add`. Make a new line that names them all |
+| "This chat is not set up for this website" | The page's address is not one of those that you named for this chat. For an agent that you built, add it on your page, under "Change it". For the lead agent, make a new line with `website add` that names them all |
 | The agent does not answer | Your page says why under the conversation, such as a key that the model's provider refuses |
 
 ## Before real visitors use it

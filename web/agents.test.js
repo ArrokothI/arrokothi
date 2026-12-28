@@ -37,7 +37,7 @@ async function open(t, more = {}, kept = undefined, begin = () => {}) {
     "/v1/workspace.inspect": {
       models: [{ name: "small-model", provider: "gemini", key_stored: true }, { name: "large-model", provider: "claude", key_stored: false }],
       tools: [EMAIL], approvers: ["business-owner", "visitor"],
-      defaults: { model: MODEL, approver: "business-owner", spending_cap_usd: "0.10", at_most: 2, an_hour: 30, a_day_usd: "1.00", patience_seconds: 30 },
+      defaults: { model: MODEL, approver: "business-owner", spending_cap_usd: "0.10", at_most: 2, label: "Your request", an_hour: 30, a_day_usd: "1.00", patience_seconds: 30 },
     },
     "/v1/blueprint.list": () => ({ blueprints: [...agents.values()].map(shown) }),
     "/v1/blueprint.create": create,

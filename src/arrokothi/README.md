@@ -1,6 +1,6 @@
 # The execution layer, version 1
 
-The code behind [the rules](../../docs/architecture/rules/). So far it runs story S1 from the [roadmap](../../docs/plan/roadmap.md): a visitor leaves a lead, the business owner says yes to one exact email, and it is sent at most once, also when the program is killed at any moment. The agent in this story follows a script, or uses a real model. Other agents can be [built as data](#building-an-agent-without-code), without a line of code.
+The code behind [the rules](../../docs/architecture/rules/). So far it runs story S1 from the [roadmap](../../docs/plan/roadmap.md): a visitor leaves a lead, the business owner says yes to one exact email, and it is sent at most once, also when the program is killed at any moment. The agent in this story follows a script, or uses a real model. You can [build other agents](#building-an-agent-without-code) on the owner's page, without a line of code.
 
 ## Try it
 
@@ -105,12 +105,25 @@ curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.
 
 ## Building an agent without code
 
-An agent can be data: a text from the company, the details to collect, the tools with their limits, a model and a spending cap. The factory's [functions](../../docs/architecture/rules/catalog.md#factory-building-blueprints-level-3) make and change it. They have no page yet, so call them like the others:
+An agent can be data: a text from the company, the details to collect, the tools with their limits, a model and a spending cap. It needs a real model, so [store a key](#with-a-real-model) first. Then build it on the owner's page:
+
+1. Press **Agents**, then **New agent**, and give it a name.
+2. Say what it is for, as you would explain the job to a new colleague. Say which details it asks for, and which tools it may use. The address of an email is something you type yourself, because a model must not guess it. Each part is stored when you leave its field.
+3. Talk with it in the chat beside the form, as a visitor would. The model is real, so this costs what a conversation costs. What the agent does outside is only simulated, and marked so.
+4. Read "What it can do at most", and publish. That freezes the agent as a version, which never changes.
+5. Name a website that shows it, and what visitors read there when the chat cannot go on. You get the line for the website's pages. To see it on this computer, name `http://localhost:8002` and run `uv run arrokothi website example`.
+
+When you change the agent later, publish again. New visitors then get the new version, and open conversations finish with the old one. You can also give a website an older version back.
+
+### The functions behind the form
+
+The page decides nothing itself. It calls the factory's [functions](../../docs/architecture/rules/catalog.md#factory-building-blueprints-level-3), and a program can call them [in the same way](#the-web-service):
 
 1. `blueprint.create` makes an empty **draft**. `workspace.inspect` shows what there is to choose from. `blueprint.set_instructions`, `set_opening`, `set_model`, `set_spending_cap`, `set_fields`, `add_tool` and `remove_tool` each change one part of the draft.
 2. `blueprint.validate` says what stops the draft from running. `blueprint.card` says in plain words what the agent may do, and what is different from the version before. Nobody writes these lines. They are made from the limits that the Kernel and the gateway enforce.
 3. `test.chat` begins a **preview**: a conversation in which every action is only simulated. Go on with `execution.send_input`, look with `execution.inspect`, and say yes or no with `approval.decide`, also in the visitor's place. The model is real, so a preview costs what a conversation costs.
-4. `blueprint.publish` freezes the draft as a **version**, which never changes. `execution.create` runs it. Before that, only previews can.
+4. `blueprint.publish` freezes the draft as a **version**. `execution.create` runs it. Before that, only previews can.
+5. `deploy.embed` lets websites show a version, and with the `key` of a website it changes what that one shows and allows. `deploy.list` says what each website spent today, and `deploy.end` stops one for good.
 
 Each answer about a draft has a `hash` of what the agent would be now. A preview and a publish name the hash that you saw. If somebody has changed the draft since, both refuse. So what you tried is what gets published. If a version has exactly this content already, for example because your first try got through, the refusal says which one.
 
@@ -139,13 +152,15 @@ Things worth trying:
 3. Stop the program with Ctrl-C and write something. After half a minute the window shows a number to call instead. Start the program again, and your message arrives, once.
 4. Look at the same conversation on the owner's page.
 
-This makes a key for a real website. It prints the line for the website's pages, tells what the limits cover with your model, and warns if that is too little:
+The made-up website shows the lead agent, or [an agent that you built](#building-an-agent-without-code) once you put it on `http://localhost:8002`.
+
+This puts the lead agent on a real website. It makes a key, prints the line for the website's pages, tells what the limits cover with your model, and warns if that is too little:
 
 ```bash
 uv run arrokothi website add https://www.example.com --message "Please call us: 555-0100" --model gemini-3.5-flash-lite
 ```
 
-`--message` is what visitors read when the chat cannot go on. `--yes owner` gives the yes to you instead of the visitor. `--a-conversation`, `--a-day`, `--hard-stop`, `--an-hour` and `--a-minute` change the limits. A new day starts at 00:00 UTC. `website list` shows what each key spent today, `website deploy KEY` gives new conversations the agent as it is now, with the same `--yes` and `--a-conversation` unless you name others, and `website end KEY` refuses the key from now on.
+`--message` is what visitors read when the chat cannot go on. `--yes owner` gives the yes to you instead of the visitor. `--a-conversation`, `--a-day`, `--hard-stop`, `--an-hour` and `--a-minute` change the limits. A new day starts at 00:00 UTC. `website list` shows what each key spent today, `website deploy KEY` gives new conversations the agent as it is now, with the same `--yes` and `--a-conversation` unless you name others, and `website end KEY` refuses the key from now on. An agent that you built gets its new versions on the owner's page, and `website deploy` refuses it.
 
 The line names the address at which visitors reach this program. Set it with `ARROKOTHI_VISITORS_ADDRESS`, such as `https://chat.example.com`. If the website has a content security policy, it has to allow that address in `script-src` and `frame-src`.
 
@@ -202,6 +217,7 @@ After a change of a web service, `npm run types` makes the pages' types again. `
 | [factory/blueprints.py](factory/blueprints.py), [factory/factory.sql](factory/factory.sql) | Agents as data: drafts, versions and previews |
 | [factory/program.py](factory/program.py) | What a draft becomes: the file that the execution layer runs |
 | [factory/card.py](factory/card.py) | What a version may do, in plain words |
+| [factory/deploy.py](factory/deploy.py) | Which version a website shows |
 | [service/building.py](service/building.py) | The factory's functions over HTTP, and the owner's whole web service |
 | [gateway/spending.py](gateway/spending.py) | The spending cap of an Execution, and a website's money for the day |
 | [gateway/prices.py](gateway/prices.py) | The price list: every model that may be called |
@@ -264,7 +280,7 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 - Our own Postgres comes from [pixeltable-pgserver](https://github.com/pixeltable/pixeltable-pgserver), which a small project keeps up. On 2026-12-26 it had Postgres 18.6. Version 18.7 was out, and closes about twenty security holes, nearly all of them for somebody who can already use the database. We tried the package on one Mac with Apple silicon, and on none with an Intel processor. A later change to Postgres 19 will need a step that moves the data.
 - An open stream looks for news four times a second. That is enough for a few people, and too much for thousands.
 - The page lists the 30 newest conversations. The inbox shows every request for your yes, however old it is. Of the visitors who left something without an email, it looks at the 100 newest conversations. Of the conversations with an action whose result nobody knows it shows ten at a time, and the same number of those on hold. It says when there are more.
-- Both pages were tried by hand in a Chromium browser, and with a few conversations in Safari's engine on a Mac. The chat was also tried on a real phone, through a public address, once with the script and once with Gemini 3.5 Flash-Lite. Nobody has tried Firefox yet. The automatic tests check words and clicks with a small stand-in for a browser, which knows nothing about layout.
+- Both pages were tried by hand in a Chromium browser, and with a few conversations in Safari's engine on a Mac. The chat was also tried on a real phone, through a public address, once with the script and once with Gemini 3.5 Flash-Lite. The form for agents was tried only in Chromium, with a wide and a narrow window. Nobody has tried Firefox yet. The automatic tests check words and clicks with a small stand-in for a browser, which knows nothing about layout.
 - The worker that sends and the Kernel share one process and one database user.
 - Some services treat repeats with the same key as one request, but only for a time. A send may start at most 60 seconds after its admission (`ARROKOTHI_SEND_WITHIN`), and no retry is admitted when less than that plus the email timeout is left. One case remains, and the owner accepted it on 2026-12-24: a send that starts in time and still arrives too late can become a second email.
 - A send that did not start in time goes again by itself, under the same yes, because nothing was sent.
@@ -274,7 +290,9 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 
 Building an agent:
 
-- There is no form for it yet, and `arrokothi website add` still puts only the lead agent on a website. Saved tests, documents to answer from, skills, tools of MCP servers and guardrails are in the catalog, but not here yet.
+- The only tool so far sends an email, and it goes to the test email service. Saved tests, documents to answer from, skills, tools of MCP servers and guardrails are in the catalog, but not here yet.
+- Each part of the form is stored for itself. If two people change the same part at the same time, the later one wins, and nobody is told. A publish refuses if anything has changed since the card on your screen.
+- A preview is in no list. The browser's tab remembers the last one of each agent, and forgets it when you close the tab.
 - In a preview, an action that you approve always succeeds, with the simplest answer that fits. You cannot try a failure yet, and a preview cannot send for real.
 - A program from before 2026-12-28 does not know previews. If it still runs on the same database, it can send what a preview only wanted to simulate. Stop it before you start the new one.
 - The words that every agent hears were tried with a real model in the lead agent, and in a trial of the form on 2026-12-28. Some of them have changed since, and need another trial. They assume that a tool passes the visitor's details on to the company, as an email does.

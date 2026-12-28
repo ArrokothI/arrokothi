@@ -189,7 +189,8 @@ class Defaults(BaseModel):
     model: Model
     approver: str
     spending_cap_usd: Usd
-    at_most: int = Field(description="Uses of a tool that acts outside, in one conversation. For a form to fill in.")
+    at_most: int = Field(description="Uses of a tool in one conversation, if it acts outside. For a form to fill in.")
+    label: str = Field(description="The heading under which a visitor sees a use of a tool. For a form to fill in.")
     an_hour: int
     a_day_usd: Usd
     patience_seconds: int

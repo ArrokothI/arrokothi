@@ -29,8 +29,9 @@ code { overflow-wrap: anywhere; }
 .who { color: var(--soft); font-size: 0.85rem; }
 .link { border: 0; padding: 0; background: none; color: var(--main); text-decoration: underline; text-align: left; }
 
-/* These two lie on top, so that nothing moves when they come or go. */
-#silent { position: fixed; z-index: 1; inset: 0 0 auto; margin: 0; padding: 0.7rem 1rem; background: var(--bad); color: var(--back); }
+/* These two lie on top, so that nothing moves when they come or go. The first one stays longer, so it leaves the way
+   to the other view free. */
+#silent { position: fixed; z-index: 1; inset: 0 0 auto 15rem; margin: 0; padding: 0.7rem 1rem; background: var(--bad); color: var(--back); }
 #notice { position: fixed; z-index: 1; left: 50%; top: 0.5rem; translate: -50%; display: flex; gap: 1rem; align-items: center; width: max-content; max-width: min(34rem, 100vw - 2rem); padding: 0.6rem 0.8rem; border-radius: 10px; background: var(--ink); color: var(--back); }
 #notice p { margin: 0; }
 #notice button { border-color: currentcolor; background: none; }
@@ -116,6 +117,7 @@ h3 { font-size: 0.95rem; margin: 0.9rem 0 0.4rem; }
 .terms > button { margin-top: 0.6rem; }
 #websites article { background: var(--back); }
 #websites h3 { margin-top: 0; }
+#websites details { margin: 0.4rem 0 0.6rem; }
 #websites article input, #websites article textarea, #websites article select { background: var(--sheet); }
 
 #try { display: flex; flex-direction: column; }
@@ -127,6 +129,7 @@ h3 { font-size: 0.95rem; margin: 0.9rem 0 0.4rem; }
 
 /* Narrower: the conversations become one row, whose height stays the same. */
 @media (max-width: 70rem) {
+  #silent { left: 8.5rem; }
   #app { grid-template-columns: minmax(0, 1fr) 22rem; grid-template-rows: auto minmax(0, 1fr); }
   nav { grid-column: 1 / -1; display: flex; gap: 0.5rem; padding-block: 0.6rem; border-right: 0; border-bottom: 1px solid var(--line); overflow: auto hidden; }
   nav button { flex: none; width: 13rem; margin: 0; }
@@ -139,6 +142,7 @@ h3 { font-size: 0.95rem; margin: 0.9rem 0 0.4rem; }
 
 /* A phone: one below the other. The chat keeps its height too, because the inbox is below it. */
 @media (max-width: 46rem) {
+  #silent { inset: auto 0 0; }
   #app { display: block; height: auto; }
   main { height: 85vh; height: 85svh; }
   #agent { height: auto; }

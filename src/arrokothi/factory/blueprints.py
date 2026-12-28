@@ -39,7 +39,10 @@ class Defaults:
     model: str
     approver: str  # whose yes a tool needs
     spending_cap_usd: str = "0.10"  # for the model calls of one conversation
-    at_most: int = 2  # uses of a tool that acts outside, in one conversation. The form fills it in, and nothing else
+
+    # What a form fills in for a tool. `add_tool` itself takes nothing for granted.
+    at_most: int = 2  # uses in one conversation, if it acts outside
+    label: str = "Your request"  # the heading under which the visitor sees it
 
     an_hour: int = 30  # new conversations
     a_minute: int = 10  # messages and decisions, in one conversation
@@ -96,6 +99,7 @@ class Factory:
                 "approver": self.defaults.approver,
                 "spending_cap_usd": self.defaults.spending_cap_usd,
                 "at_most": self.defaults.at_most,
+                "label": self.defaults.label,
                 "an_hour": self.defaults.an_hour,
                 "a_day_usd": self.defaults.a_day_usd,
                 "patience_seconds": self.defaults.patience_seconds,

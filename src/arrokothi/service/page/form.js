@@ -222,7 +222,7 @@ function use(tool, there) {
     const most = h("input", { type: "number", min: "1", step: "1", placeholder: "no limit" });
     if (outside)
         most.value = String(there.defaults.at_most);
-    const heading = h("input", { type: "text", maxLength: 100, value: "Your request", autocomplete: "off" });
+    const heading = h("input", { type: "text", maxLength: 100, value: there.defaults.label, autocomplete: "off" });
     const settings = h("div", { className: "settings" }, h("h3", { textContent: "What goes into it" }), ...takes.map((each) => each.node), ...(outside && takes.length > 0 ? [small("Say yourself where it goes, such as an address. A model can get it wrong.")] : []), h("h3", { textContent: "How it is used" }), label("Whose yes does it need each time?", approver), label("How often in one conversation, at most?", most), label("Under which heading does the visitor see it? Without one, they do not see it.", heading));
     let version = tool.version;
     const drawn = () => { settings.hidden = !has.checked; };

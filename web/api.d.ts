@@ -970,9 +970,14 @@ export interface components {
             spending_cap_usd: string;
             /**
              * At Most
-             * @description Uses of a tool that acts outside, in one conversation. For a form to fill in.
+             * @description Uses of a tool in one conversation, if it acts outside. For a form to fill in.
              */
             at_most: number;
+            /**
+             * Label
+             * @description The heading under which a visitor sees a use of a tool. For a form to fill in.
+             */
+            label: string;
             /** An Hour */
             an_hour: number;
             /**

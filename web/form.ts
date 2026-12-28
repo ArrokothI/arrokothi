@@ -266,7 +266,7 @@ function use(tool: Tool, there: Workspace): Kind {
   ], tool.touches === "stays inside" ? NOBODY : there.defaults.approver);
   const most = h("input", { type: "number", min: "1", step: "1", placeholder: "no limit" });
   if (outside) most.value = String(there.defaults.at_most);
-  const heading = h("input", { type: "text", maxLength: 100, value: "Your request", autocomplete: "off" });
+  const heading = h("input", { type: "text", maxLength: 100, value: there.defaults.label, autocomplete: "off" });
   const settings = h(
     "div", { className: "settings" },
     h("h3", { textContent: "What goes into it" }), ...takes.map((each) => each.node),
