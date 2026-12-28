@@ -112,7 +112,7 @@ An agent can be data: a text from the company, the details to collect, the tools
 3. `test.chat` begins a **preview**: a conversation in which every action is only simulated. Go on with `execution.send_input`, look with `execution.inspect`, and say yes or no with `approval.decide`, also in the visitor's place. The model is real, so a preview costs what a conversation costs.
 4. `blueprint.publish` freezes the draft as a **version**, which never changes. `execution.create` runs it. Before that, only previews can.
 
-Each answer about a draft has a `hash` of what the agent would be now. A preview and a publish name the hash that you saw. If somebody has changed the draft since, both refuse. So what you tried is what gets published.
+Each answer about a draft has a `hash` of what the agent would be now. A preview and a publish name the hash that you saw. If somebody has changed the draft since, both refuse. So what you tried is what gets published. If a version has exactly this content already, for example because your first try got through, the refusal says which one.
 
 The builder's text is only one part of what the model is told. [factory/program.py](factory/program.py) adds what every agent has to hear: which details to ask for, when to call a tool, and that it can promise nothing else. A version contains all of this. The agent loop only explains to the model how its requests work.
 

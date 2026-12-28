@@ -12,4 +12,13 @@ For the docs planner and the owner to decide. Until then the code follows the re
 - `deploy.end` refuses every request with one key from then on, also those of open conversations. The key stays in the record, because old conversations and their costs name it.
 - `deploy.embed` takes the key of a website that shows this agent already. Then it changes the version or the limits, and what is left out stays. A key never goes over to another agent, because the rule ties it to one blueprint.
 
-The next question gets number 26.
+## 26. Which functions of the factory need a request key?
+
+**The case.** [Answering a repeated request](../../docs/architecture/rules/requests.md#answering-a-repeated-request) says that every request that changes state carries a request key. `blueprint.create`, `test.chat` and `deploy.embed` do, because each makes something new. The functions that set one part of a draft carry none, and neither does `blueprint.publish`, which names the content by its hash. Two things follow, both rare:
+
+- Ann sets the instructions, and the answer gets lost. Ben changes them. Ann's program repeats her request, and Ben's text is gone.
+- Ann publishes, and the answer gets lost. Ben changes the draft. Ann's repeat is refused, although her version is there. The refusal says which version it is.
+
+**Recommendation, which the code follows.** Leave it like this, and let the catalog say that a request key belongs to what makes something new. A repeat of the others sets the same again, or is told what became of the first try. Ben's text would also be gone if Ann had just pressed the button after him.
+
+The next question gets number 27.

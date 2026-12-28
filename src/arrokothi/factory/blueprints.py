@@ -342,6 +342,10 @@ class Factory:
         async with self.db.transaction():
             row = await self._find(blueprint, lock=True)
             last = await self._version(row["id"])
+            if last is not None and last["hash"] == hash != _hash(row):
+                # A repeat after a lost answer, or somebody with an old card. This is true for both.
+                why = f"version {last['number']} is exactly this already, and the draft has changed since"
+                raise Refused("conflict", f"{why}. Look at it again")
             if last is None or last["hash"] != hash:
                 content = await self._freeze(row, hash, published=True)
                 await self.db.execute(
@@ -382,6 +386,11 @@ class Factory:
         return content
 
 
+def _hash(row: Row) -> str:
+    """Of what the agent would be now."""
+    return fingerprint(program.content(json.loads(row["draft"])))
+
+
 def _definition(blueprint: uuid.UUID, hash: str) -> str:
     """The execution layer's name for this content."""
     return f"{blueprint}@{hash[:12]}"
@@ -400,7 +409,7 @@ def _brief(row: Row, last: Row | None) -> dict[str, Any]:
         "blueprint": str(row["id"]),
         "name": row["name"],
         "changed_at": row["changed_at"].isoformat(),
-        "hash": fingerprint(program.content(json.loads(row["draft"]))),
+        "hash": _hash(row),
         "published": last and _published(last),
     }
 

@@ -171,7 +171,8 @@ async def test_what_a_person_looked_at_is_what_gets_published(b: Bench):
     assert (first["number"], first["hash"], first["published_by"]) == (1, changed["hash"], OWNER)
     assert (await f.open(made))["published"] == first == await f.publish(made, changed["hash"])
     back = await f.add_tool(made, "send_email", fixed={"to": TO}, at_most=2)
-    assert await f.publish(made, changed["hash"]) == first  # a repeat that comes late
+    async with refused("conflict", "version 1 is exactly this already"):  # whether it is a late repeat or an old card
+        await f.publish(made, changed["hash"])
     second = await f.publish(made, back["hash"])
     assert second["number"] == 2 and back["hash"] == seen["hash"]
     async with refused("conflict"):
