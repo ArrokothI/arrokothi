@@ -1,9 +1,10 @@
 /**
  * The parts of an agent's form. Each one shows one part of the draft, and stores it with one function of the factory
- * when the person leaves it. What somebody is typing, and what is not stored yet, is never overwritten.
+ * when the person leaves it. What somebody is typing, and what is not stored yet, is never overwritten. And the page
+ * always says what a change replaces, so nothing is overwritten in the program that the person has not seen.
  */
 import { type Answer, insist } from "./ask.js";
-import { button, h, small } from "./parts.js";
+import { button, h, resting, small } from "./parts.js";
 import { named } from "./talk.js";
 
 export type Blueprint = Answer<"blueprint.open">;
@@ -25,7 +26,7 @@ type Kind = {
   stored: (agent: Blueprint) => unknown;
   fill: (agent: Blueprint) => void; // show what is stored
   missing?: () => string; // what a person still has to do before it can be stored
-  save: (blueprint: string, value: any) => Promise<Blueprint>; // `value` is what `read` returned
+  save: (value: any, seen: Blueprint) => Promise<Blueprint>; // `value` is what `read` returned. It replaces what `seen` has
 };
 
 const same = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other);
@@ -34,15 +35,22 @@ export class Part {
   readonly node: HTMLElement;
   readonly title: string;
   waiting = false; // whether something here is not stored, and will not be by itself
+  private readonly kind: Kind;
   private readonly trouble = h("p", { className: "trouble", hidden: true });
+  private readonly choice = h("div", { className: "choice", hidden: true }); // where the person decides between two contents
+  private readonly rest = resting(this.choice);
+  private beside: Blueprint | null = null; // whose content stands in there
   private turn = 0;
+  private sending = 0; // how many contents of this part are on their way
 
-  constructor(private readonly kind: Kind, changed: (part: Part) => void) {
-    this.title = kind.title;
+  /** `seen` is the agent whose content the person saw here last. */
+  constructor(private readonly make: (changed: () => void) => Kind, private seen: Blueprint, private readonly changed: (part: Part) => void) {
+    this.kind = make(() => changed(this));
+    this.title = this.kind.title;
     this.trouble.role = "alert";
-    this.node = h("section", { className: "part" }, h("h2", { textContent: kind.title }));
-    if (kind.help) this.node.append(small(kind.help));
-    this.node.append(...kind.holds, this.trouble);
+    this.node = h("section", { className: "part" }, h("h2", { textContent: this.title }));
+    if (this.kind.help) this.node.append(small(this.kind.help));
+    this.node.append(...this.kind.holds, this.trouble, this.choice);
     this.node.onchange = () => changed(this);
   }
 
@@ -51,27 +59,63 @@ export class Part {
     return !this.waiting && same(this.kind.read(), this.kind.stored(agent));
   }
 
-  /** Show what is stored, unless something here still has to be. */
+  /** Show what is stored. If something here still has to be, it stays, and what somebody else has stored comes beside it. */
   update(agent: Blueprint): void {
-    if (!this.waiting && !same(this.kind.read(), this.kind.stored(agent))) this.kind.fill(agent);
+    const now = this.kind.stored(agent);
+    if (this.waiting) {
+      if (this.sending === 0 && !same(now, this.kind.stored(this.beside ?? this.seen))) this.compare(agent);
+      return;
+    }
+    if (!same(this.kind.read(), now)) this.kind.fill(agent);
+    if (same(this.kind.read(), now)) this.seen = agent; // or else somebody is typing, and has not seen it
   }
 
-  /** Store what stands here now. Returns null if there is nothing to store, or if something is still missing. */
+  /** Store what stands here now. Returns null if there is nothing to store, or if a person has to do something first. */
   save(agent: Blueprint): (() => Promise<Blueprint | null>) | null {
+    if (this.beside !== null) return null; // first they decide
     const [mine, value, missing] = [++this.turn, this.kind.read(), this.kind.missing?.() ?? ""];
     this.waiting = missing !== "" || !same(value, this.kind.stored(agent));
     this.say(missing && `Still to do: ${missing}`);
     if (missing || !this.waiting) return null;
+    this.sending++;
     return async () => {
       try {
-        const now = await this.kind.save(agent.blueprint, value);
+        this.seen = await this.kind.save(value, this.seen);
         if (this.turn === mine) this.waiting = false; // or else something newer is on its way
-        return now;
+        return this.seen;
       } catch (error) {
         if (this.turn === mine) this.say(`Not stored: ${error instanceof Error ? error.message : error}.`);
         return null;
+      } finally {
+        this.sending--;
       }
     };
+  }
+
+  /** Show what is stored now beside what stands in the form. The person can take over words from it, and then decides. */
+  private compare(agent: Blueprint): void {
+    const twin = this.make(() => undefined);
+    twin.fill(agent);
+    const stored = h("div", { className: "stored" }, ...twin.holds);
+    for (const each of stored.querySelectorAll<HTMLInputElement>("input, textarea, select, button")) {
+      each.readOnly = true; // its words can still be copied
+      each.disabled = each.tagName !== "TEXTAREA" && each.type !== "text";
+    }
+    this.beside = agent;
+    this.choice.hidden = false;
+    this.choice.replaceChildren(
+      h("p", { textContent: "Somebody has changed this since you looked at it. Now it says:" }), stored,
+      h("div", { className: "buttons" }, button("Store mine", () => this.decide(agent, true)), button("Take this", () => this.decide(agent, false))),
+    );
+    this.rest(); // a click was meant for what stood there before
+  }
+
+  private decide(agent: Blueprint, mine: boolean): void {
+    [this.seen, this.beside] = [agent, null];
+    this.choice.hidden = true;
+    this.choice.replaceChildren();
+    if (!mine) this.kind.fill(agent);
+    this.changed(this);
   }
 
   private say(words: string): void {
@@ -98,27 +142,26 @@ export const lines = (words: string): string[] => words.split("\n").map((line) =
 
 // ------------------------------------------------------------------------------- the parts
 
-export function nameOf(changed: (part: Part) => void): Part {
+export function name(): Kind {
   const name = h("input", { type: "text", maxLength: 100, autocomplete: "off", ariaLabel: "Name" });
-  return new Part({
+  return {
     title: "Name", holds: [name],
     read: () => name.value.trim(),
     stored: (agent) => agent.name,
     fill: (agent) => put(name, agent.name),
     missing: () => (name.value.trim() ? "" : "give it a name."),
-    save: (blueprint, value: string) => insist("blueprint.rename", { blueprint, name: value }),
-  }, changed);
+    save: (value: string, seen) => insist("blueprint.rename", { blueprint: seen.blueprint, name: value, replaces: seen.name }),
+  };
 }
 
 /** All parts of the draft, in the order in which a person thinks of them. */
 export function partsOf(there: Workspace, agent: Blueprint, changed: (part: Part) => void): Part[] {
   const offered = new Map(there.tools.map((tool) => [tool.name, tool])); // of several versions, the last one
   const lost = agent.draft.tools.map((each) => each.name).filter((name) => !offered.has(name));
-  const parts: Part[] = [
-    about(), opening(), details(() => changed(parts[2]!)), ...[...offered.values()].map((tool) => use(tool, there)),
-    ...lost.map(gone), model(there), cap(),
-  ].map((kind) => new Part(kind, changed));
-  return parts;
+  return [
+    about, opening, details, ...[...offered.values()].map((tool) => () => use(tool, there)),
+    ...lost.map((name) => () => gone(name)), () => model(there), cap,
+  ].map((make) => new Part(make, agent, changed));
 }
 
 function about(): Kind {
@@ -135,7 +178,8 @@ function about(): Kind {
     read: () => text.value.trim(),
     stored: (agent) => agent.draft.instructions,
     fill: (agent) => put(text, agent.draft.instructions),
-    save: (blueprint, value: string) => insist("blueprint.set_instructions", { blueprint, text: value }),
+    save: (value: string, { blueprint, draft }) =>
+      insist("blueprint.set_instructions", { blueprint, text: value, replaces: draft.instructions }),
   };
 }
 
@@ -153,7 +197,8 @@ function opening(): Kind {
       put(greeting, draft.opening.greeting);
       put(questions, draft.opening.questions.join("\n"));
     },
-    save: (blueprint, value: Opening) => insist("blueprint.set_opening", { blueprint, ...value }),
+    save: (value: Opening, { blueprint, draft }) =>
+      insist("blueprint.set_opening", { blueprint, ...value, replaces: draft.opening }),
   };
 }
 
@@ -199,7 +244,8 @@ function details(changed: () => void): Kind {
       rows = draft.fields.map((field) => row({ ...field, hint: field.hint ?? "" }));
       place.replaceChildren(...rows.map((each) => each.node));
     },
-    save: (blueprint, value: Detail[]) => insist("blueprint.set_fields", { blueprint, fields: value }),
+    save: (value: Detail[], { blueprint, draft }) =>
+      insist("blueprint.set_fields", { blueprint, fields: value, replaces: draft.fields }),
   };
 }
 
@@ -276,6 +322,7 @@ function use(tool: Tool, there: Workspace): Kind {
     label("Under which heading does the visitor see it? Without one, they do not see it.", heading),
   );
   let version = tool.version;
+  const found = (draft: Blueprint["draft"]) => draft.tools.find((each) => each.name === tool.name);
   const drawn = (): void => { settings.hidden = !has.checked; };
   has.addEventListener("change", drawn);
   drawn();
@@ -290,20 +337,20 @@ function use(tool: Tool, there: Workspace): Kind {
         }
       : null,
     stored: ({ draft }): Use | null => {
-      const found = draft.tools.find((each) => each.name === tool.name);
-      if (found === undefined) return null;
-      const fixed = takes.map(({ name }) => [name, found.fixed?.[name]] as [string, unknown]).filter(([, value]) => value !== undefined);
-      return { version: found.version, approver: found.approver ?? NOBODY, at_most: found.at_most ?? null, label: found.label ?? "", fixed };
+      const now = found(draft);
+      if (now === undefined) return null;
+      const fixed = takes.map(({ name }) => [name, now.fixed?.[name]] as [string, unknown]).filter(([, value]) => value !== undefined);
+      return { version: now.version, approver: now.approver ?? NOBODY, at_most: now.at_most ?? null, label: now.label ?? "", fixed };
     },
     fill: ({ draft }) => {
-      const found = draft.tools.find((each) => each.name === tool.name);
-      has.checked = found !== undefined;
-      if (found !== undefined) {
-        version = found.version;
-        takes.forEach((each) => each.fill(found.fixed?.[each.name]));
-        put(approver, found.approver ?? NOBODY);
-        put(most, String(found.at_most ?? ""));
-        put(heading, found.label ?? "");
+      const now = found(draft);
+      has.checked = now !== undefined;
+      if (now !== undefined) {
+        version = now.version;
+        takes.forEach((each) => each.fill(now.fixed?.[each.name]));
+        put(approver, now.approver ?? NOBODY);
+        put(most, String(now.at_most ?? ""));
+        put(heading, now.label ?? "");
       }
       drawn();
     },
@@ -313,12 +360,15 @@ function use(tool: Tool, there: Workspace): Kind {
       if (open.length > 0) return `type what "${open[0]}" always is, or let the agent write it.`;
       return approver.value === VISITOR && !heading.value.trim() ? "write the heading under which the visitor is asked." : "";
     },
-    save: (blueprint, value: Use | null) => value === null
-      ? insist("blueprint.remove_tool", { blueprint, tool: tool.name })
-      : insist("blueprint.add_tool", {
-          blueprint, tool: tool.name, version: value.version, fixed: Object.fromEntries(value.fixed),
-          approver: value.approver, at_most: value.at_most, label: value.label || null,
-        }),
+    save: (value: Use | null, { blueprint, draft }) => {
+      const which = { blueprint, tool: tool.name, replaces: found(draft) ?? null };
+      return value === null
+        ? insist("blueprint.remove_tool", which)
+        : insist("blueprint.add_tool", {
+            ...which, version: value.version, fixed: Object.fromEntries(value.fixed),
+            approver: value.approver, at_most: value.at_most, label: value.label || null,
+          });
+    },
   };
 }
 
@@ -334,7 +384,8 @@ function gone(tool: string): Kind {
     stored,
     fill: (agent) => { has.checked = stored(agent); },
     missing: () => (has.checked ? "take it out." : ""),
-    save: (blueprint) => insist("blueprint.remove_tool", { blueprint, tool }),
+    save: (_, { blueprint, draft }) =>
+      insist("blueprint.remove_tool", { blueprint, tool, replaces: draft.tools.find((each) => each.name === tool) ?? null }),
   };
 }
 
@@ -346,7 +397,6 @@ function model(there: Workspace): Kind {
   name.ariaLabel = "Which model answers?";
   const effort = choice([["low", "briefly"], ["medium", "longer"], ["high", "longest"]]);
   const tokens = h("input", { type: "number", min: "1", max: "32000", step: "1" });
-  let before = "";
   return {
     title: "Which model answers?",
     holds: [
@@ -357,17 +407,14 @@ function model(there: Workspace): Kind {
     read: (): Model => ({ name: name.value, max_tokens: Number(tokens.value), effort: effort.value as Model["effort"] }),
     stored: ({ draft }) => ({ name: draft.model.name, max_tokens: draft.model.max_tokens, effort: draft.model.effort }),
     fill: ({ draft }) => {
-      before = draft.model.name;
       put(name, draft.model.name);
       put(effort, draft.model.effort);
       put(tokens, String(draft.model.max_tokens));
     },
-    save: async (blueprint, value: Model) => {
+    save: (value: Model, { blueprint, draft: { model: before } }) => {
       // Another model gets the settings that were tried with it, and not those of the one before.
-      const settings = value.name === before ? { max_tokens: value.max_tokens, effort: value.effort } : {};
-      const now = await insist("blueprint.set_model", { blueprint, model: value.name, ...settings });
-      before = now.draft.model.name;
-      return now;
+      const settings = value.name === before.name ? { max_tokens: value.max_tokens, effort: value.effort } : {};
+      return insist("blueprint.set_model", { blueprint, model: value.name, ...settings, replaces: before });
     },
   };
 }
@@ -381,6 +428,7 @@ function cap(): Kind {
     read: () => dollars.value.trim(),
     stored: (agent) => agent.draft.spending_cap_usd,
     fill: (agent) => put(dollars, agent.draft.spending_cap_usd),
-    save: (blueprint, value: string) => insist("blueprint.set_spending_cap", { blueprint, usd: value }),
+    save: (value: string, { blueprint, draft }) =>
+      insist("blueprint.set_spending_cap", { blueprint, usd: value, replaces: draft.spending_cap_usd }),
   };
 }

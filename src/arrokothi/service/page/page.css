@@ -104,6 +104,9 @@ summary { cursor: pointer; }
 #card .who, #card .tick { margin-bottom: 0.7rem; }
 h3 { font-size: 0.95rem; margin: 0.9rem 0 0.4rem; }
 .trouble { color: var(--bad); }
+.choice { margin-top: 0.9rem; padding: 0.7rem 0.9rem; border-left: 4px solid var(--waits); background: var(--back); }
+.stored { margin-bottom: 0.7rem; }
+.stored button { display: none; }
 .warning { color: var(--waits); }
 .done { color: var(--done); }
 .row { display: grid; grid-template-columns: 2fr 1fr; gap: 0 0.8rem; margin-bottom: 0.8rem; padding-bottom: 0.8rem; border-bottom: 1px solid var(--line); }

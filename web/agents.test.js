@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isDeepStrictEqual as same } from "node:util";
 import { ownersPage, press, settled } from "./stand.js";
 
 const [REST, LOOK_AGAIN] = [700, 2000]; // milliseconds, as in the page
@@ -13,15 +14,22 @@ const EMAIL = {
 };
 const MODEL = { name: "small-model", max_tokens: 4096, effort: "medium" };
 const refused = (why) => new Response(JSON.stringify({ why }), { status: 409 });
+const OVERTAKEN = "this part is not what you looked at any more. Look at it again";
 
 /** Agents and websites as the program keeps them. `more` answers something else, and `kept` is the tab's memory. */
 async function open(t, more = {}, kept = undefined, begin = () => {}) {
   const [agents, sites, trials] = [new Map(), [], new Map()];
   const hash = ({ draft }) => `hash of ${JSON.stringify(draft)}`;
   const shown = (each) => structuredClone({ ...each, hash: hash(each), published: each.versions.at(-1) ?? null });
-  const change = (part, of) => (body) => {
-    const agent = agents.get(body.blueprint);
-    agent.draft[part] = of(body, agent.draft);
+  /** As in the real program, whoever names something that does not stand there any more is refused. */
+  const change = (part, of) => ({ blueprint, replaces, ...body }) => {
+    if (replaces === undefined) return refused("this page always has to say what it replaces");
+    const agent = agents.get(blueprint);
+    const place = part === "name" ? agent : agent.draft;
+    const here = (value) => (body.tool ? value.find((each) => each.name === body.tool) ?? null : value);
+    const [before, after] = [place[part], of(body, agent.draft)];
+    if (!same(here(before), replaces) && !same(here(before), here(after))) return refused(OVERTAKEN);
+    place[part] = after;
     return shown(agent);
   };
   const others = (tools, name) => tools.filter((each) => each.name !== name);
@@ -54,14 +62,14 @@ async function open(t, more = {}, kept = undefined, begin = () => {}) {
       const { hash: now, draft } = shown(agents.get(blueprint));
       return { hash: now, problems: draft.instructions ? [] : ["it has no instructions"], warnings: [] };
     },
-    "/v1/blueprint.rename": ({ blueprint, name }) => shown(Object.assign(agents.get(blueprint), { name })),
+    "/v1/blueprint.rename": change("name", ({ name }) => name),
     "/v1/blueprint.set_instructions": change("instructions", ({ text }) => text),
     "/v1/blueprint.set_opening": change("opening", ({ greeting, questions }) => ({ greeting, questions })),
     "/v1/blueprint.set_fields": change("fields", ({ fields }) => fields),
     "/v1/blueprint.set_model": change("model", ({ model, max_tokens = 2000, effort = "low" }) => ({ name: model, max_tokens, effort })),
     "/v1/blueprint.set_spending_cap": (body) =>
       /^\d+\.\d\d$/.test(body.usd) ? change("spending_cap_usd", ({ usd }) => usd)(body) : refused("this is no amount"),
-    "/v1/blueprint.add_tool": change("tools", ({ tool, blueprint, request_key, ...use }, { tools }) => [...others(tools, tool), { name: tool, ...use }]),
+    "/v1/blueprint.add_tool": change("tools", ({ tool, ...use }, { tools }) => [...others(tools, tool), { name: tool, ...use }]),
     "/v1/blueprint.remove_tool": change("tools", ({ tool }, { tools }) => others(tools, tool)),
     "/v1/blueprint.publish": ({ blueprint, hash: named }) => {
       const agent = agents.get(blueprint);
@@ -254,7 +262,97 @@ test("what somebody changes elsewhere shows up, but never over what a person is 
   await page.pass(LOOK_AGAIN);
   assert.deepEqual([text.value, greeting.value], ["I am still wri", "Welcome!"]);
   await page.enter(text, "I am still writing.");
-  assert.equal(page.draft().instructions, "I am still writing.");
+  assert.deepEqual([page.draft().instructions, text.value], ["From another tab.", "I am still writing."]);
+});
+
+test("if somebody else was faster, the person sees both texts and decides", async (t) => {
+  const page = await open(t, {}, undefined, ready);
+  await choose(page, "Bicycle shop");
+  const about = page.part("What is it for?");
+  const texts = () => about.querySelectorAll("textarea").map((each) => each.value);
+  const [mine] = about.querySelectorAll("textarea");
+  page.draft().instructions = "From another tab."; // and not on this screen yet
+  await page.enter(mine, "Mine.");
+  assert.match(about.textContent, /Not stored: this part is not what you looked at.*Now it says:/);
+  assert.deepEqual([texts(), page.publish().disabled], [["Mine.", "From another tab."], true]);
+  assert.deepEqual(about.querySelectorAll("textarea").map((each) => each.readOnly ?? false), [false, true]);
+  await page.enter(mine, "Mine, with something of theirs."); // which decides nothing yet
+  assert.equal(page.draft().instructions, "From another tab.");
+  page.draft().instructions = "From another tab, again.";
+  await page.pass(LOOK_AGAIN);
+  await press(about, "Store mine"); // meant for the text that stood there until now
+  assert.deepEqual([page.draft().instructions, texts()[1]], ["From another tab, again.", "From another tab, again."]);
+  await page.pass(REST);
+  await press(about, "Store mine");
+  assert.deepEqual([page.draft().instructions, texts(), page.publish().disabled], ["Mine, with something of theirs.", ["Mine, with something of theirs."], false]);
+  assert.doesNotMatch(about.textContent, /Not stored: this/);
+
+  page.draft().instructions = "Theirs is better.";
+  await page.enter(mine, "Mine again.");
+  await page.pass(REST);
+  await press(about, "Take this");
+  assert.deepEqual([page.draft().instructions, texts(), page.publish().disabled], ["Theirs is better.", ["Theirs is better."], false]);
+  await page.enter(mine, "And now something new."); // which is allowed again
+  assert.equal(page.draft().instructions, "And now something new.");
+});
+
+test("the page does not take its own change for somebody else's, while the answer is on its way", async (t) => {
+  const page = await open(t, {}, undefined, ready);
+  await choose(page, "Bicycle shop");
+  const arrive = page.hold("blueprint.set_instructions");
+  const about = page.part("What is it for?");
+  const text = about.querySelector("textarea");
+  await page.enter(text, "First.");
+  await page.pass(LOOK_AGAIN); // the program has it already
+  await page.enter(text, "Second.");
+  await page.pass(LOOK_AGAIN);
+  assert.deepEqual([page.draft().instructions, about.querySelectorAll(".stored").length], ["First.", 0]);
+  await arrive();
+  await page.pass(LOOK_AGAIN);
+  assert.deepEqual([page.draft().instructions, about.querySelectorAll(".stored").length], ["Second.", 0]);
+  await arrive();
+  assert.deepEqual([text.value, about.querySelectorAll(".stored").length, page.publish().disabled], ["Second.", 0, false]);
+});
+
+test("each part of the form can show what somebody else has stored in it", async (t) => {
+  const use = { name: "send_email", version: "2", fixed: { to: "theirs@example.test" }, approver: "visitor", at_most: 1, label: "Theirs" };
+  const field = { name: "Their question", type: "number", required: false, hint: "How many?" };
+  const fields = (place) => place.querySelectorAll("input, textarea, select").map((each) => (each.type === "checkbox" ? each.checked : each.value));
+  for (const [title, theirs, enter, shows, result] of [
+    ["Name", (agent) => (agent.name = "Theirs"), (page, part) => page.enter(part.querySelector("input"), "Mine"), ["Theirs"], (agent) => agent.name],
+    ["How does the chat begin?", ({ draft }) => (draft.opening = { greeting: "Theirs", questions: ["Why?", "When?"] }),
+      (page, part) => page.enter(part.querySelector("textarea"), "Mine"), ["Theirs", "Why?\nWhen?"], ({ draft }) => draft.opening.greeting],
+    ["What should it find out?", ({ draft }) => (draft.fields = [field]), async (page, part) => {
+      await press(part, "Add a detail");
+      await page.enter(part.querySelector("input"), "Mine");
+    }, ["Their question", "number", "How many?", false], ({ draft }) => draft.fields[0].name],
+    ["send email", ({ draft }) => (draft.tools = [use]), async (page, part) => {
+      await page.enter(part.querySelector("input"), true);
+      await page.enter(part.querySelectorAll("input").find((each) => each.ariaLabel === "What to always is"), "mine@example.test");
+    }, ["theirs@example.test", "visitor", "1", "Theirs"], ({ draft }) => draft.tools[0].fixed.to],
+    ["Which model answers?", ({ draft }) => (draft.model = { name: "large-model", max_tokens: 1000, effort: "high" }),
+      (page, part) => page.enter(part.querySelectorAll("select").at(-1), "low"), ["large-model", "high", "1000"], ({ draft }) => draft.model.name],
+    ["What may one conversation cost?", ({ draft }) => (draft.spending_cap_usd = "9.00"),
+      (page, part) => page.enter(part.querySelector("input"), "0.50"), ["9.00"], ({ draft }) => draft.spending_cap_usd],
+  ]) {
+    for (const [press_, wins] of [["Store mine", false], ["Take this", true]]) {
+      const page = await open(t, {}, undefined, ready);
+      await choose(page, "Bicycle shop");
+      const [part, agent] = [page.part(title), page.agents.get("agent-1")];
+      theirs(agent);
+      const stored = result(agent);
+      await enter(page, part);
+      assert.equal(result(agent), stored, title);
+      const [beside] = part.querySelectorAll(".stored");
+      shows.forEach((each) => assert.ok(fields(beside).includes(each), `${title}: ${fields(beside)}`));
+      assert.ok(beside.querySelectorAll("input, textarea, select, button").every((each) => each.disabled || each.readOnly));
+      await page.pass(REST);
+      await press(part, press_);
+      assert.equal(result(agent) === stored, wins, `${title}: ${press_}`);
+      assert.deepEqual([part.querySelectorAll(".stored").length, page.publish().disabled], [0, false]);
+      t.mock.timers.reset();
+    }
+  }
 });
 
 test("another model comes with its own settings, and not with those of the one before", async (t) => {

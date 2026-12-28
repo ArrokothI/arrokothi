@@ -5,7 +5,7 @@
  * the screen, so nobody publishes anything else than what they looked at.
  */
 import { type Answer, type Body, Refusal, act, ask, attempt as tryTo, insist, notice, refreshing } from "./ask.js";
-import { type Blueprint, type Part, type Workspace, choice, label, lines, nameOf, partsOf } from "./form.js";
+import { type Blueprint, Part, type Workspace, choice, label, lines, name, partsOf } from "./form.js";
 import { $, button, h, resting, show, small, time } from "./parts.js";
 import { Talk, cost, drawEntry, isLive, sends, sure } from "./talk.js";
 import { type Action, type Entry, standing } from "./words.js";
@@ -86,9 +86,10 @@ export function builder(): Builder {
   }
 
   function built(agent: Blueprint, card: Card, checked: Checked, workspace: Workspace): Form {
+    const changed = (part: Part): void => store(form, part);
     const form: Form = {
       agent, card, checked, websites: [], touched: 0, seen: 0,
-      name: nameOf((part) => store(form, part)), parts: partsOf(workspace, agent, (part) => store(form, part)),
+      name: new Part(name, agent, changed), parts: partsOf(workspace, agent, changed),
       offer: h("details", { open: true }, h("summary", {}), terms(null, "Make the line for its pages", (chosen) => embed(form, chosen))),
     };
     forms.set(agent.blueprint, form);

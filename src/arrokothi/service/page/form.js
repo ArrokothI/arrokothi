@@ -1,59 +1,107 @@
 /**
  * The parts of an agent's form. Each one shows one part of the draft, and stores it with one function of the factory
- * when the person leaves it. What somebody is typing, and what is not stored yet, is never overwritten.
+ * when the person leaves it. What somebody is typing, and what is not stored yet, is never overwritten. And the page
+ * always says what a change replaces, so nothing is overwritten in the program that the person has not seen.
  */
 import { insist } from "./ask.js";
-import { button, h, small } from "./parts.js";
+import { button, h, resting, small } from "./parts.js";
 import { named } from "./talk.js";
 const NOBODY = "nobody"; // the factory's word for: the agent may do it without a yes
 const VISITOR = "visitor";
 const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 export class Part {
-    kind;
+    make;
+    seen;
+    changed;
     node;
     title;
     waiting = false; // whether something here is not stored, and will not be by itself
+    kind;
     trouble = h("p", { className: "trouble", hidden: true });
+    choice = h("div", { className: "choice", hidden: true }); // where the person decides between two contents
+    rest = resting(this.choice);
+    beside = null; // whose content stands in there
     turn = 0;
-    constructor(kind, changed) {
-        this.kind = kind;
-        this.title = kind.title;
+    sending = 0; // how many contents of this part are on their way
+    /** `seen` is the agent whose content the person saw here last. */
+    constructor(make, seen, changed) {
+        this.make = make;
+        this.seen = seen;
+        this.changed = changed;
+        this.kind = make(() => changed(this));
+        this.title = this.kind.title;
         this.trouble.role = "alert";
-        this.node = h("section", { className: "part" }, h("h2", { textContent: kind.title }));
-        if (kind.help)
-            this.node.append(small(kind.help));
-        this.node.append(...kind.holds, this.trouble);
+        this.node = h("section", { className: "part" }, h("h2", { textContent: this.title }));
+        if (this.kind.help)
+            this.node.append(small(this.kind.help));
+        this.node.append(...this.kind.holds, this.trouble, this.choice);
         this.node.onchange = () => changed(this);
     }
     /** Whether everything that stands here is stored. */
     isStored(agent) {
         return !this.waiting && same(this.kind.read(), this.kind.stored(agent));
     }
-    /** Show what is stored, unless something here still has to be. */
+    /** Show what is stored. If something here still has to be, it stays, and what somebody else has stored comes beside it. */
     update(agent) {
-        if (!this.waiting && !same(this.kind.read(), this.kind.stored(agent)))
+        const now = this.kind.stored(agent);
+        if (this.waiting) {
+            if (this.sending === 0 && !same(now, this.kind.stored(this.beside ?? this.seen)))
+                this.compare(agent);
+            return;
+        }
+        if (!same(this.kind.read(), now))
             this.kind.fill(agent);
+        if (same(this.kind.read(), now))
+            this.seen = agent; // or else somebody is typing, and has not seen it
     }
-    /** Store what stands here now. Returns null if there is nothing to store, or if something is still missing. */
+    /** Store what stands here now. Returns null if there is nothing to store, or if a person has to do something first. */
     save(agent) {
+        if (this.beside !== null)
+            return null; // first they decide
         const [mine, value, missing] = [++this.turn, this.kind.read(), this.kind.missing?.() ?? ""];
         this.waiting = missing !== "" || !same(value, this.kind.stored(agent));
         this.say(missing && `Still to do: ${missing}`);
         if (missing || !this.waiting)
             return null;
+        this.sending++;
         return async () => {
             try {
-                const now = await this.kind.save(agent.blueprint, value);
+                this.seen = await this.kind.save(value, this.seen);
                 if (this.turn === mine)
                     this.waiting = false; // or else something newer is on its way
-                return now;
+                return this.seen;
             }
             catch (error) {
                 if (this.turn === mine)
                     this.say(`Not stored: ${error instanceof Error ? error.message : error}.`);
                 return null;
             }
+            finally {
+                this.sending--;
+            }
         };
+    }
+    /** Show what is stored now beside what stands in the form. The person can take over words from it, and then decides. */
+    compare(agent) {
+        const twin = this.make(() => undefined);
+        twin.fill(agent);
+        const stored = h("div", { className: "stored" }, ...twin.holds);
+        for (const each of stored.querySelectorAll("input, textarea, select, button")) {
+            each.readOnly = true; // its words can still be copied
+            each.disabled = each.tagName !== "TEXTAREA" && each.type !== "text";
+        }
+        this.beside = agent;
+        this.choice.hidden = false;
+        this.choice.replaceChildren(h("p", { textContent: "Somebody has changed this since you looked at it. Now it says:" }), stored, h("div", { className: "buttons" }, button("Store mine", () => this.decide(agent, true)), button("Take this", () => this.decide(agent, false))));
+        this.rest(); // a click was meant for what stood there before
+    }
+    decide(agent, mine) {
+        [this.seen, this.beside] = [agent, null];
+        this.choice.hidden = true;
+        this.choice.replaceChildren();
+        if (!mine)
+            this.kind.fill(agent);
+        this.changed(this);
     }
     say(words) {
         this.trouble.hidden = words === "";
@@ -75,26 +123,25 @@ export function choice(options, value = "") {
 }
 export const lines = (words) => words.split("\n").map((line) => line.trim()).filter(Boolean);
 // ------------------------------------------------------------------------------- the parts
-export function nameOf(changed) {
+export function name() {
     const name = h("input", { type: "text", maxLength: 100, autocomplete: "off", ariaLabel: "Name" });
-    return new Part({
+    return {
         title: "Name", holds: [name],
         read: () => name.value.trim(),
         stored: (agent) => agent.name,
         fill: (agent) => put(name, agent.name),
         missing: () => (name.value.trim() ? "" : "give it a name."),
-        save: (blueprint, value) => insist("blueprint.rename", { blueprint, name: value }),
-    }, changed);
+        save: (value, seen) => insist("blueprint.rename", { blueprint: seen.blueprint, name: value, replaces: seen.name }),
+    };
 }
 /** All parts of the draft, in the order in which a person thinks of them. */
 export function partsOf(there, agent, changed) {
     const offered = new Map(there.tools.map((tool) => [tool.name, tool])); // of several versions, the last one
     const lost = agent.draft.tools.map((each) => each.name).filter((name) => !offered.has(name));
-    const parts = [
-        about(), opening(), details(() => changed(parts[2])), ...[...offered.values()].map((tool) => use(tool, there)),
-        ...lost.map(gone), model(there), cap(),
-    ].map((kind) => new Part(kind, changed));
-    return parts;
+    return [
+        about, opening, details, ...[...offered.values()].map((tool) => () => use(tool, there)),
+        ...lost.map((name) => () => gone(name)), () => model(there), cap,
+    ].map((make) => new Part(make, agent, changed));
 }
 function about() {
     const text = h("textarea", {
@@ -110,7 +157,7 @@ function about() {
         read: () => text.value.trim(),
         stored: (agent) => agent.draft.instructions,
         fill: (agent) => put(text, agent.draft.instructions),
-        save: (blueprint, value) => insist("blueprint.set_instructions", { blueprint, text: value }),
+        save: (value, { blueprint, draft }) => insist("blueprint.set_instructions", { blueprint, text: value, replaces: draft.instructions }),
     };
 }
 function opening() {
@@ -126,7 +173,7 @@ function opening() {
             put(greeting, draft.opening.greeting);
             put(questions, draft.opening.questions.join("\n"));
         },
-        save: (blueprint, value) => insist("blueprint.set_opening", { blueprint, ...value }),
+        save: (value, { blueprint, draft }) => insist("blueprint.set_opening", { blueprint, ...value, replaces: draft.opening }),
     };
 }
 function details(changed) {
@@ -168,7 +215,7 @@ function details(changed) {
             rows = draft.fields.map((field) => row({ ...field, hint: field.hint ?? "" }));
             place.replaceChildren(...rows.map((each) => each.node));
         },
-        save: (blueprint, value) => insist("blueprint.set_fields", { blueprint, fields: value }),
+        save: (value, { blueprint, draft }) => insist("blueprint.set_fields", { blueprint, fields: value, replaces: draft.fields }),
     };
 }
 /** Whatever says where something goes. A model must not guess it, so the form begins with asking the person. */
@@ -225,6 +272,7 @@ function use(tool, there) {
     const heading = h("input", { type: "text", maxLength: 100, value: there.defaults.label, autocomplete: "off" });
     const settings = h("div", { className: "settings" }, h("h3", { textContent: "What goes into it" }), ...takes.map((each) => each.node), ...(outside && takes.length > 0 ? [small("Say yourself where it goes, such as an address. A model can get it wrong.")] : []), h("h3", { textContent: "How it is used" }), label("Whose yes does it need each time?", approver), label("How often in one conversation, at most?", most), label("Under which heading does the visitor see it? Without one, they do not see it.", heading));
     let version = tool.version;
+    const found = (draft) => draft.tools.find((each) => each.name === tool.name);
     const drawn = () => { settings.hidden = !has.checked; };
     has.addEventListener("change", drawn);
     drawn();
@@ -239,21 +287,21 @@ function use(tool, there) {
             }
             : null,
         stored: ({ draft }) => {
-            const found = draft.tools.find((each) => each.name === tool.name);
-            if (found === undefined)
+            const now = found(draft);
+            if (now === undefined)
                 return null;
-            const fixed = takes.map(({ name }) => [name, found.fixed?.[name]]).filter(([, value]) => value !== undefined);
-            return { version: found.version, approver: found.approver ?? NOBODY, at_most: found.at_most ?? null, label: found.label ?? "", fixed };
+            const fixed = takes.map(({ name }) => [name, now.fixed?.[name]]).filter(([, value]) => value !== undefined);
+            return { version: now.version, approver: now.approver ?? NOBODY, at_most: now.at_most ?? null, label: now.label ?? "", fixed };
         },
         fill: ({ draft }) => {
-            const found = draft.tools.find((each) => each.name === tool.name);
-            has.checked = found !== undefined;
-            if (found !== undefined) {
-                version = found.version;
-                takes.forEach((each) => each.fill(found.fixed?.[each.name]));
-                put(approver, found.approver ?? NOBODY);
-                put(most, String(found.at_most ?? ""));
-                put(heading, found.label ?? "");
+            const now = found(draft);
+            has.checked = now !== undefined;
+            if (now !== undefined) {
+                version = now.version;
+                takes.forEach((each) => each.fill(now.fixed?.[each.name]));
+                put(approver, now.approver ?? NOBODY);
+                put(most, String(now.at_most ?? ""));
+                put(heading, now.label ?? "");
             }
             drawn();
         },
@@ -265,12 +313,15 @@ function use(tool, there) {
                 return `type what "${open[0]}" always is, or let the agent write it.`;
             return approver.value === VISITOR && !heading.value.trim() ? "write the heading under which the visitor is asked." : "";
         },
-        save: (blueprint, value) => value === null
-            ? insist("blueprint.remove_tool", { blueprint, tool: tool.name })
-            : insist("blueprint.add_tool", {
-                blueprint, tool: tool.name, version: value.version, fixed: Object.fromEntries(value.fixed),
-                approver: value.approver, at_most: value.at_most, label: value.label || null,
-            }),
+        save: (value, { blueprint, draft }) => {
+            const which = { blueprint, tool: tool.name, replaces: found(draft) ?? null };
+            return value === null
+                ? insist("blueprint.remove_tool", which)
+                : insist("blueprint.add_tool", {
+                    ...which, version: value.version, fixed: Object.fromEntries(value.fixed),
+                    approver: value.approver, at_most: value.at_most, label: value.label || null,
+                });
+        },
     };
 }
 /** A tool that the draft has, and that is no longer offered here. It can only be taken out. */
@@ -285,7 +336,7 @@ function gone(tool) {
         stored,
         fill: (agent) => { has.checked = stored(agent); },
         missing: () => (has.checked ? "take it out." : ""),
-        save: (blueprint) => insist("blueprint.remove_tool", { blueprint, tool }),
+        save: (_, { blueprint, draft }) => insist("blueprint.remove_tool", { blueprint, tool, replaces: draft.tools.find((each) => each.name === tool) ?? null }),
     };
 }
 // ----------------------------------------------------------------------- the model, and money
@@ -294,7 +345,6 @@ function model(there) {
     name.ariaLabel = "Which model answers?";
     const effort = choice([["low", "briefly"], ["medium", "longer"], ["high", "longest"]]);
     const tokens = h("input", { type: "number", min: "1", max: "32000", step: "1" });
-    let before = "";
     return {
         title: "Which model answers?",
         holds: [
@@ -304,17 +354,14 @@ function model(there) {
         read: () => ({ name: name.value, max_tokens: Number(tokens.value), effort: effort.value }),
         stored: ({ draft }) => ({ name: draft.model.name, max_tokens: draft.model.max_tokens, effort: draft.model.effort }),
         fill: ({ draft }) => {
-            before = draft.model.name;
             put(name, draft.model.name);
             put(effort, draft.model.effort);
             put(tokens, String(draft.model.max_tokens));
         },
-        save: async (blueprint, value) => {
+        save: (value, { blueprint, draft: { model: before } }) => {
             // Another model gets the settings that were tried with it, and not those of the one before.
-            const settings = value.name === before ? { max_tokens: value.max_tokens, effort: value.effort } : {};
-            const now = await insist("blueprint.set_model", { blueprint, model: value.name, ...settings });
-            before = now.draft.model.name;
-            return now;
+            const settings = value.name === before.name ? { max_tokens: value.max_tokens, effort: value.effort } : {};
+            return insist("blueprint.set_model", { blueprint, model: value.name, ...settings, replaces: before });
         },
     };
 }
@@ -327,6 +374,6 @@ function cap() {
         read: () => dollars.value.trim(),
         stored: (agent) => agent.draft.spending_cap_usd,
         fill: (agent) => put(dollars, agent.draft.spending_cap_usd),
-        save: (blueprint, value) => insist("blueprint.set_spending_cap", { blueprint, usd: value }),
+        save: (value, { blueprint, draft }) => insist("blueprint.set_spending_cap", { blueprint, usd: value, replaces: draft.spending_cap_usd }),
     };
 }

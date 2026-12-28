@@ -43,7 +43,8 @@ export class Stand {
     this.parentElement = null;
   }
   querySelectorAll(what) {
-    const fits = (each) => (what.startsWith(".") ? each.names.has(what.slice(1)) : each.tag === what);
+    const wanted = what.split(", ");
+    const fits = (each) => wanted.some((one) => (one.startsWith(".") ? each.names.has(one.slice(1)) : each.tag === one));
     return this.children.flatMap((child) => [...(fits(child) ? [child] : []), ...child.querySelectorAll(what)]);
   }
   querySelector(what) { return this.querySelectorAll(what)[0] ?? null; }
