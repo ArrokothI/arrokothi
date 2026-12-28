@@ -1,4 +1,4 @@
-"""Does a real model use the agent as intended? Every conversation makes a few model calls, 45 or so in all.
+"""Does a real model use the agent as intended? Every conversation makes a few model calls, 65 or so in all.
 
     uv run python tests/live/check.py --model gemini-3.5-flash-lite [--times 3] [--only lead correction] [--website]
 

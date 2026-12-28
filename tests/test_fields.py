@@ -27,7 +27,7 @@ from provider import (
     served,
     think,
 )  # fmt: skip
-from test_agent import email_to, run, start
+from test_agent import email_to, run, start, told
 from test_worker import Email, until
 
 pytestmark = pytest.mark.usefixtures("played")
@@ -96,6 +96,53 @@ async def test_fields_are_saved_whenever_they_change(b: Bench):
     await run(b, provider)
     record = await b.record(made)
     assert len(provider.asked) == 3 and len(fields(record)) == 2 and said(record)[-1] == "It was sent."
+
+
+@case
+async def test_a_model_that_forgets_its_request_is_reminded(b: Bench):
+    """It said that somebody will call, and requested nothing. So nobody would."""
+    await blueprint(b, fields=FIELDS)
+    provider = Provider(
+        answer(say("Somebody will call you.")),
+        answer(email_to("555-0100")), answer(say("Please wait.")),
+        forms=[form(Name="Zoë", Phone_number="555-0100")],
+    )  # fmt: skip
+    made = await start(b)
+    await run(b, provider)
+    record = await b.record(made)
+    assert said(record) == ["Somebody will call you.", "Please wait."] and record["state"] == "WAITING"
+    assert [action["disposition"] for action in record["actions"]] == ["waiting for approval"]
+    assert len(provider.asked) == 1 and len(fields(record)) == 1  # nothing new was said, so no new form
+
+
+@case
+async def test_the_reminder_comes_once_and_only_when_nothing_was_requested(b: Bench):
+    await blueprint(b, fields=FIELDS)
+    provider = Provider(answer(say("Hello Zoë.")), forms=[form(Name="Zoë")])
+    made = await start(b)
+    await run(b, provider)
+    assert len(provider.seen) == 1  # a required field is not known yet
+
+    everything = form(Name="Zoë", Phone_number="555-0100")
+    provider.answers, provider.forms = [answer(say("Somebody will call you.")), answer()], [everything]
+    await b.say(b.db, made, "second", "555-0100")
+    await run(b, provider)
+    [(who, notice)] = told(provider)
+    assert who == "system" and notice.startswith("You have not called send_email yet.")
+    assert "everything that you need (Name, Phone number)" in notice
+
+    provider.answers, provider.forms = [answer(say("Bye."))], [everything]
+    await b.say(b.db, made, "third", "Thanks")
+    await run(b, provider)
+    record = await b.record(made)
+    assert said(record) == ["Hello Zoë.", "Somebody will call you.", "Bye."] and record["state"] == "WAITING"
+    assert len(provider.seen) == 4 and str(provider.seen[-1]).count("have not called") == 1
+
+    await blueprint(b, fields=FIELDS, operations=[])  # an agent that can request nothing
+    provider = Provider(answer(say("Thank you.")), forms=[everything])
+    made = (await b.new(b.db, "another", "I am Zoë, 555-0100"))["execution_id"]
+    await run(b, provider)
+    assert (await b.record(made))["state"] == "WAITING" and len(provider.seen) == 1
 
 
 @case
@@ -230,9 +277,9 @@ def test_a_worker_that_is_killed_while_the_form_is_filled_in(dsn: str):
         record = lab("show", made)
         assert said(record) == ["Which number?"] and record["state"] == "RUNNING"
         names = provider.asked[0]["output_config"]["format"]["schema"]["properties"]
-        provider.forms = [filled(**{name: "Zoë" for name in names})]
+        provider.forms = [filled(**{name: "Zoë" if name == "Name" else None for name in names})]
         lab("work", "--until-idle")
         record = lab("show", made)
     [saved] = [emission["payload"] for emission in record["emissions"] if emission["kind"] == "fields"]
-    assert {field["value"] for field in saved} == {"Zoë"} and said(record) == ["Which number?"]
+    assert [field["value"] for field in saved] == ["Zoë", None, None] and said(record) == ["Which number?"]
     assert record["state"] == "WAITING" and len(provider.seen) == 1 and len(provider.asked) == 3

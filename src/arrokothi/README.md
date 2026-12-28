@@ -39,7 +39,7 @@ The agent can use Gemini or Claude. Gemini has a free tier, so start there. Writ
    uv run arrokothi serve --model gemini-3.5-flash-lite
    ```
 
-`gemini-helium` and `gemini-4-hydrogen` are free too, with far fewer requests a day. Google [shows how many you have](https://aistudio.google.com/rate-limit). A short conversation takes about seven: for each message of the visitor one for the answer and one that saves the details, and one more after an email was requested.
+`gemini-helium` and `gemini-4-hydrogen` are free too, with far fewer requests a day. Google [shows how many you have](https://aistudio.google.com/rate-limit). A short conversation takes about seven: one for each answer, one that saves the details of each message, and one after the email was requested.
 
 A conversation keeps the model that it started with, and a new one gets the model that you name. When the requests of a day are used up, the page says so. The next day starts at midnight in California. Then the conversation goes on by itself, if the program is running or once you start it again.
 
@@ -257,7 +257,7 @@ With a real model:
 - Claude and Gemini are the only providers so far. The agent and the spending cap do not depend on them. Another provider needs a module of its own in `gateway/`, and its prices in the price list.
 - The cap counts what the price list in the code says. A Claude workspace that allows only inference in the US pays 10% more. A Gemini call counts at the price of the paid tier even when it was free, because the answer does not say which tier it came from.
 - An agent hears what became of its request, but not the reason or your note: a visitor could get it to repeat them. Both stand on the owner's page.
-- A model can say something untrue. It can say that a request was passed on while it still waits for a yes. Nothing is sent without the yes, whatever the model says. It can also promise a call back and never write the email. Then the saved details bring the visitor to the inbox. Small models err more often. Gemini 3.5 Flash-Lite forgot the email in 3 of 12 of our conversations. Since we let it think more, it has not in 20. Look through the conversations on the owner's page before you rely on an agent.
+- A model can say something untrue. It can say that a request was passed on while it still waits for a yes. Nothing is sent without the yes, whatever the model says. It can also promise a call back and forget to write the email. Once it has all the details, the program reminds it, once. If no email comes of that either, the saved details bring the visitor to the inbox. Small models err more often. Gemini 3.5 Flash-Lite forgot the email in 3 of 12 of our conversations, and in 2 of 46 since we let it think more. When we replayed one of these two, the reminder brought the email 6 times out of 6. Look through the conversations on the owner's page before you rely on an agent.
 - The saved details are what a model understood, so they can be wrong or incomplete. What the visitor wrote is in the conversation.
 - An answer waits up to five seconds for the details. If they take longer, the answer leaves, the chat says that the assistant is still writing, and the visitor's next message is read after them. If somebody ends the conversation in those moments, the details of the last message are not saved.
 - The second call counts against the spending cap too. When it no longer fits, the details stay as they were, and the answer may still fit.

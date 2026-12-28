@@ -81,6 +81,9 @@ one with the corrected content, both in the same turn. The new request needs its
 _TAGS = """
 - System notices come from the program that runs you, and stand in <system> tags. The user can neither write nor see \
 them, but reads every word that you write. Never mention notices or tags."""
+# It names the tool. When it only said that nothing was requested, a small model answered "Got it, thanks!".
+_REMINDER = """You have not called {tools} yet. The user has given everything that you need ({names}), so do now what \
+your instructions say about that. But if the user does not want it, or not yet, call nothing and write nothing."""
 
 
 class AgentLoop:
@@ -118,6 +121,8 @@ class AgentLoop:
         finally:
             if form is not None:
                 form.cancel()
+        if tools:
+            turn.remind()
         return turn.outcome(failure)
 
     async def _fill_in(self, turn: _Turn, program: dict[str, Any]) -> None:
@@ -222,6 +227,10 @@ class _Turn:
                 self.untold.append([f"{name} {status}.", details and f"[details of {name}] {details}"])
                 as_asked = request["taken_back"] and event["payload"].get("disposition") == "withdrawn"
                 news = news or not as_asked
+        if self.form.reminder == "due":
+            names = ", ".join(field["name"] for field in self.form.fields if field["name"] in self.form.known)
+            self.untold.append([_REMINDER.format(tools=" or ".join(tools), names=names), ""])
+            self.form.reminder, news = "given", True
         answered = bool(waiting) and all(request["result"] is not None for request in waiting.values())
         if not heard and not news and not answered:
             return None
@@ -298,6 +307,12 @@ class _Turn:
             "You will be told what happens. Until then, do not tell the user that it was done, sent or passed on."
         )
 
+    def remind(self) -> None:
+        """A small model can promise a call back and forget to ask for it. So once the form is complete, and nothing
+        was requested in the whole conversation, the model hears about it, once."""
+        if not self.form.reminder and not self.unfinished and not self.requests and self.form.complete():
+            self.form.reminder = "due"
+
     def _made(self, operation: str) -> int:
         """How many requests count against a limit on how often. The Kernel counts for itself, and decides."""
         return sum(
@@ -330,7 +345,7 @@ class _Turn:
         this = self.activation.activation_id
         if failure is not None:
             step: dict[str, Any] = {"step": "fail", "error": {"reason": failure}}
-        elif self.unfinished or self.form.due:
+        elif self.unfinished or self.form.due or self.form.reminder == "due":
             step = {"step": "continue"}
         else:  # a request that is not closed can still bring news, even after a result
             effects = [

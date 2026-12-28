@@ -61,10 +61,11 @@ class Form:
         self.due: bool = kept.get("due", False)  # the user said something that the model was not asked about yet
         self.saved: dict[str, Any] = kept.get("saved", {})
         self.known = self.saved
+        self.reminder: str = kept.get("reminder", "")  # "due" or "given": that nothing was requested yet
 
     def keep(self) -> dict[str, Any]:
         """For the progress."""
-        return {"said": self.said, "due": self.due, "saved": self.known}
+        return {"said": self.said, "due": self.due, "saved": self.known, "reminder": self.reminder}
 
     def hear(self, text: str) -> None:
         self.said.append(["user", text])
@@ -101,6 +102,11 @@ class Form:
         self.known = {name: value.strip() if isinstance(value, str) else value for name, value in values.items()}
         self.known = {name: value for name, value in self.known.items() if value not in (None, "")}
         self.due = False
+
+    def complete(self) -> bool:
+        """Whether everything is known that the blueprint calls required."""
+        needed = [field["name"] for field in self.fields if field["required"]]
+        return bool(self.known) and not self.due and all(name in self.known for name in needed)
 
     def news(self) -> list[dict[str, Any]] | None:
         """Every field in the blueprint's order, null if it is not known. None if nothing changed."""
