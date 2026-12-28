@@ -376,7 +376,11 @@ const say = async (page, words) => {
 };
 
 test("an agent that was only a try leaves the list, and comes back as it was", async (t) => {
-  const page = await open(t, {}, undefined, (program) => { ready(program); program.create({ name: "The real one" }); });
+  const page = await open(t, {}, undefined, (program) => {
+    ready(program);
+    program.agents.get("agent-1").versions.push({ number: 1, hash: "old", published_at: "2026-12-28T12:00:00Z" });
+    program.create({ name: "The real one" });
+  });
   const { ids } = page;
   ids["shelf"].append(ids["archive"], ids["archive-words"]);
   const names = () => ["agent-list", "archived-list"].map((id) => ids[id].children.map((each) => each.querySelector("b").textContent));
