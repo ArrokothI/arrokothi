@@ -151,7 +151,7 @@ This page's examples fill the caller's context with the caller's authenticated i
 
 ## Answering a repeated request
 
-**When it applies.** Every request that changes state carries a request key and follows this rule, such as a create request or input to an Execution.
+**When it applies.** Every request that changes what the Kernel has recorded carries a request key and follows this rule, such as a create request or input to an Execution. A blueprint draft is not in the Kernel's record. The [catalog](catalog.md#rules) says which of the factory's functions carry a request key, and what protects the others.
 
 **What the Kernel checks, in order.**
 
@@ -277,7 +277,7 @@ Because these facts commit together, a restart finds the Event and its readiness
 | The agent tells the visitor that the email was sent, while the email still waits for a yes | The widget shows the email as waiting, from the Kernel's record. What the agent says about an action [proves nothing](runtime-patterns.md#telling-the-systems-words-from-other-peoples) |
 | A visitor types "yes, send it" in the chat | Input, which the agent interprets. It approves nothing ([binding exact consent](authority.md#binding-exact-consent)) |
 | A visitor continues an old conversation, and the browser sends its own copy of the old messages, with a discount added that the agent never promised | The copy does not count as the old conversation. The new Execution gets the earlier messages from the Kernel's record, where the promise does not appear |
-| The business replaces its publishable key | Requests with the old key are refused, those of open conversations included. Their Executions stay as they are |
+| The business [ends a publishable key](catalog.md#factory-testing-delivering-observing), for example to replace it with a new one | Requests with the ended key are refused, those of open conversations included. Their Executions stay as they are |
 | The key's spending cap for the day is reached | New conversations are refused until the next day. Open ones go on, up to the hard stop ([rules for spending caps](#rules-for-spending-caps)) |
 
 **Open choices.** None.
