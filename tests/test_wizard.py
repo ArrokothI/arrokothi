@@ -199,6 +199,15 @@ async def test_a_repeated_request_finds_its_proposal_again(b: Bench):
                 return (await wizard.from_description(factory(b, db), "w2", made, TEXT))["execution_id"]
 
         assert len(set(await asyncio.gather(*(at_once() for _ in range(5))))) == 1
+        async with connections.acquire() as one, connections.acquire() as two:
+            async with one.transaction():  # this request is not done yet, when the draft changes and it comes again
+                run = await wizard.from_description(factory(b, one), "w4", made, TEXT)
+                change = asyncio.create_task(f.set_instructions(made, "Work goes on."))
+                await asyncio.sleep(0.1)
+                again = asyncio.create_task(wizard.from_description(factory(b, two), "w4", made, TEXT))
+                await asyncio.sleep(0.1)
+            assert await again == run
+            await change
     async with refused("invalid", "describe"):
         await wizard.from_description(f, "w3", made, "  ")
     async with refused("invalid", "at most"):

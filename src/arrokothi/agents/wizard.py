@@ -17,7 +17,7 @@ from ..kernel.exchange import Activation
 from . import fields
 from .calls import NoForm, Patient, fill_in
 
-# Tried with eight made-up businesses in four languages. Small models are sensitive to these words, so try every change.
+# Tried with ten made-up businesses in three languages. Small models are sensitive to these words, so try every change.
 TASK = """You turn a business owner's short description into a proposal for a chat assistant on their website. The \
 owner sees your proposal in a form, corrects it and decides. You do not talk with anybody.
 
