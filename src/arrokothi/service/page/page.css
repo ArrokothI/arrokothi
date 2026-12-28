@@ -83,10 +83,11 @@ dd { margin: 0 0 0.5rem; }
 .action .fields { margin: 0; }
 .fixed { margin-left: 0.5rem; padding: 0 0.4rem; border: 1px solid var(--line); border-radius: 6px; }
 label { display: block; margin-bottom: 0.5rem; }
-label input, .part input, .part select, label select { display: block; width: 100%; margin-top: 0.2rem; padding: 0.4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--back); }
+label input:not([type="checkbox"]), .part input:not([type="checkbox"]), .part select, label select { display: block; width: 100%; margin-top: 0.2rem; padding: 0.4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--back); }
 .part textarea, label textarea { display: block; width: 100%; margin-top: 0.2rem; background: var(--back); }
+.part select, label select { height: 2.4rem; } /* Safari ignores the padding of a menu, and its min-height */
 .tick { display: flex; gap: 0.5rem; align-items: baseline; }
-.tick input, .part .tick input { flex: none; width: auto; margin: 0; }
+.tick input { flex: none; margin: 0; }
 .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 summary { cursor: pointer; }
 
