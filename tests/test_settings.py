@@ -168,6 +168,7 @@ async def test_a_database_of_an_earlier_version_goes_on(b: Bench) -> None:
         await b.db.execute(f"alter table {table} alter column position drop default")
         await b.db.execute(f"alter table {table} alter column position add generated always as identity")
     await b.db.execute("drop sequence accepted")
+    await b.db.execute("drop index emission_execution")  # it came on 2026-12-28
     execution, _, [first] = await b.propose()
 
     await b.setup()
@@ -184,6 +185,7 @@ async def test_a_database_of_an_earlier_version_goes_on(b: Bench) -> None:
     assert places[first] < said < shown < places[answer["effects"]["email-2"]]
     before = [await b.db.fetchval(f"select coalesce(max(position), 0) from {table}") for table in tables]
     assert await b.db.fetchval("select nextval('accepted')") > max(before)
+    assert await b.db.fetchval("select to_regclass('emission_execution')") is not None
 
 
 def test_the_live_check_starts():

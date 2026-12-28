@@ -1,6 +1,6 @@
 """The web service, from outside: the real server on a port of its own, called over HTTP.
 
-Rules: docs/architecture/rules/catalog.md (the nine functions), output.md ("Answering a read of output"), values.md.
+Rules: docs/architecture/rules/catalog.md (the functions), output.md ("Answering a read of output"), values.md.
 """
 
 import asyncio
@@ -25,7 +25,7 @@ from test_worker import Email, until, worker
 
 from arrokothi import serve
 from arrokothi.agents.scripted import ScriptedLeadAgent
-from arrokothi.kernel import recovery
+from arrokothi.kernel import inspection, recovery, requests
 from arrokothi.kernel.store import pool
 from arrokothi.lab import Lab
 from arrokothi.service.door import key_in
@@ -108,7 +108,8 @@ async def test_the_catalogs_functions_and_no_other(b: Bench) -> None:
     names = re.findall(r"^\| `([a-z_.]+)` \|", section, re.MULTILINE)
     async with serving(b) as web:
         paths = (await web.client.get("/openapi.json")).json()["paths"]
-        assert len(names) == 9 and set(paths) == {f"/v1/{name}" for name in names}
+        more = "execution.set_aside"  # question 16 in QUESTIONS.md
+        assert len(names) == 9 and set(paths) == {f"/v1/{name}" for name in [*names, more]}
         assert all(paths[path]["post"]["operationId"] == path.removeprefix("/v1/") for path in paths)
 
 
@@ -188,6 +189,79 @@ async def test_what_is_on_hold_is_found_and_can_be_ended(b: Bench) -> None:
         assert (await web.ask("execution.inspect", execution_id=old))["permitted_next"] == ["cancel"]
         await web.ask("execution.cancel", request_key="c", execution_id=old)
         assert (await web.ask("execution.list", held=True))["executions"] == []
+
+
+def noted(name: str | None) -> list[dict]:
+    """What an agent saves as the fields that it collected."""
+    return [{"key": "fields", "kind": "fields", "payload": [{"name": "Name", "value": name}]}]
+
+
+@case
+async def test_a_lead_that_nothing_has_passed_on_is_found_until_a_person_has_seen_to_it(b: Bench) -> None:
+    async with serving(b) as web:
+
+        async def left() -> dict[str, Any]:
+            found = (await web.ask("execution.list", undelivered=True))["executions"]
+            return {each["id"]: (each["fields"]["payload"][0]["value"], each["fields"]["set_aside"]) for each in found}
+
+        made = await web.new()
+        await b.answer(effects=[b.email()])
+        assert await left() == {}  # an agent that collects nothing has no leads
+        body: dict[str, Any] = {"request_key": "s", "execution_id": made, "fields": 1}
+        assert "collected nothing" in (await web.ask("execution.set_aside", 422, **body))["why"]
+        await web.ask("execution.send_input", request_key="2", execution_id=made, payload="I am Zoë")
+        await b.answer(emissions=noted("Zoë"))
+        assert await left() == {made: ("Zoë", False)}
+
+        # The email waits, is approved, may have run, and nobody knows. The lead is open until it is known to be sent.
+        [action] = (await web.ask("execution.inspect", execution_id=made))["actions"]
+        await b.yes(action["id"])
+        send = await b.admit()
+        assert await left() == {made: ("Zoë", False)}
+        await b.settle(send.attempt, "unknown")
+        assert await left() == {made: ("Zoë", False)}
+
+        [seen] = (await web.ask("execution.list"))["executions"]
+        body = {"request_key": "s", "execution_id": made, "fields": seen["fields"]["position"]}
+        await web.ask("execution.send_input", request_key="3", execution_id=made, payload="Zoë Blue, to be exact")
+        await b.answer(emissions=noted("Zoë Blue"))
+        assert (await web.ask("execution.set_aside", 409, **body))["code"] == "conflict"  # the person saw older ones
+        [seen] = (await web.ask("execution.list"))["executions"]
+        body["fields"] = seen["fields"]["position"]
+        assert await web.ask("execution.set_aside", **body) == await web.ask("execution.set_aside", **body)
+        assert await left() == {}
+        [seen] = (await web.ask("execution.list"))["executions"]
+        assert seen["fields"]["set_aside"] and seen["state"] == "WAITING"  # and the conversation goes on
+        [entry] = [h for h in (await b.record(made))["history"] if h["what"] == "set aside"]
+        assert entry["detail"] == {"caller": "business-owner", "fields": body["fields"]} and entry["at"]
+
+        # What it saves later is something new. An email that did go out has passed it on.
+        await web.ask("execution.send_input", request_key="4", execution_id=made, payload="No, I am Tom")
+        await b.answer(emissions=noted("Tom"))
+        assert await left() == {made: ("Tom", False)}
+        await web.ask(
+            "effect.resolve_unknown", request_key="r", action_id=action["id"], answer="it happened", looked_at="a list"
+        )
+        assert await left() == {}
+
+
+@case
+async def test_who_may_set_a_lead_aside(b: Bench) -> None:
+    await b.new(b.db, "one", "I am Zoë")
+    made, _ = await b.answer(emissions=noted("Zoë"))
+    here = made.execution_id
+    [listed] = await b.list(b.db)
+    seen = listed["fields"]["position"]
+    for caller, code in [("website", "not_allowed"), (f"visitor:{here}", "not_allowed"), ("nobody", "not_found")]:
+        async with refused(code):
+            await requests.set_aside(b.db, b.policy, caller, here, key="s", fields=seen)
+    await b.cancel(b.db, here, "enough")  # an ended conversation can still have a lead that needs somebody
+    [listed] = await inspection.executions(b.db, b.policy, "business-owner", undelivered=True)
+    assert listed["state"] == "CANCELLED"
+    await requests.set_aside(b.db, b.policy, "business-owner", here, key="s", fields=seen)
+    async with refused("conflict", "already used"):
+        await requests.set_aside(b.db, b.policy, "business-owner", here, key="s", fields=seen + 1)
+    assert await inspection.executions(b.db, b.policy, "business-owner", undelivered=True) == []
 
 
 # --------------------------------------------------------------------------- live updates

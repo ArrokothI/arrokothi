@@ -2,11 +2,13 @@
 
 Pydantic AI runs the loop. This module decides what the model is told, and turns what it does into one Outcome.
 The model's tools send nothing: a call records a request, which leaves as an Effect in the accepted Outcome.
+If the blueprint has fields to collect, a second model call fills them in while the model answers (`fields.py`).
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -20,6 +22,7 @@ os.environ.setdefault("PYDANTIC_AI_NO_VERSION_CHECK", "1")  # otherwise it asks 
 
 from pydantic_ai import Agent, CallDeferred, DeferredToolRequests, ModelRetry, ModelSettings, RunContext, ToolDefinition
 from pydantic_ai.capabilities import RaiseContentFilterError
+from pydantic_ai.direct import model_request
 from pydantic_ai.exceptions import (
     AgentRunError,
     ModelAPIError,
@@ -47,19 +50,23 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models import Model, ModelRequestParameters
 from pydantic_ai.models.wrapper import WrapperModel
+from pydantic_ai.output import OutputObjectDefinition
 from pydantic_ai.toolsets import AbstractToolset, ToolsetTool
 from pydantic_core import SchemaValidator, core_schema
 
 from ..errors import CallRefused, Refused
 from ..kernel.consent import VISITOR
 from ..kernel.exchange import MAX_PARTS, Activation
+from ..kernel.inspection import FIELDS
 from ..values import accept, fingerprint, misfit
+from . import fields
 
 log = logging.getLogger("arrokothi.agent")
 
 MODEL_CALLS = 8  # in one Activation. Then its work is accepted, and a new Activation goes on from there
 WRONG_CALLS = 3  # how often in a row the model may call a tool wrongly, or give a garbled answer
 TAKE_BACK = "take_back"
+LAST_CHANCE = 30.0  # how many seconds the end of a conversation waits for the form, because nothing can follow
 
 _RULES = """How your tools work:
 - A tool does nothing by itself. Each call records a request, and gives it a name such as "send_email-1".
@@ -81,21 +88,61 @@ class AgentLoop:
     repeatable = True
 
     def __init__(
-        self, connect: Callable[[str, str], Model], *, first_pause: float = 1.0, longest_pause: float = 60.0
+        self, connect: Callable[[str, str], Model], *, first_pause: float = 1.0, longest_pause: float = 60.0,
+        grace: float = 5.0,
     ) -> None:  # fmt: skip
-        """`connect` gives the model of that name for an Execution. The pauses are between calls that fail."""
+        """`connect` gives the model of that name for an Execution. The pauses are between calls that fail.
+
+        An answer that is ready waits for the form for `grace` seconds. Then it leaves, and the form is asked for again.
+        """
         self.connect, self.first_pause, self.longest_pause = connect, first_pause, longest_pause
+        self.grace = grace
 
     async def run(self, activation: Activation) -> dict[str, Any]:
-        turn = _Turn(activation)
+        turn, failure = _Turn(activation), None
         try:
             program, tools = _program(activation)
-            told = turn.read(tools)
-            if told is not None:
-                await self._think(turn, program, tools, told)
-        except (AgentRunError, UserError, CallRefused) as error:
+        except UserError as error:
             return turn.outcome(failure=_why(error))
-        return turn.outcome()
+        told = turn.read(tools)
+        form = asyncio.create_task(self._fill_in(turn, program)) if turn.form.due else None
+        try:
+            if told is not None:
+                try:
+                    await self._think(turn, program, tools, told)
+                except (AgentRunError, UserError, CallRefused) as error:
+                    failure = _why(error)
+            if form is not None:
+                with contextlib.suppress(TimeoutError):  # it is still due, and is asked for again
+                    await asyncio.wait_for(form, LAST_CHANCE if failure else None if told is None else self.grace)
+        finally:
+            if form is not None:
+                form.cancel()
+        return turn.outcome(failure)
+
+    async def _fill_in(self, turn: _Turn, program: dict[str, Any]) -> None:
+        """Ask for the fields known so far. If that fails for good, the user's next message tries again."""
+        chosen, form = program["model"], turn.form
+        model = _Patient(self.connect(turn.here, chosen["name"]), self.first_pause, self.longest_pause)
+        settings = ModelSettings(max_tokens=min(fields.TOKENS, chosen["max_tokens"]))
+        if "effort" in chosen:
+            settings |= ModelSettings(thinking="low", thinking_summary=False)
+        wanted = ModelRequestParameters(
+            output_mode="native", allow_text_output=False,
+            output_object=OutputObjectDefinition(json_schema=form.schema(), name="form"),
+        )  # fmt: skip
+        ask, why = [ModelRequest(parts=[UserPromptPart(form.question())], instructions=fields.TASK)], ""
+        for _ in range(WRONG_CALLS):
+            try:
+                answer = await model_request(model, ask, model_settings=settings, model_request_parameters=wanted)
+                return form.fill_in(answer.text or "")
+            except Refused as refusal:
+                why = f"no filled-in form ({refusal.message})"
+            except (AgentRunError, UserError, CallRefused) as error:
+                why = _why(error)
+                break
+        form.due = False
+        log.warning("the fields of %s stay as they were: %s", turn.here, why)
 
     async def _think(
         self, turn: _Turn, program: dict[str, Any], tools: dict[str, _Tool], told: list[ModelRequestPart]
@@ -145,6 +192,7 @@ class _Turn:
         self.history: list[ModelMessage] = ModelMessagesTypeAdapter.validate_json(progress.get("conversation", "[]"))
         self.requests: dict[str, dict[str, Any]] = progress.get("requests", {})
         self.untold: list[list[str]] = progress.get("untold", [])  # what became of requests, for the next model call
+        self.form = fields.Form(activation.program.get("fields", []), progress.get("form", {}))
         self.unfinished = False
         self.said: list[str] = []
         self.effects: list[dict[str, Any]] = []
@@ -159,6 +207,8 @@ class _Turn:
         for event in self.activation.events:
             if event["source"] == "input":
                 heard.append(_text(event["payload"]))
+                if self.form.fields:
+                    self.form.hear(heard[-1])
                 continue
             name = event["effect"]["key"]
             request = self.requests[name]
@@ -280,7 +330,7 @@ class _Turn:
         this = self.activation.activation_id
         if failure is not None:
             step: dict[str, Any] = {"step": "fail", "error": {"reason": failure}}
-        elif self.unfinished:
+        elif self.unfinished or self.form.due:
             step = {"step": "continue"}
         else:  # a request that is not closed can still bring news, even after a result
             effects = [
@@ -288,16 +338,22 @@ class _Turn:
                 for name, made in ((n, r["activation_id"]) for n, r in self.requests.items() if r["state"] != "closed")
             ]
             step = {"step": "await", "wait": {"inputs": ["message"], "effects": effects}}
+        emissions: list[dict[str, Any]] = [
+            {"key": f"reply-{i}", "kind": "message", "payload": {"text": text}} for i, text in enumerate(self.said, 1)
+        ]
+        progress = {
+            "conversation": ModelMessagesTypeAdapter.dump_json(self.history).decode("utf-8"),
+            "requests": self.requests,
+            "untold": self.untold,
+        }
+        if self.form.fields:
+            if (news := self.form.news()) is not None:
+                emissions.append({"key": "fields", "kind": FIELDS, "payload": news})
+            self.form.said += [["assistant", text] for text in self.said]
+            progress["form"] = self.form.keep()
         return {
-            "progress": {
-                "conversation": ModelMessagesTypeAdapter.dump_json(self.history).decode("utf-8"),
-                "requests": self.requests,
-                "untold": self.untold,
-            },
-            "emissions": [
-                {"key": f"reply-{i}", "kind": "message", "payload": {"text": text}}
-                for i, text in enumerate(self.said, 1)
-            ],
+            "progress": progress,
+            "emissions": emissions,
             "effects": self.effects,
             "withdrawals": self.withdrawals,
             "next": step,
@@ -404,6 +460,10 @@ def _program(activation: Activation) -> tuple[dict[str, Any], dict[str, _Tool]]:
         or type(model.get("max_tokens")) is not int
     ):
         raise UserError("an agent's blueprint has instructions, and a model with a name and max_tokens")
+    try:
+        fields.check(program.get("fields", []))
+    except Refused as refusal:
+        raise UserError(refusal.message) from None
     tools: dict[str, _Tool] = {}
     for use in program["operations"]:
         name, version = use["name"], use["version"]

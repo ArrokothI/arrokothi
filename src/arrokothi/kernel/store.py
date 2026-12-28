@@ -90,13 +90,16 @@ async def create_tables(db: Db) -> None:
 
 
 async def upgrade_tables(db: Db) -> None:
-    """Give a database made before 2026-12-25 the one order of everything accepted. Until then each table had its own.
+    """Bring a database that an older version made up to date.
 
-    Its rows keep their numbers, because progress and batches name them. So the page may show what an older
-    conversation held until now in the wrong order.
+    One from before 2026-12-25 gets the one order of everything accepted. Until then each table had its own. Its rows
+    keep their numbers, because progress and batches name them. So the page may show what an older conversation held
+    until now in the wrong order.
     """
     tables = ("action", "action_attempt", "event", "emission", "evidence", "history")
     async with db.transaction():
+        if await db.fetchval("select to_regclass('emission_execution')") is None:
+            await db.execute("create index emission_execution on emission (execution, position)")
         if await db.fetchval("select to_regclass('accepted')") is not None:
             return
         await db.execute("create sequence accepted")

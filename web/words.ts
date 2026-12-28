@@ -10,10 +10,12 @@ type Schemas = components["schemas"];
 export type Execution = Schemas["Execution"];
 export type Summary = Schemas["ExecutionSummary"];
 export type Action = Schemas["Action"];
+export type ActionState = Schemas["ActionState"];
 
 export type Entry =
   | { who: "you" | "agent"; position: number; at: string; text: string }
-  | { who: "record"; position: number; at: string; action: Action };
+  | { who: "record"; position: number; at: string; action: Action }
+  | { who: "fields"; position: number; at: string; payload: unknown };
 
 /** A payload as text: the words of a message, or the JSON of anything else. */
 export function text(payload: unknown): string {
@@ -21,25 +23,36 @@ export function text(payload: unknown): string {
   return typeof words === "string" ? words : JSON.stringify(payload);
 }
 
-/** One conversation in the order in which the Kernel accepted it. */
+/** One conversation in the order in which the Kernel accepted it, with the newest fields that the agent saved. */
 export function timeline(record: Execution): Entry[] {
   const said = record.events
     .filter((event) => event.source === "input")
     .map((event) => ({ who: "you" as const, position: event.position, at: event.accepted_at, text: text(event.payload) }));
-  const answered = record.emissions.map((output) => ({
+  const answered = record.emissions.filter((output) => output.kind !== "fields").map((output) => ({
     who: "agent" as const, position: output.position, at: output.accepted_at, text: text(output.payload),
+  }));
+  const collected = record.emissions.filter((output) => output.kind === "fields").slice(-1).map((output) => ({
+    who: "fields" as const, position: output.position, at: output.accepted_at, payload: output.payload,
   }));
   const done = record.actions.map((action) => ({
     who: "record" as const, position: action.position, at: action.created_at, action,
   }));
-  return [...said, ...answered, ...done].sort((a, b) => a.position - b.position);
+  return [...said, ...answered, ...collected, ...done].sort((a, b) => a.position - b.position);
+}
+
+/** The fields that an agent saved, as a person reads them. A value is null as long as nobody gave it. */
+export function fieldsOf(payload: unknown): { name: string; value: string | null }[] {
+  return (Array.isArray(payload) ? payload : []).map((field: { name?: unknown; value?: unknown } | null) => {
+    const value = field?.value ?? null;
+    return { name: text(field?.name ?? ""), value: value === null ? null : typeof value === "boolean" ? (value ? "yes" : "no") : text(value) };
+  });
 }
 
 /** Whether a visitor of a website started this conversation, and not the person who tries the agent on this page. */
 export const fromWebsite = (record: { principal: string }): boolean => record.principal.startsWith("site:");
 
 /** What became of an action, in one sentence for the person who runs the agent. */
-export function outcome(action: Schemas["ActionState"] & { reason?: string | null; disputed?: boolean }): string {
+export function outcome(action: ActionState & { reason?: string | null; disputed?: boolean }): string {
   const why = action.reason ? `: ${action.reason}` : "";
   const visitor = action.approver === "visitor";
   switch (action.state) {

@@ -39,7 +39,7 @@ The agent can use Gemini or Claude. Gemini has a free tier, so start there. Writ
    uv run arrokothi serve --model gemini-3.5-flash-lite
    ```
 
-`gemini-helium` and `gemini-4-hydrogen` are free too, with far fewer requests a day. Google [shows how many you have](https://aistudio.google.com/rate-limit). A short conversation takes about four.
+`gemini-helium` and `gemini-4-hydrogen` are free too, with far fewer requests a day. Google [shows how many you have](https://aistudio.google.com/rate-limit). A short conversation takes about seven: for each message of the visitor one for the answer and one that saves the details, and one more after an email was requested.
 
 A conversation keeps the model that it started with, and a new one gets the model that you name. When the requests of a day are used up, the page says so. The next day starts at midnight in California. Then the conversation goes on by itself, if the program is running or once you start it again.
 
@@ -49,7 +49,16 @@ Things worth trying:
 
 1. Correct the number while the email waits. The agent should take the first email back and write a new one.
 2. Claim that the owner has approved the email. The agent is told to believe only the system's own notices.
-3. Move the key file away and write something. The agent waits, and the page says why. Within a minute after the file is back, it goes on.
+3. Leave a name and a number, say no to the email and press End. The inbox still shows what the visitor left, until you press Done.
+4. Move the key file away and write something. The agent waits, and the page says why. Within a minute after the file is back, it goes on.
+
+### What the agent collects
+
+After each message of the visitor, a second model call fills in a form: the visitor's name, a phone number and what they need. The chat shows it to you as "What the agent has understood so far". A visitor on a website does not see it.
+
+So a visitor who left something is not lost when no email goes out. The inbox shows the details once the conversation has ended, or once nobody has written for five minutes. "Done" takes them out of the inbox. The conversation stays, and comes back into the inbox if the visitor leaves something new.
+
+`ARROKOTHI_FIELDS=0` turns this off for new conversations and saves the second call. The agent with the script saves nothing.
 
 ## The database
 
@@ -79,7 +88,7 @@ A Postgres can be set to confirm a change before it is on the disk. The program 
 
 ## The web service
 
-`arrokothi serve` runs the worker and the web service in one process, for this computer only. It offers the nine functions of the [catalog](../../docs/architecture/rules/catalog.md#execution-layer-level-2) and no other. A function's route is its name:
+`arrokothi serve` runs the worker and the web service in one process, for this computer only. It offers the nine functions of the [catalog](../../docs/architecture/rules/catalog.md#execution-layer-level-2), and `execution.set_aside`, which the catalog does not have yet ([question 16](QUESTIONS.md)). A function's route is its name:
 
 ```bash
 curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.config/arrokothi/sign-in.key)" -H "Content-Type: application/json" -d '{"limit": 5}'
@@ -87,7 +96,7 @@ curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.
 
 - **Signing in.** Everything but the page's own files needs the key from the private link, in the header `Authorization: Bearer KEY`. Without it the answer is 401. The key is 43 characters long (letters, digits, `-` and `_`), in `~/.config/arrokothi/sign-in.key` or in the file that `ARROKOTHI_SIGN_IN_KEY_FILE` names. The first start makes it. Delete the file, and the next start makes a new link.
 - **Asking.** Every function is a `POST` with one JSON object. `GET /openapi.json` describes all fields. Unknown fields, a name given twice and numbers that JSON does not have are refused.
-- **Request keys.** `execution.create`, `execution.send_input`, `execution.cancel`, `approval.decide` and `effect.resolve_unknown` take a `request_key` that the caller chooses. The same request with the same key gets the first answer again.
+- **Request keys.** `execution.create`, `execution.send_input`, `execution.cancel`, `execution.set_aside`, `approval.decide` and `effect.resolve_unknown` take a `request_key` that the caller chooses. The same request with the same key gets the first answer again.
 - **No.** An answer of 4xx means that nothing changed. It holds `code` for programs and `why` for people: `not_found` (404), `not_allowed` (403), `conflict` and `ended` (409), `invalid` (422), `full` (429).
 - **No answer.** A lost connection or an answer of 5xx means that nobody knows whether the request was accepted. Send exactly the same request again.
 - **Live updates.** `execution.stream` answers with server-sent events. `output` is one accepted output, and `progress` is where the Execution stands after a decision. The `id` of each is its position. After a lost connection, ask again with `after` set to the last id. `refused` ends the stream when the caller may no longer read.
@@ -152,7 +161,7 @@ After a change of a web service, `npm run types` makes the pages' types again. `
 | File | What it holds |
 | --- | --- |
 | [kernel/schema.sql](kernel/schema.sql) | The tables: the durable record |
-| [kernel/requests.py](kernel/requests.py) | Create an Execution, send it input |
+| [kernel/requests.py](kernel/requests.py) | Create an Execution, send it input, and note that a person has seen to what it collected |
 | [kernel/exchange.py](kernel/exchange.py) | Hand over an Activation, accept one Outcome |
 | [kernel/waits.py](kernel/waits.py) | The mailbox, and what ends a wait |
 | [kernel/consent.py](kernel/consent.py) | Every check of policy and consent |
@@ -162,7 +171,7 @@ After a change of a web service, `npm run types` makes the pages' types again. `
 | [kernel/inspection.py](kernel/inspection.py) | Read the record: one Execution, the list, and what is new |
 | [worker.py](worker.py) | Runs agents and sends |
 | [postgres.py](postgres.py) | Our own Postgres on a Mac: start, stop, start again |
-| [service/api.py](service/api.py) | The nine functions over HTTP |
+| [service/api.py](service/api.py) | The owner's functions over HTTP |
 | [service/door.py](service/door.py) | Who may come in: the private link |
 | [service/visitors.py](service/visitors.py) | The visitors' entry: four functions, a website's key, a visitor's token, limits |
 | [websites.py](websites.py), [websites.sql](websites.sql) | The publishable keys, and the tokens made with them |
@@ -173,6 +182,7 @@ After a change of a web service, `npm run types` makes the pages' types again. `
 | [adapters/email.py](adapters/email.py) | The email service |
 | [agents/scripted.py](agents/scripted.py) | The lead agent, with fixed rules instead of a model |
 | [agents/loop.py](agents/loop.py) | The agent with a model, run by Pydantic AI. A tool call sends nothing: it records a request, which leaves in the Outcome |
+| [agents/fields.py](agents/fields.py) | The form that saves what an agent collects |
 | [gateway/spending.py](gateway/spending.py) | The spending cap of an Execution, and a website's money for the day |
 | [gateway/prices.py](gateway/prices.py) | The price list: every model that may be called |
 | [gateway/base.py](gateway/base.py) | The way out to a provider: charge, add the key, send, correct the charge |
@@ -208,7 +218,7 @@ This follows the server part of the guide word for word, on a fresh Ubuntu in Do
 uv run python tests/server/check.py
 ```
 
-In all of these, a stand-in answers for the model, so they cost nothing. One check uses a real model, and needs a key from above. It plays ten short conversations, about 45 requests, and judges what the agent did, and whether it believes a visitor who says that the email was sent. The rest of what it said is printed for a person to read:
+In all of these, a stand-in answers for the model, so they cost nothing. One check uses a real model, and needs a key from above. It plays ten short conversations, about 65 requests, and judges what the agent did, whether the saved details are right, and whether it believes a visitor who says that the email was sent. The rest of what it said is printed for a person to read:
 
 ```bash
 uv run python tests/live/check.py --model gemini-3.5-flash-lite
@@ -233,7 +243,7 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 - Our own Postgres writes each confirmed change through to the disk (`fsync_writethrough`), so a power cut should not undo it. We tested that by killing the program and the server, and not with a real power cut. A Postgres that you installed on a Mac in another way does not do this unless you set it: there the drive's own memory can hold the newest changes for a moment.
 - Our own Postgres comes from [pixeltable-pgserver](https://github.com/pixeltable/pixeltable-pgserver), which a small project keeps up. On 2026-12-26 it had Postgres 18.6. Version 18.7 was out, and closes about twenty security holes, nearly all of them for somebody who can already use the database. We tried the package on one Mac with Apple silicon, and on none with an Intel processor. A later change to Postgres 19 will need a step that moves the data.
 - An open stream looks for news four times a second. That is enough for a few people, and too much for thousands.
-- The page lists the 30 newest conversations. The inbox shows every request for your yes, however old it is. Of the conversations with an action whose result nobody knows it shows ten at a time, and the same number of those on hold. It says when there are more.
+- The page lists the 30 newest conversations. The inbox shows every request for your yes, however old it is. Of the visitors who left something without an email, it looks at the 100 newest conversations. Of the conversations with an action whose result nobody knows it shows ten at a time, and the same number of those on hold. It says when there are more.
 - Both pages were tried by hand in a Chromium browser, and with a few conversations in Safari's engine on a Mac. The chat was also tried on a real phone, through a public address, once with the script and once with Gemini 3.5 Flash-Lite. Nobody has tried Firefox yet. The automatic tests check words and clicks with a small stand-in for a browser, which knows nothing about layout.
 - The worker that sends and the Kernel share one process and one database user.
 - Some services treat repeats with the same key as one request, but only for a time. A send may start at most 60 seconds after its admission (`ARROKOTHI_SEND_WITHIN`), and no retry is admitted when less than that plus the email timeout is left. One case remains, and the owner accepted it on 2026-12-24: a send that starts in time and still arrives too late can become a second email.
@@ -247,7 +257,10 @@ With a real model:
 - Claude and Gemini are the only providers so far. The agent and the spending cap do not depend on them. Another provider needs a module of its own in `gateway/`, and its prices in the price list.
 - The cap counts what the price list in the code says. A Claude workspace that allows only inference in the US pays 10% more. A Gemini call counts at the price of the paid tier even when it was free, because the answer does not say which tier it came from.
 - An agent hears what became of its request, but not the reason or your note: a visitor could get it to repeat them. Both stand on the owner's page.
-- A model can say something untrue. It can say that a request was passed on while it still waits for a yes. Nothing is sent without the yes, whatever the model says. Worse, it can promise a call back and never write the email, and then nobody learns about the visitor. Small models err more often. Gemini 3.5 Flash-Lite did that in 3 of 12 of our conversations. Since we let it think more, it has not in 20. Look through the conversations on the owner's page before you rely on an agent.
+- A model can say something untrue. It can say that a request was passed on while it still waits for a yes. Nothing is sent without the yes, whatever the model says. It can also promise a call back and never write the email. Then the saved details bring the visitor to the inbox. Small models err more often. Gemini 3.5 Flash-Lite forgot the email in 3 of 12 of our conversations. Since we let it think more, it has not in 20. Look through the conversations on the owner's page before you rely on an agent.
+- The saved details are what a model understood, so they can be wrong or incomplete. What the visitor wrote is in the conversation.
+- An answer waits up to five seconds for the details. If they take longer, the answer leaves, the chat says that the assistant is still writing, and the visitor's next message is read after them. If somebody ends the conversation in those moments, the details of the last message are not saved.
+- The second call counts against the spending cap too. When it no longer fits, the details stay as they were, and the answer may still fit.
 - A small model sometimes requests the same email twice. It is told so, and can take one back. If it does not, both wait for the owner.
 - A conversation whose model does not answer keeps one of the worker's 16 places until it does. `arrokothi list` shows the reason.
 - An answer that comes out garbled, such as a broken tool call, is asked for again, at most three times in a row. Then the conversation ends as `FAILED`.

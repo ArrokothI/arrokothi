@@ -69,7 +69,9 @@ class Gateway(base.Gateway):
         longer = any({"ttl": "5m"} | (place.get("cache_control") or _CACHE) != _CACHE for place in marked)
         if body.get("stream") or longer or betas - _BETAS:
             raise CallRefused("the gateway does not send streams, longer caching or unknown beta features")
-        if set(body.get("output_config", {})) - {"effort"}:
+        output = body.get("output_config", {})
+        form = output.get("format")
+        if set(output) - {"effort", "format"} or form is not None and form.get("type") != "json_schema":
             raise CallRefused("the gateway knows no price for this output_config")
         return body.get("model"), body.get("max_tokens")
 

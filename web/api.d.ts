@@ -84,6 +84,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/execution.set_aside": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Aside
+         * @description Record that a person has seen to the fields that the agent collected. Refused if there are newer ones.
+         */
+        post: operations["execution.set_aside"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/execution.list": {
         parameters: {
             query?: never;
@@ -504,8 +524,15 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Changed At
+             * Format: date-time
+             * @description When the state changed for the last time.
+             */
+            changed_at: string;
             /** First Input */
             first_input: unknown;
+            fields: components["schemas"]["Fields"] | null;
             /** Actions */
             actions: components["schemas"]["ActionState"][];
             model: components["schemas"]["ModelUse"] | null;
@@ -514,6 +541,26 @@ export interface components {
         Executions: {
             /** Executions */
             executions: components["schemas"]["ExecutionSummary"][];
+        };
+        /**
+         * Fields
+         * @description What the agent collected, as it saved it last. It is what a model understood, and not the person's own words.
+         */
+        Fields: {
+            /** Position */
+            position: number;
+            /**
+             * Accepted At
+             * Format: date-time
+             */
+            accepted_at: string;
+            /** Payload */
+            payload: unknown;
+            /**
+             * Set Aside
+             * @description Whether a person has seen to these.
+             */
+            set_aside: boolean;
         };
         /** Inspect */
         Inspect: {
@@ -545,6 +592,12 @@ export interface components {
              * @default false
              */
             held?: boolean;
+            /**
+             * Undelivered
+             * @description Only those with fields that no action is known to have passed on, and that nobody has set aside.
+             * @default false
+             */
+            undelivered?: boolean;
             /**
              * Limit
              * @default 50
@@ -601,6 +654,13 @@ export interface components {
              * @description For people.
              */
             why: string;
+        };
+        /** PutAside */
+        PutAside: {
+            /** Execution Id */
+            execution_id: string;
+            /** Fields */
+            fields: number;
         };
         /** Report */
         Report: {
@@ -662,6 +722,21 @@ export interface components {
              * @default message
              */
             kind?: string;
+        };
+        /** SetAside */
+        SetAside: {
+            /**
+             * Request Key
+             * @description Chosen by the caller. A repeat gets the first answer.
+             */
+            request_key: string;
+            /** Execution Id */
+            execution_id: string;
+            /**
+             * Fields
+             * @description The position of the fields that the person saw.
+             */
+            fields: number;
         };
         /** Stream */
         Stream: {
@@ -998,6 +1073,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Cancelled"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "execution.set_aside": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAside"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PutAside"];
                 };
             };
             /** @description Unauthorized */

@@ -38,6 +38,8 @@ UNKNOWN = [
     ("['service_tier']", request(service_tier="priority")),
     ("['speed']", request(speed="fast")),
     ("output_config", request(output_config={"effort": "low", "format": {}})),
+    ("output_config", request(output_config={"format": {"type": "grammar", "schema": {}}})),
+    ("output_config", request(output_config={"effort": "low", "task_budget": {"type": "tokens", "total": 9}})),
     ("['image']", request(messages=[{"role": "user", "content": [{"type": "image"}]}])),
     ("['document']", request(messages=result({"type": "document"}))),
 ]

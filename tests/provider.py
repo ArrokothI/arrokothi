@@ -14,7 +14,7 @@ import json
 import tempfile
 import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -82,6 +82,12 @@ def answer(*blocks: dict, stop: str | None = None, **usage: int) -> httpx2.Respo
     return httpx2.Response(200, json=content)
 
 
+def filled(**values: Any) -> httpx2.Response:
+    """The model's answer to a form. A name's underscores stand for spaces."""
+    form = {name.replace("_", " "): value for name, value in values.items()}
+    return answer(say(json.dumps(form, ensure_ascii=False)))
+
+
 def error(status: int, kind: str, message: str, **headers: str) -> httpx2.Response:
     names = {name.replace("_", "-"): value for name, value in headers.items()}
     return httpx2.Response(status, json={"type": "error", "error": {"type": kind, "message": message}}, headers=names)
@@ -91,12 +97,14 @@ class Provider(httpx2.AsyncBaseTransport):
     """Answers from a list, remembers what it was sent, and refuses what the real one refuses.
 
     An answer is a response, an exception, or an async function that gets the request's body and returns one.
+    Requests to fill in a form come at the same time as others, so they have a list of their own.
     """
 
-    def __init__(self, *answers: Any) -> None:
-        self.answers = list(answers)
+    def __init__(self, *answers: Any, forms: Sequence[Any] = ()) -> None:
+        self.answers, self.forms = list(answers), list(forms)
         self.plays = plays()
         self.seen: list[dict] = []
+        self.asked: list[dict] = []  # to fill in a form
         self.sizes: list[int] = []  # of the same requests, in bytes as they were sent
         self.headers: list[httpx2.Headers] = []
         self.times: list[Any] = []
@@ -114,7 +122,8 @@ class Provider(httpx2.AsyncBaseTransport):
         return gemini.answer(await self.reply(request, gemini.request(request.url.path, body), signed))
 
     async def reply(self, request: httpx2.Request, body: dict, signed: bool) -> httpx2.Response:
-        self.seen.append(body)
+        form = body.get("output_config", {}).get("format")
+        (self.asked if form else self.seen).append(body)
         self.sizes.append(len(request.content))
         self.headers.append(request.headers)
         self.times.append(request.extensions.get("timeout"))
@@ -125,9 +134,10 @@ class Provider(httpx2.AsyncBaseTransport):
         binding = body.get("thinking", {}).get("block_binding", {}).get("prefix_mismatch_behavior")
         if (stale := self.stale(body)) and binding != "drop_block":
             return error(400, "invalid_request_error", f"{stale[0]}: The block is bound to a different conversation.")
-        if not self.answers:
+        answers = self.forms if form else self.answers
+        if not answers:
             return error(400, "invalid_request_error", "the test has no answer left")
-        given = self.answers.pop(0)
+        given = answers.pop(0)
         if callable(given):
             given = await given(body)
         if isinstance(given, Exception):
@@ -144,6 +154,9 @@ class Provider(httpx2.AsyncBaseTransport):
         messages = body["messages"]
         if messages[0]["role"] != "user":
             return "the first message is not the user's"
+        form = body.get("output_config", {}).get("format")
+        if form and (form["type"] != "json_schema" or form["schema"].get("additionalProperties") is not False):
+            return "additionalProperties has to be false"
         for i, message in enumerate(messages):
             if message["role"] != "assistant":
                 continue
@@ -236,6 +249,8 @@ async def blueprint(
     await effects.declare_definition(b.db, b.definition, {k: v for k, v in content.items() if v is not None})
 
 
-def chat_worker(b: Bench, provider: Provider, email: Any, *, keys: Path | None = None, pause: float = 0.01) -> Worker:
-    program = AgentLoop(gateway(b, provider, keys).model, first_pause=pause, longest_pause=2 * pause)
+def chat_worker(
+    b: Bench, provider: Provider, email: Any, *, keys: Path | None = None, pause: float = 0.01, grace: float = 5.0
+) -> Worker:
+    program = AgentLoop(gateway(b, provider, keys).model, first_pause=pause, longest_pause=2 * pause, grace=grace)
     return Worker(b.dsn, b.policy, [program], [email], poll=0.02, retry_pause=0.01)

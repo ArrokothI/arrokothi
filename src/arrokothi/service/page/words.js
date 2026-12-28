@@ -3,18 +3,28 @@ export function text(payload) {
     const words = payload !== null && typeof payload === "object" && "text" in payload ? payload.text : payload;
     return typeof words === "string" ? words : JSON.stringify(payload);
 }
-/** One conversation in the order in which the Kernel accepted it. */
+/** One conversation in the order in which the Kernel accepted it, with the newest fields that the agent saved. */
 export function timeline(record) {
     const said = record.events
         .filter((event) => event.source === "input")
         .map((event) => ({ who: "you", position: event.position, at: event.accepted_at, text: text(event.payload) }));
-    const answered = record.emissions.map((output) => ({
+    const answered = record.emissions.filter((output) => output.kind !== "fields").map((output) => ({
         who: "agent", position: output.position, at: output.accepted_at, text: text(output.payload),
+    }));
+    const collected = record.emissions.filter((output) => output.kind === "fields").slice(-1).map((output) => ({
+        who: "fields", position: output.position, at: output.accepted_at, payload: output.payload,
     }));
     const done = record.actions.map((action) => ({
         who: "record", position: action.position, at: action.created_at, action,
     }));
-    return [...said, ...answered, ...done].sort((a, b) => a.position - b.position);
+    return [...said, ...answered, ...collected, ...done].sort((a, b) => a.position - b.position);
+}
+/** The fields that an agent saved, as a person reads them. A value is null as long as nobody gave it. */
+export function fieldsOf(payload) {
+    return (Array.isArray(payload) ? payload : []).map((field) => {
+        const value = field?.value ?? null;
+        return { name: text(field?.name ?? ""), value: value === null ? null : typeof value === "boolean" ? (value ? "yes" : "no") : text(value) };
+    });
 }
 /** Whether a visitor of a website started this conversation, and not the person who tries the agent on this page. */
 export const fromWebsite = (record) => record.principal.startsWith("site:");

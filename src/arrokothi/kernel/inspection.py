@@ -11,6 +11,8 @@ from .effects import CLOSED
 from .store import Db, Row, as_id, value
 
 LOOK = 50  # Emissions that one look returns at most
+MESSAGE, FIELDS = "message", "fields"  # kinds of Emission: what an agent says, and what it has collected
+SET_ASIDE = "set aside"  # in the history: a person has seen to the fields that were collected until then
 
 
 def _plain(row: Row, *fields: str) -> dict[str, Any]:
@@ -144,7 +146,8 @@ async def for_visitor(db: Db, policy: Policy, caller: str, execution_id: str, af
     (requests.md, "Accepting a request through a website widget").
 
     It shows an action only if the blueprint has a label for it, and the content only if this visitor decides it now.
-    Everything else is internal, such as a reason, a hold, or an input that somebody else sent.
+    Everything else is internal, such as a reason, a hold, what the agent has collected, or an input that somebody
+    else sent.
     """
     async with db.transaction(isolation="repeatable_read", readonly=True):
         row = await db.fetchrow("select * from execution where id = $1", as_id(execution_id))
@@ -155,8 +158,8 @@ async def for_visitor(db: Db, policy: Policy, caller: str, execution_id: str, af
             "select position, accepted_at, payload, 'visitor' who from event where execution = $1 and position > $2 "
             "and source = 'input' and provenance = any($3) "
             "union all select position, accepted_at, payload, 'agent' from emission where execution = $1 "
-            "and position > $2 order by position limit $4",
-            here, after, ["creation", f"input:{caller}"], LOOK,
+            "and position > $2 and kind = $5 order by position limit $4",
+            here, after, ["creation", f"input:{caller}"], LOOK, MESSAGE,
         )  # fmt: skip
         wait = await db.fetchrow("select * from wait where id = $1", execution["wait"])
         actions = []
@@ -185,28 +188,45 @@ async def for_visitor(db: Db, policy: Policy, caller: str, execution_id: str, af
 
 async def executions(
     db: Db, policy: Policy, caller: str, limit: int = 50, *, definition: str | None = None, state: str | None = None,
-    before: datetime | None = None, unknown: bool = False, held: bool = False,
+    before: datetime | None = None, unknown: bool = False, held: bool = False, undelivered: bool = False,
 ) -> list[dict]:  # fmt: skip
-    """The Executions this caller may inspect, newest first.
+    """The Executions this caller may inspect, newest first, each with the fields that its agent saved last.
 
     `before` goes on after an earlier list. `unknown` keeps those with an action whose result a person may have to
-    find out, `held` those that go no further.
+    find out, `held` those that go no further. `undelivered` keeps those with fields that no action is known to have
+    passed on, and that no person has set aside.
     """
     rows = await db.fetch(
-        "select e.*, (select payload from event where execution = e.id order by position limit 1) first_input "
-        "from execution e where scope = any($1) and ($3::text is null or definition = $3) "
+        "select e.*, (select payload from event where execution = e.id order by position limit 1) first_input, "
+        "f.position fields_position, f.accepted_at fields_accepted_at, f.payload fields, f.set_aside "
+        "from execution e left join lateral ("
+        "  select m.position, m.accepted_at, m.payload, exists (select 1 from history h "
+        "    where h.execution = e.id and h.what = $10 and h.position > m.position) set_aside "
+        "  from emission m where m.execution = e.id and m.kind = $9 order by m.position desc limit 1) f on true "
+        "where scope = any($1) and ($3::text is null or definition = $3) "
         "and ($4::text is null or state = $4) and ($5::timestamptz is null or created_at < $5) "
         "and (not $6 or exists (select 1 from action a where a.execution = e.id and a.certainty = 'unknown' "
-        "  and a.responsible = 'execution')) and (not $7 or held is not null) order by created_at desc limit $2",
-        everywhere(policy, caller, "inspect"), limit, definition, state, before, unknown, held,
+        "  and a.responsible = 'execution')) and (not $7 or held is not null) "
+        "and (not $8 or not f.set_aside and not exists (select 1 from action a "
+        "  where a.execution = e.id and a.certainty = 'success')) order by created_at desc limit $2",
+        everywhere(policy, caller, "inspect"), limit, definition, state, before, unknown, held, undelivered,
+        FIELDS, SET_ASIDE,
     )  # fmt: skip
     actions = await db.fetch(
         "select * from action where execution = any($1) order by position", [row["id"] for row in rows]
     )
     return [
         {
-            **_plain(row, "id", "principal", "definition", "state", "held", "created_at"),
+            **_plain(row, "id", "principal", "definition", "state", "held", "created_at", "changed_at"),
             "first_input": _json(row["first_input"]),
+            "fields": None
+            if row["fields"] is None
+            else {
+                "position": row["fields_position"],
+                "accepted_at": row["fields_accepted_at"].isoformat(),
+                "payload": _json(row["fields"]),
+                "set_aside": row["set_aside"],
+            },
             "actions": [_brief(action) for action in actions if action["execution"] == row["id"]],
         }
         for row in rows

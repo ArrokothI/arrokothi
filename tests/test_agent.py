@@ -752,7 +752,7 @@ def test_a_killed_worker_process(dsn: str):
     with served(provider) as url:
         env = os.environ | {
             "ARROKOTHI_DATABASE": dsn, "ARROKOTHI_MODEL": model(), "ARROKOTHI_MODEL_URL": url,
-            "ARROKOTHI_MODEL_KEY_FILE": str(key_file()),
+            "ARROKOTHI_MODEL_KEY_FILE": str(key_file()), "ARROKOTHI_FIELDS": "0",
         }  # fmt: skip
 
         def lab(*words: str) -> Any:

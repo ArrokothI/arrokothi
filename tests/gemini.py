@@ -87,10 +87,13 @@ def request(path: str, body: dict) -> dict:
                 messages.append({"role": role, "content": blocks})
     declared = [tool for group in body.get("tools", []) for tool in group["functionDeclarations"]]
     level = settings.get("thinkingConfig", {}).get("thinking_level")
+    output = {"effort": level.lower()} if level else {}
+    if settings.get("responseMimeType") == "application/json":
+        output["format"] = {"type": "json_schema", "schema": settings["responseJsonSchema"]}
     return {
         "model": path.removeprefix("/v1beta/models/").removesuffix(":generateContent"),
         "max_tokens": settings["maxOutputTokens"],
-        "output_config": {"effort": level.lower()} if level else {},
+        "output_config": output,
         "system": [part["text"] for part in body.get("systemInstruction", {"parts": []})["parts"]],
         "tools": [{"name": tool["name"], "input_schema": tool["parameters_json_schema"]} for tool in declared],
         "messages": messages,

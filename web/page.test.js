@@ -215,3 +215,99 @@ test("nobody writes in a website visitor's place", async (t) => {
   assert.equal(page.ids["form"].hidden, true);
   assert.match(page.ids["log"].textContent, /^The visitor, /);
 });
+
+const MINUTE = 60_000;
+const lead = (n, more = {}) => ({
+  id: `execution-${n}`, principal: "site:a-key", state: "WAITING", first_input: { text: `Hello ${n}` }, actions: [],
+  changed_at: new Date(Date.now() - 6 * MINUTE).toISOString(),
+  fields: { position: 10 + n, accepted_at: "2026-12-28T12:00:00Z", payload: [{ name: "Name", value: `Zoë ${n}` }, { name: "Phone", value: null }], set_aside: false },
+  ...more,
+});
+/** The page with these leads. A test can change the list. */
+const withLeads = (t, leads, more = {}) =>
+  load(t, {
+    "/v1/execution.list": ({ undelivered }) => ({ executions: undelivered ? [...leads] : [] }),
+    "/v1/execution.set_aside": ({ execution_id }) => { leads.splice(leads.findIndex(({ id }) => id === execution_id), 1); return {}; },
+    ...more,
+  });
+
+test("a lead that nobody got is in the inbox once the visitor has gone quiet, until a person is done with it", async (t) => {
+  const just = new Date().toISOString();
+  const email = (more) => ({ id: "action-1", operation: "send_email", responsible: "execution", ...more });
+  const asked = email({ state: "waits", disposition: "waiting for approval", approver: "business-owner" });
+  const leads = [
+    lead(1), lead(2, { changed_at: just }), lead(3, { changed_at: just, state: "CANCELLED" }),
+    lead(4, { actions: [asked] }), // the inbox asks about the email itself
+    lead(5, { actions: [email({ state: "unknown", disposition: "open", certainty: "unknown" })] }), // and here whether it went out
+    lead(6, { actions: [{ ...asked, approver: "visitor" }] }),
+  ];
+  const page = await withLeads(t, leads);
+  const [one, three, six] = page.cards();
+  assert.deepEqual([page.cards().length, document.title], [3, "(3) ArrokothI"]);
+  assert.match(one.textContent, /nothing has gone out.*NameZoë 1Phonenot given.*not asked to do anything.*Hello 1/);
+  assert.match(three.textContent, /Zoë 3/);
+  assert.match(six.textContent, /send email: Waits for the visitor's yes\./);
+  await page.pass(REST);
+  await page.press(one, "Done");
+  const [{ request_key, ...body }] = page.asked("/v1/execution.set_aside").map((each) => JSON.parse(each));
+  assert.deepEqual(body, { execution_id: "execution-1", fields: 11 });
+  assert.deepEqual(page.cards(), [three, six]);
+});
+
+test("a lead that is in the inbox stays there while the visitor writes, and newer details stand in a card of their own", async (t) => {
+  const leads = [lead(1)];
+  const page = await withLeads(t, leads);
+  const [first] = page.cards();
+  leads[0] = lead(1, { state: "RUNNING", changed_at: new Date().toISOString() });
+  await page.pass(LOOK_AGAIN);
+  assert.deepEqual([page.cards(), first.names.has("gone")], [[first], false]);
+  leads[0] = lead(1, { fields: { ...leads[0].fields, position: 20, payload: [{ name: "Name", value: "Tom" }] } });
+  await page.pass(LOOK_AGAIN);
+  const [, second] = page.cards();
+  assert.match(first.textContent, /This has changed/);
+  assert.match(second.textContent, /NameTom/);
+  await page.pass(REST);
+  await page.press(second, "Done");
+  assert.equal(JSON.parse(page.asked("/v1/execution.set_aside")[0]).fields, 20);
+});
+
+test("somebody is done with details that have changed meanwhile: the page says so", async (t) => {
+  const no = () => new Response(JSON.stringify({ code: "conflict", why: "Look at the newest ones" }), { status: 409 });
+  const page = await withLeads(t, [lead(1)], { "/v1/execution.set_aside": no });
+  await page.pass(REST);
+  await page.press(page.cards()[0], "Done");
+  assert.match(page.ids["notice"].textContent, /Look at the newest ones/);
+  assert.equal(page.cards().length, 1);
+});
+
+test("the inbox shows ten leads at a time, and says that there are more", async (t) => {
+  const leads = Array.from({ length: 11 }, (_, i) => lead(11 - i));
+  const page = await withLeads(t, leads);
+  assert.deepEqual([page.cards().length, page.ids["more"].hidden, document.title], [10, false, "(10+) ArrokothI"]);
+  leads.unshift(lead(12));
+  await page.pass(LOOK_AGAIN);
+  assert.ok(!page.cards().some((card) => card.names.has("gone"))); // a newer one has pushed none out
+  for (const n of [11, 10]) {
+    await page.pass(REST);
+    await page.press(page.cards().find((card) => card.textContent.includes(`Zoë ${n}`)), "Done");
+  }
+  assert.deepEqual([page.cards().length, page.ids["more"].hidden], [10, true]);
+});
+
+test("the conversation shows what the agent has understood, and only the newest of it", async (t) => {
+  const at = "2026-12-28T12:00:00Z";
+  const saved = (position, value) => ({ position, accepted_at: at, key: "fields", kind: "fields", payload: [{ name: "Name", value }, { name: "Urgent", value: false }] });
+  const summary = { ...lead(1), changed_at: new Date().toISOString() };
+  const page = await load(t, {
+    "/v1/execution.list": ({ unknown, held, undelivered }) => ({ executions: unknown || held || undelivered ? [] : [summary] }),
+    "/v1/execution.inspect": {
+      ...summary, events: [{ source: "input", position: 1, accepted_at: at, payload: { text: "Hello" } }],
+      emissions: [saved(2, "Zoe"), { position: 3, accepted_at: at, kind: "message", payload: { text: "Hi." } }, saved(5, "Zo\u200be")],
+    },
+  });
+  page.ids["list"].children[0].click();
+  await page.pass(0);
+  const shown = page.ids["log"].children.map((each) => each.textContent);
+  assert.equal(shown.length, 3);
+  assert.match(shown[2], /^What the agent has understood so farNameZo⟨U\+200B⟩eUrgentno$/);
+});

@@ -1,4 +1,5 @@
-"""Creating an Execution and sending it input (docs/architecture/rules/requests.md)."""
+"""What people and applications ask of an Execution: create it, send it input, set aside what its agent collected
+(docs/architecture/rules/requests.md)."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from typing import Any
 from ..errors import Refused
 from ..values import accept
 from .consent import Policy, check_scope, reach
+from .inspection import FIELDS, SET_ASIDE
 from .store import LIVE, Db, as_id, check_key, lock, record, remember, stored_answer
 from .waits import add_event, is_full
 
@@ -93,3 +95,28 @@ async def send_input(
             await record(db, execution["id"], "input accepted", event=event, caller=caller, kind=kind)
         disposition = await db.fetchval("select disposition from event where position = $1", answer["event_id"])
         return {**answer, "disposition": disposition}
+
+
+async def set_aside(db: Db, policy: Policy, caller: str, execution_id: str, *, key: str, fields: int) -> dict:
+    """Record that a person has seen to what an agent collected (question 16 in QUESTIONS.md).
+
+    `fields` is the position of the fields that the person saw. If the agent has saved newer ones since, this is
+    refused. If it saves newer ones later, these are not set aside.
+    """
+    check_key(key)
+    content = {"set_aside": execution_id, "fields": fields}
+    async with db.transaction():
+        execution = reach(policy, caller, await lock(db, as_id(execution_id)), "set_aside")
+        if (answer := await stored_answer(db, caller, execution_id, key, content)) is not None:
+            return answer
+        newest = await db.fetchval(
+            "select max(position) from emission where execution = $1 and kind = $2", execution["id"], FIELDS
+        )
+        if newest is None:
+            raise Refused("invalid", "the agent has collected nothing here")
+        if newest != fields:
+            raise Refused("conflict", "these are not the fields that the agent saved last. Look at the newest ones")
+        await record(db, execution["id"], SET_ASIDE, caller=caller, fields=fields)
+        answer = {"execution_id": execution_id, "fields": fields}
+        await remember(db, caller, execution_id, key, content, answer)
+        return answer

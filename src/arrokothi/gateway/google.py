@@ -17,7 +17,7 @@ from .prices import GEMINI, Price
 
 _PATH = re.compile(r"/v1beta/models/([^/:]+):generateContent")
 _FIELDS = {"contents", "systemInstruction", "tools", "toolConfig", "generationConfig"}
-_SETTINGS = {"maxOutputTokens", "thinkingConfig", "responseModalities"}
+_SETTINGS = {"maxOutputTokens", "thinkingConfig", "responseModalities", "responseMimeType", "responseJsonSchema"}
 _PARTS = {"text", "thought", "thoughtSignature", "functionCall", "functionResponse"}
 _RESULT = {"id", "name", "response"}  # a result can also carry files
 

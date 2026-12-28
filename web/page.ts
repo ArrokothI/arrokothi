@@ -5,9 +5,9 @@
  * changed. Everything that somebody wrote is put on the page as text, never as HTML.
  */
 import type { paths } from "./api.js";
-import { type Action, type Entry, type Execution, type Summary } from "./words.js";
+import { type Action, type ActionState, type Entry, type Execution, type Summary } from "./words.js";
 import { $, button, drawRequest, h, resting, show, small, time } from "./parts.js";
-import { brief, events, exact, fromWebsite, outcome, standing, text, timeline } from "./words.js";
+import { brief, events, exact, fieldsOf, fromWebsite, outcome, standing, text, timeline } from "./words.js";
 
 type NameOf<Path> = Path extends `/v1/${infer Name}` ? Name : never;
 type Name = NameOf<keyof paths>;
@@ -20,7 +20,9 @@ type Email = { seq: number; committed_at: string; to: string; subject: string; b
 const KEY = /^#([A-Za-z0-9_-]{43})$/;
 const LOOK_AGAIN = 2000; // milliseconds, for the inbox and the list. The open conversation has a stream
 const REST = 700; // milliseconds in which a second click is no answer
-const MOST = 10; // conversations of one kind in the inbox at the same time: with an unknown result, or on hold
+const MOST = 10; // conversations of one kind in the inbox at the same time, such as those on hold
+const QUIET = 5 * 60_000; // milliseconds without news, after which somebody should look at a lead that nobody got
+const LEADS = 100; // of them that one look asks for
 
 // ------------------------------------------------------------------------------ asking
 
@@ -78,6 +80,7 @@ async function act<N extends Name>(name: N, body: Omit<Body<N>, "request_key">):
 
 const title = (payload: unknown): string => [...text(payload).replace(/\s+/g, " ")].slice(0, 70).join("") || "(nothing)";
 const named = (operation: string): string => operation.replaceAll("_", " ");
+const isLive = (each: { state: string }): boolean => ["READY", "RUNNING", "WAITING"].includes(each.state);
 
 function silent(yes: boolean): void {
   $("silent").hidden = !yes;
@@ -105,6 +108,7 @@ let blueprint = "";
 let following: AbortController | null = null;
 let uncertain: string[] = []; // the conversations in the inbox with a result that nobody knows
 let onHold: string[] = []; // and those that go no further
+let left: string[] = []; // and those with details that nothing has passed on
 
 let loading = false;
 let again = false;
@@ -131,18 +135,23 @@ async function refresh(): Promise<void> {
 async function load(): Promise<void> {
   const shown = open;
   const list = await ask("execution.list", { limit: 30 }); // alone, because the program may be down
-  const [unknown, held, waiting, found, emails] = await Promise.all([
+  const [unknown, held, undelivered, waiting, found, emails] = await Promise.all([
     some(uncertain, { unknown: true }),
     some(onHold, { held: true }),
+    ask("execution.list", { limit: LEADS, undelivered: true }),
     ask("approval.list", {}),
     shown === null ? null : ask("execution.inspect", { execution_id: shown }),
     $("emails").hidden ? null : request("GET", "/lab/emails").then((reply) => reply.json() as Promise<{ emails: Email[] }>),
   ]);
   uncertain = unknown.records.filter((each) => each.actions.some(isUncertain)).map((each) => each.id);
   onHold = held.records.filter((each) => each.held).map((each) => each.id);
-  const names = new Map(list.executions.map((summary) => [summary.id, title(summary.first_input)]));
+  const leads = undelivered.executions.filter(isLeft);
+  const now = [...leads.filter(({ id }) => left.includes(id)), ...leads.filter(({ id }) => !left.includes(id))].slice(0, MOST);
+  left = now.map((each) => each.id);
+  const more = unknown.more || held.more || leads.length > MOST || undelivered.executions.length === LEADS;
+  const names = new Map([...now, ...list.executions].map((summary) => [summary.id, title(summary.first_input)]));
   drawList(list.executions);
-  drawInbox(waiting.approvals, unknown.records, held.records, names, unknown.more || held.more);
+  drawInbox(waiting.approvals, unknown.records, held.records, now, names, more);
   if (emails) drawEmails(emails.emails);
   if (shown === open) {
     record = found;
@@ -179,6 +188,9 @@ function drawList(summaries: Summary[]): void {
 }
 
 function drawEntry(entry: Entry): HTMLElement {
+  if (entry.who === "fields") {
+    return h("div", { className: "action noted" }, small("What the agent has understood so far"), drawFields(entry.payload));
+  }
   if (entry.who !== "record") {
     const visitor = record !== null && fromWebsite(record) ? "The visitor" : "You, as a visitor";
     const who = entry.who === "you" ? visitor : "The agent";
@@ -200,6 +212,14 @@ function drawEntry(entry: Entry): HTMLElement {
   );
 }
 
+function drawFields(payload: unknown): HTMLElement {
+  const rows = fieldsOf(payload).flatMap(({ name, value }) => [
+    h("dt", { textContent: exact(name) }),
+    value === null ? h("dd", { className: "who", textContent: "not given" }) : h("dd", { textContent: exact(value) }),
+  ]);
+  return h("dl", { className: "fields" }, ...rows);
+}
+
 function drawChat(): void {
   const log = $("log");
   const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
@@ -211,7 +231,7 @@ function drawChat(): void {
   log.lastElementChild?.classList.toggle("unconfirmed", unconfirmed);
   if (atEnd) log.scrollTop = log.scrollHeight;
 
-  const live = record === null || ["READY", "RUNNING", "WAITING"].includes(record.state);
+  const live = record === null || isLive(record);
   const first = open === null && !unconfirmed ? "Write the first message, as a visitor of the website would." : "";
   $("standing").textContent = record === null ? first : standing(record);
   const model = record?.model;
@@ -325,7 +345,17 @@ async function attempt(place: HTMLElement, doing: () => Promise<unknown>): Promi
 }
 
 /** Whether somebody still has to find out if this happened. */
-const isUncertain = (action: Action): boolean => action.state === "unknown" && action.responsible === "execution";
+const isUncertain = (action: ActionState): boolean => action.state === "unknown" && action.responsible === "execution";
+const isAsked = (action: ActionState): boolean =>
+  action.disposition === "waiting for approval" && action.approver !== "visitor";
+
+/**
+ * Whether a person should see to a lead now. Not while the visitor may still go on, and not while the inbox asks
+ * something else about the same conversation. What is in the inbox already stays there.
+ */
+const isLeft = (each: Summary): boolean =>
+  !each.actions.some((action) => isUncertain(action) || isAsked(action)) &&
+  (left.includes(each.id) || !isLive(each) || Date.now() - Date.parse(each.changed_at) > QUIET);
 
 type Item = { key: string; draw: () => HTMLElement; over?: string };
 const GONE = "This is no longer asked. If the agent changed it, the new request is below.";
@@ -338,7 +368,7 @@ const rest = resting($("inbox"));
  * What is new goes to the end. What is no longer asked stays where it is, until the person puts it away.
  */
 function drawInbox(
-  approvals: Approval[], unknown: Execution[], held: Execution[], names: Map<string, string>, more: boolean,
+  approvals: Approval[], unknown: Execution[], held: Execution[], leads: Summary[], names: Map<string, string>, more: boolean,
 ): void {
   const from = (id: string): HTMLElement =>
     h("p", { className: "who" }, "From the conversation ", button(names.get(id) ?? "Show it", () => go(id), "link"));
@@ -355,6 +385,10 @@ function drawInbox(
     ...held.flatMap(({ id, held: reason }) =>
       reason ? { key: `${id} ${reason}`, draw: () => drawHeld(id, reason, from(id)), over: "It is no longer on hold." } : [],
     ),
+    ...leads.map((each) => ({
+      key: JSON.stringify([each.id, each.fields, each.actions.at(-1)]), draw: () => drawLead(each, from(each.id)),
+      over: "This has changed. What still needs you is below.",
+    })),
   ];
   const place = $("waiting");
   const here = new Map([...place.children].map((child) => [(child as HTMLElement).dataset["key"]!, child as HTMLElement]));
@@ -450,6 +484,25 @@ function drawHeld(id: string, reason: string, from: HTMLElement): HTMLElement {
     from,
     small("It does not go on by itself. The visitor gets no more answers. Ending it cannot be undone."),
     h("div", { className: "buttons" }, button("End this conversation", end)),
+  );
+  return place;
+}
+
+function drawLead(lead: Summary, from: HTMLElement): HTMLElement {
+  const place = h("article", {});
+  const [{ position, payload }, last] = [lead.fields!, lead.actions.at(-1)];
+  const done = (): Promise<void> =>
+    attempt(place, async () => {
+      await act("execution.set_aside", { execution_id: lead.id, fields: position });
+      putAway(place);
+    });
+  place.append(
+    h("h2", { textContent: "A visitor left details, and nothing has gone out" }),
+    drawFields(payload),
+    h("p", { textContent: last ? `${named(last.operation)}: ${outcome(last)}` : "The agent has not asked to do anything about it." }),
+    from,
+    small("This is what the agent understood. What the visitor wrote is in the conversation, which stays when you press Done."),
+    h("div", { className: "buttons" }, button("Done", done)),
   );
   return place;
 }

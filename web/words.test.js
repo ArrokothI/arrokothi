@@ -1,7 +1,7 @@
 // What the page says, tested on the built file that the browser gets: node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { argumentsOf, brief, events, exact, outcome, standing, timeline } from "../src/arrokothi/service/page/words.js";
+import { argumentsOf, brief, events, exact, fieldsOf, outcome, standing, timeline } from "../src/arrokothi/service/page/words.js";
 
 const action = (state, disposition, certainty, more = {}) => ({ state, disposition, certainty, responsible: "execution", ...more });
 
@@ -93,4 +93,13 @@ test("events are read however the network cuts them", () => {
     assert.deepEqual([...first.events, ...second.events], [{ name: "output", id: 12 }, { name: "progress", id: 13 }]);
     assert.equal(second.rest, "");
   }
+});
+
+test("fields are shown as a person reads them, and what is none of them breaks nothing", () => {
+  const saved = [{ name: "Name", value: "Zoë" }, { name: "Guests", value: 0 }, { name: "Urgent", value: true }, { name: "Phone", value: null }];
+  assert.deepEqual(fieldsOf(saved).map((field) => field.value), ["Zoë", "0", "yes", null]);
+  for (const odd of [null, "text", 3, {}, { name: "Name" }]) assert.deepEqual(fieldsOf(odd), []);
+  assert.deepEqual(fieldsOf([null, {}, { name: 3, value: { a: 1 } }]), [
+    { name: "", value: null }, { name: "", value: null }, { name: "3", value: '{"a":1}' },
+  ]);
 });

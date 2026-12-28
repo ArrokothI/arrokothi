@@ -1,4 +1,4 @@
-"""The execution layer's nine public functions over HTTP, and nothing else.
+"""The execution layer's public functions over HTTP, and nothing else.
 
 Their names and what they do come from docs/architecture/rules/catalog.md. The owner is still reading that page, so a
 change there is a change here. A function's route is its name: `POST /v1/execution.create`. Each one calls the Kernel
@@ -133,6 +133,12 @@ class Stream(Ask):
     )
 
 
+class SetAside(Ask):
+    request_key: Key
+    execution_id: str
+    fields: int = Field(description="The position of the fields that the person saw.")
+
+
 class ListExecutions(Ask):
     blueprint: str | None = None
     state: str | None = None
@@ -141,6 +147,10 @@ class ListExecutions(Ask):
         default=False, description="Only those with an action whose result somebody may have to find out."
     )
     held: bool = Field(default=False, description="Only those on hold, which go no further by themselves.")
+    undelivered: bool = Field(
+        default=False,
+        description="Only those with fields that no action is known to have passed on, and that nobody has set aside.",
+    )
     limit: int = Field(default=50, ge=1, le=100)
 
 
@@ -184,6 +194,11 @@ class Accepted(BaseModel):
 class Cancelled(BaseModel):
     execution_id: str
     state: str
+
+
+class PutAside(BaseModel):
+    execution_id: str
+    fields: int
 
 
 class Decided(BaseModel):
@@ -318,6 +333,15 @@ class Execution(BaseModel):
     history: list[Decision]
 
 
+class Fields(BaseModel):
+    """What the agent collected, as it saved it last. It is what a model understood, and not the person's own words."""
+
+    position: int
+    accepted_at: At
+    payload: Any
+    set_aside: bool = Field(description="Whether a person has seen to these.")
+
+
 class ExecutionSummary(BaseModel):
     id: str
     principal: str
@@ -325,7 +349,9 @@ class ExecutionSummary(BaseModel):
     state: str
     held: str | None
     created_at: At
+    changed_at: At = Field(description="When the state changed for the last time.")
     first_input: Any
+    fields: Fields | None
     actions: list[ActionState]
     model: ModelUse | None
 
@@ -357,7 +383,7 @@ class Approvals(BaseModel):
     approvals: list[Approval]
 
 
-# ------------------------------------------------------------------ the nine functions
+# ----------------------------------------------------------------------- the functions
 
 router = APIRouter(prefix="/v1", route_class=StrictRoute)
 _PROBLEMS: dict[int | str, dict[str, Any]] = {
@@ -408,12 +434,21 @@ async def cancel(here: Here, ask: Cancel) -> Any:
     )
 
 
+@function("execution.set_aside", response_model=PutAside)
+async def set_aside(here: Here, ask: SetAside) -> Any:
+    """Record that a person has seen to the fields that the agent collected. Refused if there are newer ones."""
+    return await requests.set_aside(
+        here.db, here.policy, here.caller.name, ask.execution_id, key=ask.request_key, fields=ask.fields
+    )
+
+
 @function("execution.list", response_model=Executions)
 async def list_executions(here: Here, ask: ListExecutions = ListExecutions()) -> Any:  # noqa: B008
     """List Executions by blueprint, state or time, newest first."""
     found = await inspection.executions(
         here.db, here.policy, here.caller.name, ask.limit,
         definition=ask.blueprint, state=ask.state, before=ask.before, unknown=ask.unknown, held=ask.held,
+        undelivered=ask.undelivered,
     )  # fmt: skip
     model = await spending.report(here.db, [record["id"] for record in found])
     return {"executions": [record | {"model": model.get(record["id"])} for record in found]}
@@ -538,7 +573,7 @@ accepted: send exactly the same request again. Its request key makes that safe."
 
 
 def create_app(on: Deployment) -> FastAPI:
-    """The nine functions. It has no lock of its own: put it behind the door."""
+    """The execution layer's functions. It has no lock of its own: put it behind the door."""
     return build(on, router, title="ArrokothI execution layer", description=_ABOUT)
 
 

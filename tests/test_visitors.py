@@ -12,7 +12,7 @@ from typing import Any
 import httpx2
 import pytest
 from bench import Bench, case, refused
-from test_service import KEY, LEAD, serving
+from test_service import KEY, LEAD, noted, serving
 from test_worker import Email, until, worker
 
 from arrokothi import embed, lab, serve, websites
@@ -296,6 +296,19 @@ async def test_a_visitor_sees_nothing_internal(b: Bench) -> None:
         assert "CANCELLED" in seen and not any(
             word in seen for word in ("secret", "scripted", "leads", "business-owner")
         )
+
+
+@case
+async def test_a_visitor_does_not_see_what_the_agent_collected(b: Bench) -> None:
+    async with entry(b) as client:
+        here = await Window(client, await website(b)).start()
+        await b.answer(
+            emissions=[*noted("a secret guess"), {"key": "r", "kind": "message", "payload": {"text": "Hi."}}]
+        )
+        seen = await here.look()
+        assert [m["payload"]["text"] for m in seen["messages"]] == [LEAD, "Hi."] and "secret" not in json.dumps(seen)
+        for name in ("execution.set_aside", "execution.list"):
+            assert (await here.post(name, request_key="s", execution_id=here.execution, fields=1)).status_code == 404
 
 
 @case

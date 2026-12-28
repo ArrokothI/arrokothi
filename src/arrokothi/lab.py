@@ -29,6 +29,7 @@ once), ARROKOTHI_EMAIL_CAN_LOOK_UP=1 (it can be asked what it sent).
 ARROKOTHI_MODEL=gemini-3.5-flash-lite puts a real model in the scripted agent's place, as `--model` does. A
 conversation keeps the model that it started with.
 ARROKOTHI_SPENDING_CAP is the most that the model calls of one conversation may cost, in dollars (0.50).
+ARROKOTHI_FIELDS=0 makes an agent that saves no name and number of its own. It needs fewer model calls.
 ARROKOTHI_VISITORS_ADDRESS is where the visitors of websites reach this program, such as https://chat.example.com.
 The key is in a file (~/.config/arrokothi/gemini.key or claude.key), never in a setting. For the provider of
 ARROKOTHI_MODEL, ARROKOTHI_MODEL_KEY_FILE names another file, and ARROKOTHI_MODEL_URL another address.
@@ -91,6 +92,13 @@ EFFORT = {"gemini-3.5-flash-lite": "medium", "claude-haiku-5-5": "medium"}
 
 AT_MOST = 2  # emails in one conversation: a value for this example. Every tool of a blueprint can have its own, or none
 
+# What this agent collects. Every blueprint can have fields of its own, or none.
+FIELDS = [
+    {"name": "Name", "type": "text", "required": True},
+    {"name": "Phone number", "type": "text", "required": True},
+    {"name": "What they need", "type": "text", "required": True, "hint": 'In a few words, such as "a new website".'},
+]
+
 
 class Lab:
     """One deployment: one blueprint, one operation, two callers."""
@@ -138,6 +146,7 @@ class Lab:
                 "runtime_contract": "agent/1",
                 "operations": [email | {"at_most": AT_MOST}],
                 "instructions": INSTRUCTIONS,
+                "fields": FIELDS if env("ARROKOTHI_FIELDS", "1") == "1" else [],
                 "model": {"name": self.model, "max_tokens": 4096, "effort": EFFORT.get(self.model, "low")},
                 "spending_cap_usd": env("ARROKOTHI_SPENDING_CAP", "0.50"),
             }
@@ -147,7 +156,7 @@ class Lab:
             powers={
                 SCOPE: {
                     VISITOR: {"create", "input", "inspect"},
-                    OWNER: {"inspect", "cancel", "decide", "resolve"},
+                    OWNER: {"inspect", "cancel", "decide", "resolve", "set_aside"},
                     websites.SITE: {"create"},  # whoever comes with a website's key
                     consent.VISITOR: {"input", "inspect", "decide"},  # and then with the token of one conversation
                 }
@@ -502,7 +511,11 @@ class _Play:
             record = await self.lab.show(db, self.execution)
             new = [m for m in record["emissions"] if m["position"] > self.seen]
             for emission in new:
-                print(f"  agent: {emission['payload']['text']}")
+                if emission["kind"] == inspection.FIELDS:
+                    known = [f"{field['name']}: {field['value']}" for field in emission["payload"]]
+                    print(f"  noted: {', '.join(known)}".replace(": None", ": -"))
+                else:
+                    print(f"  agent: {emission['payload']['text']}")
                 self.seen = emission["position"]
             told = record["state"]
             thinks = told in ("READY", "RUNNING") and not record["held"] and self.runs()

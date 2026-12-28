@@ -154,7 +154,7 @@ def for_page(lab: Lab) -> Policy:
 
 
 def web(lab: Lab, connections: asyncpg.Pool, key: str, emails: EmailStandIn | None = None) -> Server:
-    """The whole web service: the nine functions, the page, what the demo adds, and the door in front of it all."""
+    """The whole web service: the functions, the page, what the demo adds, and the door in front of it all."""
     on = Deployment(connections, lab.policy)
     app, extra = create_app(on), APIRouter()
     open_paths = [files.add(extra, name) for name in files.FOR_OWNER]  # they hold no secret, so they need no key

@@ -171,6 +171,7 @@ create table emission (
   accepted_at timestamptz not null default now(),
   unique (activation, key)
 );
+create index emission_execution on emission (execution, position);
 
 create table history (              -- the Kernel's own decisions, in order
   position bigint primary key default nextval('accepted'),

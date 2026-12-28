@@ -16,7 +16,7 @@ from ..errors import Refused
 from .store import Db, Row, as_id, check_key, lock, record, remember, stored_answer, value
 from .waits import add_event
 
-POWERS = ("create", "input", "inspect", "cancel", "decide", "resolve")
+POWERS = ("create", "input", "inspect", "cancel", "decide", "resolve", "set_aside")
 VISITOR = "visitor"  # the approver that a blueprint names if the visitor of the conversation decides
 
 
