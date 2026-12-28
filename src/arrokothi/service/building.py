@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, FastAPI, Request
 from pydantic import BaseModel, Field
 
 from .. import websites
-from ..factory import blueprints, deploy
+from ..factory import blueprints, deploy, wizard
 from ..factory.blueprints import NOBODY, Factory
 from . import api
 from .api import Ask, At, Created, Here, Key, StrictRoute, function
@@ -170,6 +170,11 @@ class AddTool(Which):
 class RemoveTool(Which):
     tool: str
     replaces: Replaces[ToolUse] = None
+
+
+class Describe(Which):
+    request_key: Key
+    text: str = Field(description="What the agent should do, in the words of the person who wants it.")
 
 
 class ShowCard(Which):
@@ -458,6 +463,18 @@ async def add_tool(work: Work, ask: AddTool) -> Any:
 async def remove_tool(work: Work, ask: RemoveTool) -> Any:
     """Take a tool out of the draft again."""
     return await work.remove_tool(ask.blueprint, ask.tool, **_seen(ask))
+
+
+@function("wizard.from_description", on=router, response_model=Created)
+async def from_description(work: Work, ask: Describe) -> Any:
+    """Have a model read a description and propose changes to the draft. This itself changes nothing.
+
+    Look at the Execution with `execution.inspect` until it has completed, or stop it with `execution.cancel`. Its
+    `result` has `calls`, each with a `function` and its `arguments`, ready to be sent by whoever agrees. They name what
+    they replace. `cannot` says what the agent will not do although the description asks for it, and `missing` asks for
+    facts that visitors will want to know.
+    """
+    return await wizard.from_description(work, ask.request_key, ask.blueprint, ask.text)
 
 
 @function("blueprint.validate", on=router, response_model=Checked)

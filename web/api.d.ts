@@ -470,6 +470,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/wizard.from_description": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * From Description
+         * @description Have a model read a description and propose changes to the draft. This itself changes nothing.
+         *
+         *     Look at the Execution with `execution.inspect` until it has completed, or stop it with `execution.cancel`. Its
+         *     `result` has `calls`, each with a `function` and its `arguments`, ready to be sent by whoever agrees. They name what
+         *     they replace. `cannot` says what the agent will not do although the description asks for it, and `missing` asks for
+         *     facts that visitors will want to know.
+         */
+        post: operations["wizard.from_description"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/blueprint.validate": {
         parameters: {
             query?: never;
@@ -1026,6 +1051,21 @@ export interface components {
             a_day_usd: string;
             /** Patience Seconds */
             patience_seconds: number;
+        };
+        /** Describe */
+        Describe: {
+            /** Blueprint */
+            blueprint: string;
+            /**
+             * Request Key
+             * @description Chosen by the caller. A repeat gets the first answer.
+             */
+            request_key: string;
+            /**
+             * Text
+             * @description What the agent should do, in the words of the person who wants it.
+             */
+            text: string;
         };
         /**
          * Detail
@@ -4082,6 +4122,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overtaken"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "wizard.from_description": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Describe"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description Content Too Large */

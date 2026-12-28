@@ -180,10 +180,11 @@ class Lab:
         if not self.model and not every_agent:
             return [ScriptedLeadAgent()]
         from .agents.loop import AgentLoop  # slow to import, so only where a model runs
+        from .agents.wizard import Wizard
 
         if self.model:
             self.gateway(MODELS[self.model])  # the same: better now than while something is being sent
-        return [ScriptedLeadAgent(), AgentLoop(self.model_for)]
+        return [ScriptedLeadAgent(), AgentLoop(self.model_for), Wizard(self.model_for)]
 
     def model_for(self, execution: str, model: str) -> Any:
         """The model that this conversation started with. Others may have started with other ones."""

@@ -1,0 +1,215 @@
+"""The wizard: a description becomes a list of calls, with a real worker and a stand-in for each provider
+(docs/architecture/rules/catalog.md#recipes)."""
+
+import asyncio
+import dataclasses
+import json
+from typing import Any
+
+import httpx2
+import pytest
+from bench import Bench, case, refused
+from provider import Provider, answer, error, gateway, model, say
+from test_factory import ABOUT, PHONE, factory, lead_agent
+from test_service import serving
+
+from arrokothi.agents.fields import MOST
+from arrokothi.agents.wizard import Wizard
+from arrokothi.factory import wizard
+from arrokothi.kernel.store import pool
+from arrokothi.lab import OWNER, SCOPE
+from arrokothi.worker import Worker
+
+pytestmark = pytest.mark.usefixtures("played")
+
+TEXT = "We repair bicycles. A check-up costs 45 euros. Ask what is wrong, and how we can reach them."
+JOB = "You answer the visitors of a bicycle shop. A check-up costs 45 euros."
+CANNOT, MISSING = ["It cannot book a repair."], ["When are you open?"]
+REACH = {"name": "Phone or email", "type": "text", "required": True, "hint": "Whatever they prefer"}
+
+
+def form(**changes: Any) -> httpx2.Response:
+    """What the model fills in. A None leaves something out."""
+    fields = [{"name": "Name", "type": "text", "required": True, "hint": ""}, REACH]
+    filled = {"about": f" {JOB} ", "fields": fields, "tools": ["send_email"], "cannot": CANNOT, "missing": MISSING}
+    whole = {name: value for name, value in (filled | changes).items() if value is not None}
+    return answer(say(json.dumps(whole, ensure_ascii=False)))
+
+
+def ready(b: Bench) -> None:
+    """The wizard asks the deployment's own model, which the stand-in plays."""
+    b.defaults = dataclasses.replace(b.defaults, model=model())
+
+
+def worker(b: Bench, provider: Provider) -> Worker:
+    program = Wizard(gateway(b, provider).model, first_pause=0.01, longest_pause=0.02)
+    return Worker(b.dsn, b.policy, [program], [], poll=0.02, retry_pause=0.01)
+
+
+async def works(b: Bench, *forms: Any) -> Provider:
+    """A worker does what there is to do, and gets these answers."""
+    provider = Provider(forms=forms)
+    async with asyncio.timeout(20):
+        await worker(b, provider).run(until_idle=True)
+    return provider
+
+
+@case
+async def test_a_description_becomes_calls_that_build_the_agent(b: Bench):
+    ready(b)
+    async with serving(b) as web:
+        made = (await web.ask("blueprint.create", request_key="k", name="Bicycle shop"))["blueprint"]
+        run = await web.ask("wizard.from_description", request_key="w", blueprint=made, text=f" {TEXT} ")
+        provider = await works(b, form())
+        record = await web.ask("execution.inspect", **run)
+        assert record["state"] == "COMPLETED" and record["events"][0]["payload"]["text"] == TEXT
+        assert record["result"] == {
+            "calls": [
+                {
+                    "function": "blueprint.set_instructions",
+                    "arguments": {"blueprint": made, "text": JOB, "replaces": ""},
+                },
+                {
+                    "function": "blueprint.set_fields",
+                    "arguments": {
+                        "blueprint": made,
+                        "fields": [{"name": "Name", "type": "text", "required": True}, REACH],
+                        "replaces": [],
+                    },
+                },
+                {
+                    "function": "blueprint.add_tool",
+                    "arguments": {
+                        "blueprint": made, "tool": "send_email", "version": b.operation["version"], "at_most": 2,
+                        "label": "Your request", "replaces": None,
+                    },
+                },
+            ],
+            "cannot": CANNOT,
+            "missing": MISSING,
+        }  # fmt: skip
+        before = await web.ask("blueprint.open", blueprint=made)
+        assert (before["draft"]["instructions"], before["draft"]["tools"]) == ("", [])  # it only proposes
+
+        for _ in range(2):  # the second time, nothing more happens
+            for call in record["result"]["calls"]:
+                agent = await web.ask(call["function"], **call["arguments"])
+        draft = agent["draft"]
+        assert (draft["instructions"], [field["name"] for field in draft["fields"]]) == (
+            JOB,
+            ["Name", "Phone or email"],
+        )
+        [tool] = draft["tools"]
+        assert (tool["name"], tool["approver"], tool["fixed"]) == (
+            "send_email",
+            OWNER,
+            {},
+        )  # a person says where it goes
+
+        [asked] = provider.asked
+        words = json.dumps(asked, ensure_ascii=False)
+        assert TEXT in words and "send_email: Send one email to the company." in words and not asked.get("tools")
+        listed = (await web.ask("execution.list"))["executions"]
+        assert [each["id"] for each in listed] == [run["execution_id"]]  # it costs money, so it is on the record
+
+
+@case
+async def test_a_proposal_names_what_stood_in_the_draft(b: Bench):
+    ready(b)
+    f = factory(b)
+    made = (await lead_agent(f))["blueprint"]
+    run = await wizard.from_description(f, "w", made, TEXT)
+    await f.set_instructions(made, "Somebody wrote this meanwhile.")
+    await works(b, form())
+    calls = (await b.record(run["execution_id"]))["result"]["calls"]
+    assert [call["function"] for call in calls] == [
+        "blueprint.set_instructions",
+        "blueprint.set_fields",
+    ]  # it has the tool
+    assert [call["arguments"]["replaces"] for call in calls] == [ABOUT, [PHONE]]
+    async with refused("conflict", "not what you looked at") as no:
+        await f.set_instructions(made, JOB, replaces=ABOUT)
+    assert no.value.more["now"] == "Somebody wrote this meanwhile."
+
+
+@case
+async def test_the_model_gets_another_try_and_then_the_run_says_why(b: Bench):
+    ready(b)
+    f = factory(b)
+    made = (await f.create("k", "Bicycle shop"))["blueprint"]
+    many = [{"name": f"Detail {i}", "type": "text", "required": True, "hint": ""} for i in range(MOST + 1)]
+    chat, unknown = answer(say("What a nice shop!")), form(tools=["send_money"])
+    for key, forms, state in [
+        ("wrong twice", [chat, unknown, form()], "COMPLETED"),
+        ("busy", [error(529, "overloaded_error", "busy"), form()], "COMPLETED"),
+        ("always wrong", [form(fields=many), form(fields=[REACH, REACH]), form(about=" ")], "FAILED"),
+        ("not possible", [error(400, "invalid_request_error", "the prompt is wrong")], "FAILED"),
+    ]:
+        run = await wizard.from_description(f, key, made, TEXT)
+        provider = await works(b, *forms)
+        record = await b.record(run["execution_id"])
+        assert (record["state"], provider.forms) == (state, []), key
+        if state == "FAILED":
+            why = "no filled-in form" if key == "always wrong" else "the prompt is wrong"
+            assert why in record["result"]["reason"]
+
+
+@case
+async def test_a_proposal_comes_also_if_the_program_dies_while_the_model_writes(b: Bench):
+    ready(b)
+    f = factory(b)
+    run = await wizard.from_description(f, "w", (await f.create("k", "Bicycle shop"))["blueprint"], TEXT)
+
+    async def never(_: dict) -> httpx2.Response:
+        await asyncio.sleep(60)
+        raise AssertionError
+
+    dying = Provider(forms=[never])
+    work = asyncio.create_task(worker(b, dying).run())
+    async with asyncio.timeout(20):
+        while not dying.asked:
+            await asyncio.sleep(0.01)
+    work.cancel()
+    await asyncio.wait([work])
+    assert (await b.record(run["execution_id"]))["state"] == "RUNNING"
+    await works(b, form())
+    record = await b.record(run["execution_id"])
+    assert record["state"] == "COMPLETED" and record["result"]["cannot"] == CANNOT
+    assert record["model"]["calls"] == 2  # both are on the record, because the provider may charge for both
+
+
+@case
+async def test_a_repeated_request_finds_its_proposal_again(b: Bench):
+    f = factory(b)
+    made = (await f.create("k", "Bicycle shop"))["blueprint"]
+    other = (await f.create("o", "Another shop"))["blueprint"]
+    first = await wizard.from_description(f, "w", made, TEXT)
+    await f.set_instructions(made, "Work went on meanwhile.")
+    assert await wizard.from_description(f, "w", made, TEXT) == first
+    for blueprint, text in [(made, "We sell bicycles."), (other, TEXT)]:
+        async with refused("conflict", "already used"):
+            await wizard.from_description(f, "w", blueprint, text)
+    async with pool(b.dsn) as connections:
+
+        async def at_once() -> str:
+            async with connections.acquire() as db:
+                return (await wizard.from_description(factory(b, db), "w2", made, TEXT))["execution_id"]
+
+        assert len(set(await asyncio.gather(*(at_once() for _ in range(5))))) == 1
+    async with refused("invalid", "describe"):
+        await wizard.from_description(f, "w3", made, "  ")
+    async with refused("invalid", "at most"):
+        await wizard.from_description(f, "w3", made, "x" * (wizard.MAX_TEXT + 1))
+
+
+@case
+async def test_without_any_tools_the_wizard_knows_of_none(b: Bench):
+    ready(b)
+    f = factory(b)
+    f = dataclasses.replace(f, policy=dataclasses.replace(f.policy, operations={SCOPE: set()}))
+    made = (await f.create("k", "Bicycle shop"))["blueprint"]
+    run = await wizard.from_description(f, "w", made, TEXT)
+    provider = await works(b, form(tools=None))
+    calls = (await b.record(run["execution_id"]))["result"]["calls"]
+    assert [call["function"] for call in calls] == ["blueprint.set_instructions", "blueprint.set_fields"]
+    assert "send_email" not in json.dumps(provider.asked)
