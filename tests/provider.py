@@ -64,7 +64,7 @@ def say(text: str) -> dict:
     return {"type": "text", "text": text}
 
 
-def call(name: str, **arguments: Any) -> dict:
+def call(name: str, /, **arguments: Any) -> dict:
     return {"type": "tool_use", "id": f"toolu_{next(_numbers)}", "name": name, "input": arguments}
 
 

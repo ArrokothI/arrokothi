@@ -317,6 +317,7 @@ class Execution(BaseModel):
     id: str
     blueprint: str = Field(validation_alias="definition")
     principal: str
+    preview: bool = Field(description="If so, its actions are only simulated.")
     state: str
     held: str | None
     end_reason: str | None
@@ -444,7 +445,7 @@ async def set_aside(here: Here, ask: SetAside) -> Any:
 
 @function("execution.list", response_model=Executions)
 async def list_executions(here: Here, ask: ListExecutions = ListExecutions()) -> Any:  # noqa: B008
-    """List Executions by blueprint, state or time, newest first."""
+    """List Executions by blueprint, state or time, newest first. Previews are left out."""
     found = await inspection.executions(
         here.db, here.policy, here.caller.name, ask.limit,
         definition=ask.blueprint, state=ask.state, before=ask.before, unknown=ask.unknown, held=ask.held,
@@ -456,7 +457,7 @@ async def list_executions(here: Here, ask: ListExecutions = ListExecutions()) ->
 
 @function("approval.list", response_model=Approvals)
 async def list_approvals(here: Here, _: ListApprovals = ListApprovals()) -> Any:  # noqa: B008
-    """List the actions that wait for this person's decision, each with its exact request."""
+    """List the actions that wait for this person's decision, each with its exact request. Not those of a preview."""
     return {"approvals": await consent.waiting(here.db, here.policy, here.caller.name)}
 
 
@@ -566,15 +567,10 @@ async def _lost(_: Request, error: Any) -> JSONResponse:
     return problem(503, "no_answer", why)
 
 
-_ABOUT = """Every request is a POST with a JSON body and the header `Authorization: Bearer KEY`.
+ABOUT = """Every request is a POST with a JSON body and the header `Authorization: Bearer KEY`.
 
 An answer of 4xx means that nothing changed. No answer, or one of 5xx, means that nobody knows whether the request was
 accepted: send exactly the same request again. Its request key makes that safe."""
-
-
-def create_app(on: Deployment) -> FastAPI:
-    """The execution layer's functions. It has no lock of its own: put it behind the door."""
-    return build(on, router, title="ArrokothI execution layer", description=_ABOUT)
 
 
 def build(

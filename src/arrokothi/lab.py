@@ -63,6 +63,7 @@ from . import websites
 from .adapters.email import EmailAdapter
 from .agents.scripted import ScriptedLeadAgent
 from .errors import CallRefused, NoAnswer, Refused
+from .factory import blueprints, program
 from .gateway import spending
 from .gateway.prices import MODELS, PROVIDERS
 from .kernel import consent, effects, inspection, lifecycle, requests
@@ -86,10 +87,6 @@ You know nothing about the company, its prices or its opening hours. If the visi
 somebody calls them back.
 
 Write in the visitor's language. Write one to three short sentences, without headings or lists."""
-# At "low", Flash-Lite promised a call back in 3 of 12 conversations without writing the email. At "medium" it wrote
-# the email in 20 of 20 (2026-12-25). For Haiku, "medium" is the provider's own choice. We have not tried it.
-EFFORT = {"gemini-3.5-flash-lite": "medium", "claude-haiku-5-5": "medium"}
-
 AT_MOST = 2  # emails in one conversation: a value for this example. Every tool of a blueprint can have its own, or none
 
 # What this agent collects. Every blueprint can have fields of its own, or none.
@@ -147,10 +144,11 @@ class Lab:
                 "operations": [email | {"at_most": AT_MOST}],
                 "instructions": INSTRUCTIONS,
                 "fields": FIELDS if env("ARROKOTHI_FIELDS", "1") == "1" else [],
-                "model": {"name": self.model, "max_tokens": 4096, "effort": EFFORT.get(self.model, "low")},
+                "model": program.model(self.model),
                 "spending_cap_usd": env("ARROKOTHI_SPENDING_CAP", "0.50"),
             }
             self.definition = f"lead-chat@{fingerprint(self.blueprint)[:12]}"  # changed content is a new version
+        self.defaults = blueprints.Defaults(model=self.model or "gemini-3.5-flash-lite", approver=OWNER)
         self.policy = consent.Policy(
             name="lab/1",
             powers={
@@ -253,6 +251,7 @@ class Lab:
         await upgrade_tables(db)
         await websites.create_tables(db)
         await spending.create_tables(db)
+        await blueprints.create_tables(db)
         await effects.declare_operation(db, self.operation)
         await effects.declare_definition(db, self.definition, self.blueprint)
 

@@ -1,7 +1,7 @@
 """Acting on the outside world (docs/architecture/rules/effects.md).
 
 declare -> propose (in an accepted Outcome) -> a person's yes -> admit -> send -> settle.
-Nothing here sends anything. `admit` returns a send only to the worker that recorded it.
+Nothing here sends anything. `admit` returns a send only to the worker that recorded it, and never one of a preview.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
 from ..errors import Refused
-from ..values import accept, canonical, equal, fingerprint, misfit
+from ..values import accept, canonical, equal, example, fingerprint, misfit
 from . import consent
 from .consent import Policy
 from .store import Db, Row, as_id, check_key, lock, record, remember, stored_answer, value
@@ -26,6 +26,7 @@ ADMISSION_LOCK = (0x41524B, 1)  # one worker at a time holds it, for as long as 
 MAX_RETRY_PAUSE = 300  # seconds
 
 CLOSED = ("refused", "denied", "withdrawn", "cancelled")  # closed with no action attempt, ever
+SIMULATED = "simulated"  # in the place of an adapter, for the actions of a preview
 _CERTAINTIES = ("success", "failure", "unknown", "not started")
 
 # ------------------------------------------------------------- declaring an operation
@@ -65,48 +66,60 @@ def _check_schema(schema: Any, where: str) -> None:
         _check_schema(schema["items"], f"{where}[]")
 
 
-async def _declare(db: Db, table: str, where: str, names: tuple[str, ...], content: str) -> None:
-    columns = "name, version, contract" if table == "operation" else "id, content"
-    marks = ", ".join(f"${i + 1}" for i in range(len(names) + 1))
-    await db.execute(f"insert into {table} ({columns}) values ({marks}) on conflict do nothing", *names, content)
-    column = columns.rsplit(", ", 1)[1]
-    if await db.fetchval(f"select {column} from {table} where {where}", *names) != content:
-        raise Refused("conflict", f"{'@'.join(names)} is already declared with different content")
-
-
 async def declare_operation(db: Db, contract: Mapping[str, Any]) -> None:
     contract = accept(dict(contract))  # type: ignore[assignment]
     if set(contract) != set(_CONTRACT) or any(type(contract[k]) is not t for k, t in _CONTRACT.items()):
         raise Refused("invalid", f"a contract has exactly these fields: {', '.join(_CONTRACT)}")
     _check_schema(contract["input"], "input")
     _check_schema(contract["output"], "output")
-    names = (contract["name"], contract["version"])
-    await _declare(db, "operation", "name = $1 and version = $2", names, canonical(contract))
+    names, text = (contract["name"], contract["version"]), canonical(contract)
+    await db.execute("insert into operation values ($1, $2, $3) on conflict do nothing", *names, text)
+    if await db.fetchval("select contract from operation where name = $1 and version = $2", *names) != text:
+        raise Refused("conflict", f"{'@'.join(names)} is already declared with different content")
 
 
-async def declare_definition(db: Db, name: str, content: Mapping[str, Any]) -> None:
-    """Store one blueprint version: its program, and its operations.
+def check_use(use: Mapping[str, Any]) -> None:
+    """Refuse what is not a blueprint's use of an operation.
 
-    For each operation it can fix arguments, name the approver, limit how often one Execution may use it, and give a
-    label under which a visitor sees the action.
+    It can fix arguments, name the approver, limit how often one Execution may use the operation, and give a label
+    under which a visitor sees the action.
+    """
+    if not {"name", "version"} <= set(use) <= {"name", "version", "fixed", "approver", "at_most", "label"}:
+        raise Refused("invalid", "an operation is given by name, version, fixed, approver, at_most and label")
+    if "at_most" in use and not (type(use["at_most"]) is int and use["at_most"] > 0):
+        raise Refused("invalid", "a limit on how often is a whole number from 1")
+    if "label" in use and not (isinstance(use["label"], str) and 0 < len(use["label"]) <= 100):
+        raise Refused("invalid", "a label for visitors is a text of 1 to 100 characters")
+    if use.get("approver") == consent.VISITOR and "label" not in use:
+        raise Refused("invalid", "what a visitor decides needs a label, or the visitor does not see it")
+
+
+async def declare_definition(db: Db, name: str, content: Mapping[str, Any], *, published: bool = True) -> None:
+    """Store one blueprint version, with its program and how it uses each operation. It never changes.
+
+    With `published` false, it is the copy of a draft. Only previews can run it, until somebody publishes it.
     """
     content = accept(dict(content))  # type: ignore[assignment]
     if not isinstance(content.get("runtime_contract"), str) or not isinstance(content.get("operations"), list):
         raise Refused("invalid", "a Definition names its runtime_contract and its operations")
     for use in content["operations"]:
-        if not {"name", "version"} <= set(use) <= {"name", "version", "fixed", "approver", "at_most", "label"}:
-            raise Refused("invalid", "an operation is given by name, version, fixed, approver, at_most and label")
-        if "at_most" in use and not (type(use["at_most"]) is int and use["at_most"] > 0):
-            raise Refused("invalid", "a limit on how often is a whole number from 1")
-        if "label" in use and not (isinstance(use["label"], str) and 0 < len(use["label"]) <= 100):
-            raise Refused("invalid", "a label for visitors is a text of 1 to 100 characters")
-        if use.get("approver") == consent.VISITOR and "label" not in use:
-            raise Refused("invalid", "what a visitor decides needs a label, or the visitor does not see it")
+        check_use(use)
         if not await db.fetchval(
             "select true from operation where name = $1 and version = $2", use["name"], use["version"]
         ):
             raise Refused("invalid", f"no operation {use['name']}@{use['version']}")
-    await _declare(db, "definition", "id = $1", (name,), canonical(content))
+    text = canonical(content)
+    await db.execute("insert into definition values ($1, $2, $3) on conflict do nothing", name, text, published)
+    if await db.fetchval("select content from definition where id = $1", name) != text:
+        raise Refused("conflict", f"{name} is already declared with different content")
+    if published:
+        await db.execute("update definition set published = true where id = $1 and not published", name)
+
+
+async def contracts(db: Db, operations: Collection[str]) -> list[dict[str, Any]]:
+    """The contracts of declared operations, each named as "name@version"."""
+    query = "select contract from operation where name || '@' || version = any($1) order by name, version"
+    return [json.loads(row["contract"]) for row in await db.fetch(query, list(operations))]
 
 
 # ------------------------------------------------------------------ checking a request
@@ -140,7 +153,7 @@ async def _examine(
         )  # fmt: skip
         if others >= use["at_most"]:
             raise Refused("invalid", f"{name} has a limit of {use['at_most']} in one Execution")
-    approver = consent.whose_yes(policy, execution["scope"], f"{name}@{version}", use.get("approver"))
+    approver = consent.whose_yes(policy, execution, f"{name}@{version}", use.get("approver"))
     return contract, approver
 
 
@@ -217,15 +230,17 @@ async def _holds_lock(db: Db) -> bool:
 
 # A first attempt, another one if no earlier one was ever started, or a retry that the service itself promises
 # to treat as the same request. $4 is how much of that promise's time must be left for the retry to arrive.
+# An action of a preview needs no adapter.
 _DUE = (
     "select a.id, a.execution from action a join operation o on o.name = a.operation and o.version = a.version "
+    "join execution e on e.id = a.execution "
     "left join lateral (select count(*) n, min(admitted_at) first, max(admitted_at) last, "
     "  bool_or(certainty = 'may have run') busy from action_attempt t where t.action = a.id) t on true "
     "where a.disposition = 'open' and not a.disputed and (a.certainty = 'no attempt' or ("
     "  a.certainty = 'unknown' and not t.busy "
     "  and now() < t.first + make_interval(secs => (o.contract::json ->> 'same_key_once_for')::int - $4::float8))) "
     "and (t.n = 0 or now() >= t.last + make_interval(secs => least($1 * 2 ^ (t.n - 1), $2))) "
-    "and (o.contract::json ->> 'adapter') || ':' || (o.contract::json ->> 'account') = any($3) "
+    "and (e.preview or (o.contract::json ->> 'adapter') || ':' || (o.contract::json ->> 'account') = any($3)) "
     "order by a.position limit 1"
 )
 
@@ -239,7 +254,8 @@ async def admit(
     `margin` is the longest a send may take to start and to be answered, in seconds. A service that treats
     repeats as one request does so only for a time, and no retry is admitted with less than this left of it.
 
-    Returns what to send, "closed" or "held" if the action may not go, or None if nothing is due.
+    Returns what to send, "closed" or "held" if the action may not go, "simulated" for one of a preview, or None if
+    nothing is due.
     """
     async with db.transaction():
         if not await _holds_lock(db):
@@ -284,13 +300,22 @@ async def admit(
         await db.execute(
             "insert into action_attempt (id, action, worker, adapter, account, payload, permitted_by) "
             "values ($1, $2, $3, $4, $5, $6, $7)",
-            attempt, action["id"], worker, contract["adapter"], contract["account"], action["arguments"],
+            attempt, action["id"], worker, SIMULATED if execution["preview"] else contract["adapter"],
+            contract["account"], action["arguments"],
             canonical({"policy": policy.name, "consent": str(decision) if decision else None}),
         )  # fmt: skip
         await db.execute(
             "update action set certainty = 'may have run' where id = $1 and certainty = 'no attempt'", action["id"]
         )
         await record(db, execution["id"], "attempt admitted", action=str(action["id"]), attempt=str(attempt))
+        if execution["preview"]:  # its answer comes here and now, so there is nothing that anybody could send
+            row = await db.fetchrow("select * from action_attempt where id = $1", attempt)
+            assert row is not None
+            evidence = Evidence("success", example(contract["output"]), "simulated in a preview, so nothing was sent")
+            await _accept_evidence(
+                db, execution, row, contract, key=SIMULATED, reporter="simulation", evidence=evidence
+            )  # fmt: skip
+            return SIMULATED
         return Send(
             attempt,
             action["id"],

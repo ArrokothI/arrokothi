@@ -55,6 +55,11 @@ def everywhere(policy: Policy, caller: str, power: str) -> list[str]:
     return [scope for scope, powers in policy.powers.items() if power in powers.get(caller, ())]
 
 
+def approvers(policy: Policy, scope: str) -> list[str]:
+    """Whom a blueprint may name to say yes in this scope."""
+    return sorted(caller for caller, powers in policy.powers.get(scope, {}).items() if "decide" in powers)
+
+
 def reach(policy: Policy, caller: str, execution: Row | None, power: str) -> Row:
     """The Execution, if this caller may do this to it. A hidden one looks like one that does not exist."""
     if execution is None or not policy.powers.get(execution["scope"], {}).get(role(caller)):
@@ -68,17 +73,19 @@ def reach(policy: Policy, caller: str, execution: Row | None, power: str) -> Row
 # ------------------------------------------------------------ one concrete request
 
 
-def whose_yes(policy: Policy, scope: str, operation: str, wanted: str | None) -> str | None:
+def whose_yes(policy: Policy, execution: Mapping[str, Any] | Row, operation: str, wanted: str | None) -> str | None:
     """Check one operation against current policy. Returns whose yes it needs, or None.
 
-    `wanted` is the approver the blueprint names. Policy can ask for more, never for less.
+    `wanted` is the approver the blueprint names. Policy can ask for more, never for less. In a preview, whoever runs
+    it says yes in that person's place, because nothing is sent.
     """
-    if operation not in policy.operations.get(scope, ()):
+    if operation not in policy.operations.get(execution["scope"], ()):
         raise Refused("not_allowed", f"current policy does not allow {operation}")
     required = policy.approvers.get(operation)
     if required and wanted and required != wanted:
         raise Refused("not_allowed", f"{operation} needs a yes from two people, which is not supported")
-    return required or wanted
+    approver = required or wanted
+    return role(execution["principal"]) if approver and execution["preview"] else approver
 
 
 def used(program: str, operation: str, version: str) -> dict[str, Any] | None:
@@ -87,12 +94,12 @@ def used(program: str, operation: str, version: str) -> dict[str, Any] | None:
     return next((use for use in uses if (use["name"], use["version"]) == (operation, version)), None)
 
 
-def whose_turn(policy: Policy, scope: str, program: str, action: Row) -> str | None:
+def whose_turn(policy: Policy, execution: Mapping[str, Any] | Row, program: str, action: Row) -> str | None:
     """Who decides this action now. While it waits, that follows current policy, which may have changed."""
     if action["disposition"] == "waiting for approval":
         use = used(program, action["operation"], action["version"]) or {}
         try:
-            now = whose_yes(policy, scope, f"{action['operation']}@{action['version']}", use.get("approver"))
+            now = whose_yes(policy, execution, f"{action['operation']}@{action['version']}", use.get("approver"))
         except Refused:
             now = None  # admission will say why it may not go
         return now or action["approver"]
@@ -102,8 +109,8 @@ def whose_turn(policy: Policy, scope: str, program: str, action: Row) -> str | N
 def exact_request(
     execution: Mapping[str, Any] | Row, action: uuid.UUID, contract: Mapping[str, Any], arguments: Any
 ) -> dict:
-    """Everything a yes binds to, and everything the approver is shown."""
-    return {
+    """Everything a yes binds to, and everything the approver is shown. A yes in a preview says so, too."""
+    return ({"simulated": True} if execution["preview"] else {}) | {
         "execution_id": str(execution["id"]),
         "principal": execution["principal"],
         "action_id": str(action),
@@ -138,18 +145,21 @@ def shown(action: Row, program: str, contract: str, execution: Mapping[str, Any]
 
 
 async def waiting(db: Db, policy: Policy, caller: str) -> list[dict]:
-    """The actions that wait for this caller's decision, each with its exact request. Not for a visitor's token."""
+    """The actions that wait for this caller's decision, each with its exact request. Not for a visitor's token.
+
+    Those of a preview are left out. Whoever runs it decides them there.
+    """
     rows = await db.fetch(
-        "select a.*, e.scope, e.principal, o.contract, d.content from action a "
+        "select a.*, e.scope, e.principal, e.preview, o.contract, d.content from action a "
         "join execution e on e.id = a.execution join definition d on d.id = e.definition "
         "join operation o on o.name = a.operation and o.version = a.version "
-        "where a.disposition = 'waiting for approval' and e.scope = any($1) order by a.position",
+        "where a.disposition = 'waiting for approval' and e.scope = any($1) and not e.preview order by a.position",
         everywhere(policy, caller, "decide"),
     )
     return [
-        shown(row, row["content"], row["contract"], {"id": row["execution"], "principal": row["principal"]})
+        shown(row, row["content"], row["contract"], {**row, "id": row["execution"]})
         for row in rows
-        if whose_turn(policy, row["scope"], row["content"], row) == caller
+        if whose_turn(policy, row, row["content"], row) == caller
     ]
 
 
@@ -170,7 +180,7 @@ async def decide(
             raise Refused("ended", f"this action was refused: {action['reason']}")
         program = await value(db, "select content from definition where id = $1", execution["definition"])
         approver = role(caller)  # a visitor: of this Execution, or `reach` would have refused
-        if whose_turn(policy, execution["scope"], program, action) != approver:
+        if whose_turn(policy, execution, program, action) != approver:
             raise Refused("not_allowed", "this action is not yours to decide")
         first = await db.fetchrow("select * from consent where action = $1", action["id"])
         if first is None:

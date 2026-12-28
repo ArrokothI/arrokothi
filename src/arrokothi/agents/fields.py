@@ -104,9 +104,9 @@ class Form:
         self.due = False
 
     def complete(self) -> bool:
-        """Whether everything is known that the blueprint calls required."""
+        """Whether everything is known that the blueprint calls required. Never if it requires nothing."""
         needed = [field["name"] for field in self.fields if field["required"]]
-        return bool(self.known) and not self.due and all(name in self.known for name in needed)
+        return bool(needed) and not self.due and all(name in self.known for name in needed)
 
     def news(self) -> list[dict[str, Any]] | None:
         """Every field in the blueprint's order, null if it is not known. None if nothing changed."""

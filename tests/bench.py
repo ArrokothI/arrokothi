@@ -80,6 +80,26 @@ class Bench(Lab):
         return await self.show(self.db, execution)
 
 
+class Breaks:
+    """A connection that is gone before one of its statements."""
+
+    def __init__(self, db: Any, after: int) -> None:
+        self.db, self.left = db, after
+
+    def __getattr__(self, name: str) -> Any:
+        found = getattr(self.db, name)
+        if name not in ("execute", "fetch", "fetchrow", "fetchval"):
+            return found
+
+        async def statement(*given: Any) -> Any:
+            if self.left == 0:
+                raise ConnectionError("gone")
+            self.left -= 1
+            return await found(*given)
+
+        return statement
+
+
 @asynccontextmanager
 async def refused(code: str, text: str = ""):
     with pytest.raises(Refused) as caught:

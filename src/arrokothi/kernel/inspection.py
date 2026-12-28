@@ -79,7 +79,7 @@ async def inspect(db: Db, policy: Policy, caller: str, execution_id: str) -> dic
                         action, "id", "position", "created_at", "activation", "proposal_key", "operation", "version",
                         "request_hash", "disposition", "reason", "certainty", "disputed", "responsible",
                     ),
-                    "approver": whose_turn(policy, execution["scope"], program, action),
+                    "approver": whose_turn(policy, execution, program, action),
                     "arguments": _json(action["arguments"]),
                     "consent": said and _plain(said, "approver", "approved", "request_hash", "decided_at"),
                     "attempts": [_plain(t, "id", "certainty", "admitted_at") for t in tries],
@@ -96,7 +96,7 @@ async def inspect(db: Db, policy: Policy, caller: str, execution_id: str) -> dic
         emissions = await db.fetch("select * from emission where execution = $1 order by position", here)
         history = await db.fetch("select * from history where execution = $1 order by position", here)
         return {
-            **_plain(execution, "id", "scope", "principal", "definition", "runtime_contract", "state",
+            **_plain(execution, "id", "scope", "principal", "preview", "definition", "runtime_contract", "state",
                      "progress_revision", "deadline_at", "held", "end_reason"),
             "result": _json(execution["result"]),
             "permitted_next": ["cancel"] if execution["held"] else [],
@@ -134,7 +134,7 @@ async def follow(db: Db, policy: Policy, caller: str, execution_id: str, after: 
         now = {
             # Every decision writes to the history, so this changes with each one.
             "position": await value(db, "select max(position) from history where execution = $1", here),
-            **_plain(execution, "state", "held", "end_reason"),
+            **_plain(execution, "state", "held", "end_reason", "preview"),
             "waits_for": _waits_for(execution, wait),
             "actions": [_brief(action) for action in actions],
         }
@@ -167,7 +167,7 @@ async def for_visitor(db: Db, policy: Policy, caller: str, execution_id: str, af
             label = (used(program, action["operation"], action["version"]) or {}).get("label")
             if label is None:
                 continue
-            mine = whose_turn(policy, execution["scope"], program, action) == role(caller)
+            mine = whose_turn(policy, execution, program, action) == role(caller)
             asked = None
             if mine and action["disposition"] == "waiting for approval":
                 contract = await value(
@@ -194,7 +194,7 @@ async def executions(
 
     `before` goes on after an earlier list. `unknown` keeps those with an action whose result a person may have to
     find out, `held` those that go no further. `undelivered` keeps those with fields that no action is known to have
-    passed on, and that no person has set aside.
+    passed on, and that no person has set aside. Previews are left out, because nobody has to look after them.
     """
     only = (  # only in the question when it is asked, or Postgres looks through all rows for it
         "and not exists (select 1 from action a where a.execution = e.id and a.certainty = 'success') "
@@ -205,7 +205,7 @@ async def executions(
         "select e.*, (select payload from event where execution = e.id order by position limit 1) first_input, "
         "f.position fields_position, f.accepted_at fields_accepted_at, f.payload fields, f.set_aside "
         "from ("  # first which ones, and only then the fields of these
-        "  select * from execution e where scope = any($1) and ($3::text is null or definition = $3) "
+        "  select * from execution e where scope = any($1) and not preview and ($3::text is null or definition = $3) "
         "  and ($4::text is null or state = $4) and ($5::timestamptz is null or created_at < $5) "
         "  and (not $6 or exists (select 1 from action a where a.execution = e.id and a.certainty = 'unknown' "
         "    and a.responsible = 'execution')) and (not $7 or held is not null) "

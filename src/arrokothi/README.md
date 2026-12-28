@@ -1,6 +1,6 @@
 # The execution layer, version 1
 
-The code behind [the rules](../../docs/architecture/rules/). So far it runs story S1 from the [roadmap](../../docs/plan/roadmap.md): a visitor leaves a lead, the business owner says yes to one exact email, and it is sent at most once, also when the program is killed at any moment. The agent in this story follows a script, or uses a real model.
+The code behind [the rules](../../docs/architecture/rules/). So far it runs story S1 from the [roadmap](../../docs/plan/roadmap.md): a visitor leaves a lead, the business owner says yes to one exact email, and it is sent at most once, also when the program is killed at any moment. The agent in this story follows a script, or uses a real model. Other agents can be [built as data](#building-an-agent-without-code), without a line of code.
 
 ## Try it
 
@@ -88,7 +88,7 @@ A Postgres can be set to confirm a change before it is on the disk. The program 
 
 ## The web service
 
-`arrokothi serve` runs the worker and the web service in one process, for this computer only. It offers the nine functions of the [catalog](../../docs/architecture/rules/catalog.md#execution-layer-level-2), and `execution.set_aside`, which the catalog does not have yet ([question 16](QUESTIONS.md)). A function's route is its name:
+`arrokothi serve` runs the worker and the web service in one process, for this computer only. It offers the nine functions of the execution layer's [catalog](../../docs/architecture/rules/catalog.md#execution-layer-level-2), those that [build an agent](#building-an-agent-without-code), and a few that the catalog does not have yet ([questions 15 to 20](QUESTIONS.md)). A function's route is its name:
 
 ```bash
 curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.config/arrokothi/sign-in.key)" -H "Content-Type: application/json" -d '{"limit": 5}'
@@ -102,6 +102,21 @@ curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.
 - **Live updates.** `execution.stream` answers with server-sent events. `output` is one accepted output, and `progress` is where the Execution stands after a decision. The `id` of each is its position. After a lost connection, ask again with `after` set to the last id. `refused` ends the stream when the caller may no longer read.
 
 `--port` names another port. The [page](../../web/page.ts) uses only these functions, and decides nothing itself. The demo adds three routes of its own: `GET /lab/about` names the blueprint that a new chat runs, `GET /lab/emails` lists what the test email service really sent, and `POST /lab/lose` makes it lose its next answer.
+
+## Building an agent without code
+
+An agent can be data: a text from the company, the details to collect, the tools with their limits, a model and a spending cap. The factory's [functions](../../docs/architecture/rules/catalog.md#factory-building-blueprints-level-3) make and change it. They have no page yet, so call them like the others:
+
+1. `blueprint.create` makes an empty **draft**. `workspace.inspect` shows what there is to choose from. `blueprint.set_instructions`, `set_opening`, `set_model`, `set_spending_cap`, `set_fields`, `add_tool` and `remove_tool` each change one part of the draft.
+2. `blueprint.validate` says what stops the draft from running. `blueprint.card` says in plain words what the agent may do, and what is different from the version before. Nobody writes these lines. They are made from the limits that the Kernel and the gateway enforce.
+3. `test.chat` begins a **preview**: a conversation in which every action is only simulated. Go on with `execution.send_input`, look with `execution.inspect`, and say yes or no with `approval.decide`, also in the visitor's place. The model is real, so a preview costs what a conversation costs.
+4. `blueprint.publish` freezes the draft as a **version**, which never changes. `execution.create` runs it. Before that, only previews can.
+
+Each answer about a draft has a `hash` of what the agent would be now. A preview and a publish name the hash that you saw. If somebody has changed the draft since, both refuse. So what you tried is what gets published.
+
+The builder's text is only one part of what the model is told. [factory/program.py](factory/program.py) adds what every agent has to hear: which details to ask for, when to call a tool, and that it can promise nothing else. A version contains all of this. The agent loop only explains to the model how its requests work.
+
+A new outside service needs a developer once: a contract, which says what the tool takes and returns, and an adapter, which holds the key and sends. The rest of the program does not change. `tests/test_factory.py` does this with an appointment book.
 
 ## The chat on a website
 
@@ -183,6 +198,11 @@ After a change of a web service, `npm run types` makes the pages' types again. `
 | [agents/scripted.py](agents/scripted.py) | The lead agent, with fixed rules instead of a model |
 | [agents/loop.py](agents/loop.py) | The agent with a model, run by Pydantic AI. A tool call sends nothing: it records a request, which leaves in the Outcome |
 | [agents/fields.py](agents/fields.py) | The form that saves what an agent collects |
+| [agents/estimate.py](agents/estimate.py) | About how many messages a spending cap covers |
+| [factory/blueprints.py](factory/blueprints.py), [factory/factory.sql](factory/factory.sql) | Agents as data: drafts, versions and previews |
+| [factory/program.py](factory/program.py) | What a draft becomes: the file that the execution layer runs |
+| [factory/card.py](factory/card.py) | What a version may do, in plain words |
+| [service/building.py](service/building.py) | The factory's functions over HTTP, and the owner's whole web service |
 | [gateway/spending.py](gateway/spending.py) | The spending cap of an Execution, and a website's money for the day |
 | [gateway/prices.py](gateway/prices.py) | The price list: every model that may be called |
 | [gateway/base.py](gateway/base.py) | The way out to a provider: charge, add the key, send, correct the charge |
@@ -252,6 +272,14 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 - One worker runs at most 16 Activations and 64 calls to the email service at the same time. Further ones wait their turn.
 - The mailbox holds 100 inputs, an Activation gets at most 16 Events, and one JSON value may take 256 KiB (4 MiB for progress). These numbers are first choices.
 
+Building an agent:
+
+- There is no form for it yet, and `arrokothi website add` still puts only the lead agent on a website. Saved tests, documents to answer from, skills, tools of MCP servers and guardrails are in the catalog, but not here yet.
+- In a preview, an action that you approve always succeeds, with the simplest answer that fits. You cannot try a failure yet, and a preview cannot send for real.
+- A program from before 2026-12-28 does not know previews. If it still runs on the same database, it can send what a preview only wanted to simulate. Stop it before you start the new one.
+- The words that every agent hears were tried with a real model in the lead agent, and in a trial of the form on 2026-12-28. Some of them have changed since, and need another trial. They assume that a tool passes the visitor's details on to the company, as an email does.
+- When a service refuses something, the agent hears that it was not done, but not why ([question 22](QUESTIONS.md)).
+
 With a real model:
 
 - Claude and Gemini are the only providers so far. The agent and the spending cap do not depend on them. Another provider needs a module of its own in `gateway/`, and its prices in the price list.
@@ -263,7 +291,8 @@ With a real model:
 - An answer waits up to five seconds for the details. If they take longer, the answer leaves, the chat says that the assistant is still writing, and the visitor's next message is read after them. If somebody ends the conversation in those moments, the details of the last message are not saved.
 - The second call counts against the spending cap too. When it no longer fits, the details stay as they were, and the answer may still fit.
 - A small model sometimes requests the same email twice. It is told so, and can take one back. If it does not, both wait for the owner.
-- A conversation whose model does not answer keeps one of the worker's 16 places until it does. `arrokothi list` shows the reason.
+- A conversation whose model does not answer keeps one of the worker's 16 places until it does. `arrokothi list` shows the reason. The visitor only reads that the assistant is writing ([question 24](QUESTIONS.md)).
+- A model that works out a number can get it wrong, and nothing checks it ([question 23](QUESTIONS.md)).
 - An answer that comes out garbled, such as a broken tool call, is asked for again, at most three times in a row. Then the conversation ends as `FAILED`.
 - Nothing is streamed. An answer appears when it is complete, and can have at most 21,333 tokens. One that reaches its limit is shown as far as it got.
 - If the provider declines a request for safety reasons, the conversation ends as `FAILED`, and nothing of the answer is shown. The gateway does not try another model. The same happens if something else answers in the provider's place, such as the login page of a hotel's network.

@@ -30,8 +30,7 @@ from .errors import Refused
 from .kernel.consent import POWERS, Policy
 from .kernel.store import pool
 from .lab import HOME, OWNER, SCOPE, Lab
-from .service import files, visitors
-from .service.api import Deployment, create_app
+from .service import api, building, files, visitors
 from .service.door import Caller, behind_door, key_in
 
 VISITORS_PORT = 8001
@@ -42,7 +41,7 @@ _SETTINGS: dict[str, Any] = {
 
 
 class Server(uvicorn.Server):
-    def __init__(self, config: uvicorn.Config, on: Deployment) -> None:
+    def __init__(self, config: uvicorn.Config, on: api.Deployment) -> None:
         super().__init__(config)
         self.on = on
 
@@ -155,8 +154,8 @@ def for_page(lab: Lab) -> Policy:
 
 def web(lab: Lab, connections: asyncpg.Pool, key: str, emails: EmailStandIn | None = None) -> Server:
     """The whole web service: the functions, the page, what the demo adds, and the door in front of it all."""
-    on = Deployment(connections, lab.policy)
-    app, extra = create_app(on), APIRouter()
+    on = building.Deployment(connections, lab.policy, defaults=lab.defaults)
+    app, extra = building.create_app(on), APIRouter()
     open_paths = [files.add(extra, name) for name in files.FOR_OWNER]  # they hold no secret, so they need no key
     _about(extra, lab, emails)
     app.include_router(extra)

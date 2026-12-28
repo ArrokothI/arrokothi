@@ -11,9 +11,10 @@ create table operation (            -- a declared contract; never changes
   primary key (name, version)
 );
 
-create table definition (           -- a blueprint version; never changes
+create table definition (           -- a blueprint version, or the copy of a draft that a preview runs
   id text primary key,
-  content text not null
+  content text not null,            -- never changes
+  published boolean not null default true  -- a draft's copy only runs in previews, until it is published
 );
 
 create table request (              -- the stored answer of every accepted request
@@ -37,6 +38,7 @@ create table execution (
   progress_revision int not null default 0,
   wait uuid,                        -- the live wait while WAITING; the wait that just ended while READY
   deadline_at timestamptz,
+  preview boolean not null default false,  -- from its creation on, for good: its actions are only simulated
   held text,                        -- why a RUNNING Execution goes no further
   result text,                      -- of complete, or the error of fail
   end_reason text,

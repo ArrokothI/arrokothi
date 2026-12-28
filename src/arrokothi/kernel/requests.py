@@ -26,13 +26,14 @@ def _kind(kind: Any) -> str:
 async def create(
     db: Db, policy: Policy, caller: str, *, key: str, scope: str, definition: str, payload: Any,
     kind: str = "message", principal: str | None = None, deadline: datetime | timedelta | None = None,
-    deployed: bool = False, check: Callable[[Db], Awaitable[None]] | None = None,
+    deployed: bool = False, preview: bool = False, check: Callable[[Db], Awaitable[None]] | None = None,
 ) -> dict:  # fmt: skip
     """Create one Execution. The same request under the same key returns the same one.
 
     A deadline is a point in time, or a time counted from now. A repeat does not start the count again.
     With `deployed`, the caller's publishable key chose the Definition, and not the request. So a repeat gets its answer
     although a newer version was deployed meanwhile. `check` may refuse a new request, but never a repeat.
+    A `preview` stays one for good: nothing that it asks for is sent, and whoever created it decides for everybody.
     """
     check_scope(policy, caller, scope, "create")
     check_key(key)
@@ -41,6 +42,8 @@ async def create(
         content["definition"] = definition
     if principal is not None:
         content["principal"] = principal
+    if preview:
+        content["preview"] = True
     if isinstance(deadline, timedelta):
         content["deadline_after"] = deadline.total_seconds()
         deadline = datetime.now(UTC) + deadline
@@ -59,13 +62,16 @@ async def create(
         # Two equal requests at the same moment: the second waits here for the first, then finds its answer.
         if not await remember(db, caller, target, key, content, answer):
             return await stored_answer(db, caller, target, key, content)  # type: ignore[return-value]
-        program = await db.fetchval("select content from definition where id = $1", definition)
+        program = await db.fetchrow("select content, published from definition where id = $1", definition)
         if program is None:
             raise Refused("invalid", f"no Definition {definition}")
+        if not (preview or program["published"]):
+            raise Refused("invalid", "this is the copy of a draft, which only runs in a preview. Publish it first")
+        contract = json.loads(program["content"])["runtime_contract"]
         execution = await db.fetchrow(
-            "insert into execution (id, scope, principal, definition, runtime_contract, state, deadline_at) "
-            "values ($1, $2, $3, $4, $5, 'READY', $6) returning *",
-            new, scope, principal or caller, definition, json.loads(program)["runtime_contract"], deadline,
+            "insert into execution (id, scope, principal, definition, runtime_contract, state, deadline_at, preview) "
+            "values ($1, $2, $3, $4, $5, 'READY', $6, $7) returning *",
+            new, scope, principal or caller, definition, contract, deadline, preview,
         )  # fmt: skip
         assert execution is not None
         await add_event(db, execution, source="input", kind=kind, payload=payload, provenance="creation")

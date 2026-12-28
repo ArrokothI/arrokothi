@@ -94,10 +94,18 @@ async def upgrade_tables(db: Db) -> None:
 
     One from before 2026-12-25 gets the one order of everything accepted. Until then each table had its own. Its rows
     keep their numbers, because progress and batches name them. So the page may show what an older conversation held
-    until now in the wrong order.
+    until now in the wrong order. One from before 2026-12-28 has no previews yet.
     """
     tables = ("action", "action_attempt", "event", "emission", "evidence", "history")
+    added = {
+        "execution": ("preview", "boolean not null default false"),
+        "definition": ("published", "boolean not null default true"),
+    }
+    there = "select true from pg_attribute where attrelid = $1::regclass and attname = $2"
     async with db.transaction():
+        for table, (column, kind) in added.items():
+            if not await db.fetchval(there, table, column):
+                await db.execute(f"alter table {table} add column {column} {kind}")
         if await db.fetchval("select to_regclass('emission_execution')") is None:
             await db.execute("create index emission_execution on emission (execution, position)")
         if await db.fetchval("select to_regclass('accepted')") is not None:

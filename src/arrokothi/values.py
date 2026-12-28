@@ -130,6 +130,30 @@ def fingerprint(value: Any) -> str:
     return hashlib.sha256(canonical(value).encode("utf-8")).hexdigest()
 
 
+def example(schema: Any) -> Value:
+    """A simple value for a schema, in place of an answer that nobody gave. Of a list of choices, it is the first.
+
+    It never fails. If the schema asks for more than its type and its limits, the value may not fit.
+    """
+    if not isinstance(schema, Mapping):  # true and false are schemas, too
+        return None
+    if "const" in schema or schema.get("enum"):
+        return schema["const"] if "const" in schema else schema["enum"][0]
+    kind = schema.get("type", "object" if "properties" in schema else "null")
+    match kind if isinstance(kind, str) else kind[0]:
+        case "object":
+            return {name: example(schema.get("properties", {}).get(name, {})) for name in schema.get("required", [])}
+        case "array":
+            return [example(schema.get("items", {})) for _ in range(schema.get("minItems", 0))]
+        case "string":
+            return "simulated".ljust(schema.get("minLength", 0), ".")[: schema.get("maxLength")]
+        case "boolean":
+            return True
+        case "number" | "integer":
+            return min(max(0, schema.get("minimum", 0)), schema.get("maximum", math.inf))
+    return None
+
+
 def misfit(schema: Mapping[str, Any], value: Any) -> str | None:
     """The first way in which a value does not fit its schema, or None."""
     error = next(iter(Draft202012Validator(schema).iter_errors(value)), None)

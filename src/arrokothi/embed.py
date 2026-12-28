@@ -18,17 +18,16 @@ import asyncio
 import html
 import json
 import os
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from typing import Any
 
 from . import websites
-from .agents import fields
+from .agents.estimate import messages, one_message
 from .errors import Refused
 from .gateway import spending
-from .gateway.prices import MODELS, PROVIDERS
-from .gateway.spending import DOLLAR, dollars
+from .gateway.spending import DOLLAR, dollars, money
 from .kernel import consent, effects
 from .kernel.store import Db
 from .lab import OWNER, SCOPE, Lab
@@ -36,26 +35,10 @@ from .values import fingerprint
 
 LABEL = "Your message to the company"
 
-# An ordinary conversation of the lead agent, measured on 2026-12-25: a request has 3 to 6 thousand bytes, which the
-# gateway counts as so many tokens before it knows better. In the end it has about 1,500 tokens. The answer has 150, or
-# 300 when the model thinks more.
-_REQUEST, _REAL_REQUEST, _REAL_ANSWER, _MESSAGES = 7000, 1500, {"low": 150, "medium": 300}, 6
-# Beside each answer, a call saves the details. With Gemini 3.5 Flash-Lite it had about 2,000 bytes on 2026-12-28, which
-# were 300 tokens, and an answer of 35. These numbers leave room for longer conversations, and for models that think.
-_FORM, _REAL_FORM, _REAL_FORM_ANSWER = 4000, 500, 100
+_MESSAGES = 6  # in a short conversation
 _FEW = 10
 
 EXAMPLE = "http://localhost:8002"
-
-
-def money(text: str) -> int:
-    try:
-        amount = Decimal(text)
-    except InvalidOperation:
-        amount = Decimal("nan")
-    if not amount.is_finite() or not 0 < amount <= 100_000:
-        raise Refused("invalid", f"{text} is not an amount in dollars, such as 0.10")
-    return int(amount * DOLLAR)
 
 
 def blueprint(lab: Lab, yes: str, cap: int) -> tuple[str, dict[str, Any]]:
@@ -69,29 +52,17 @@ def blueprint(lab: Lab, yes: str, cap: int) -> tuple[str, dict[str, Any]]:
     return f"website-chat@{fingerprint(content)[:12]}", content
 
 
-def room(cap: int, most: int, real: int) -> int:
-    """About how many answers fit in a cap. Each one costs little in the end, but is first charged the most."""
-    return 0 if most > cap else 1 + (cap - most) // real
-
-
 def estimate(content: dict[str, Any], day: int) -> list[str]:
     """How far the limits go with the blueprint's model, and a warning if that is not far."""
     if "model" not in content:
         return ["This agent follows a script and calls no model, so it costs nothing."]
-    name, limit = content["model"]["name"], content["model"]["max_tokens"]
-    price, cap = PROVIDERS[MODELS[name]].prices[name], money(content["spending_cap_usd"])
-    most = price.most(_REQUEST, limit)
-    real = price.real(fresh=_REAL_REQUEST, output=_REAL_ANSWER[content["model"]["effort"]])
-    if content.get("fields"):
-        most += price.most(_FORM, min(fields.TOKENS, limit))
-        real += price.real(fresh=_REAL_FORM, output=_REAL_FORM_ANSWER)
-    messages = room(cap, most, real)
+    name, cap, (most, real) = content["model"]["name"], money(content["spending_cap_usd"]), one_message(content)
     chats = day // (_MESSAGES * real)
     said = [
-        f"With {name}, {dollars(cap, 2)} covers about {messages} messages of a visitor in one conversation, and "
-        f"{dollars(day, 2)} about {chats} short conversations a day. These are estimates."
+        f"With {name}, {dollars(cap, 2)} covers about {messages(content)} messages of a visitor in one conversation, "
+        f"and {dollars(day, 2)} about {chats} short conversations a day. These are estimates."
     ]
-    if messages < _FEW:
+    if messages(content) < _FEW:
         enough = dollars(most + 20 * real, 2)
         said.append(
             f"WARNING: {dollars(cap, 2)} is too little for a conversation with {name}. It would end after very few "

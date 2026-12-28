@@ -42,7 +42,7 @@ class Web:
         self.b, self.server, self.client = b, server, client
         self.on = server.on
 
-    async def ask(self, name: str, status: int = 200, **body: Any) -> dict:
+    async def ask(self, name: str, /, status: int = 200, **body: Any) -> dict:
         reply = await self.client.post(f"/v1/{name}", json=body)
         assert reply.status_code == status, reply.text
         return reply.json()
@@ -104,12 +104,17 @@ async def working(b: Bench, email: Email):
 
 @case
 async def test_the_catalogs_functions_and_no_other(b: Bench) -> None:
-    section = CATALOG.read_text("utf-8").split("## Execution layer")[1].split("\n## ")[0]
-    names = re.findall(r"^\| `([a-z_.]+)` \|", section, re.MULTILINE)
+    row, catalog = re.compile(r"^\| `([a-z_.]+)`", re.MULTILINE), CATALOG.read_text("utf-8")
+    layer = set(row.findall(catalog.split("## Execution layer")[1].split("\n## ")[0]))
+    asked = {  # questions 15, 16 and 18 to 20 in QUESTIONS.md
+        "blueprint.list", "blueprint.open", "blueprint.rename", "blueprint.remove_tool", "execution.set_aside",
+        "blueprint.set_opening", "workspace.inspect", "blueprint.set_spending_cap",
+    }  # fmt: skip
     async with serving(b) as web:
         paths = (await web.client.get("/openapi.json")).json()["paths"]
-        more = "execution.set_aside"  # question 16 in QUESTIONS.md
-        assert len(names) == 9 and set(paths) == {f"/v1/{name}" for name in [*names, more]}
+        here = {path.removeprefix("/v1/") for path in paths}
+        assert len(layer) == 9 and layer <= here  # the whole execution layer, and a part of the factory
+        assert here - set(row.findall(catalog)) == asked
         assert all(paths[path]["post"]["operationId"] == path.removeprefix("/v1/") for path in paths)
 
 

@@ -27,6 +27,16 @@ def dollars(amount: int, places: int = 4) -> str:
     return f"${amount / DOLLAR:.{places}f}"
 
 
+def money(text: str) -> int:
+    try:
+        amount = Decimal(text)
+    except InvalidOperation:
+        amount = Decimal("nan")
+    if not amount.is_finite() or not 0 < amount <= 100_000:
+        raise Refused("invalid", f"{text} is not an amount in dollars, such as 0.10")
+    return int(amount * DOLLAR)
+
+
 async def create_tables(db: Db) -> None:
     async with db.transaction():
         await db.execute(files(__package__).joinpath("spending.sql").read_text("utf-8"))
