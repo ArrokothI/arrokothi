@@ -50,7 +50,9 @@ class Program(Protocol):
     """A Runtime: it computes an Outcome and touches nothing outside."""
 
     contract: str  # the Runtime contract version it follows
-    repeatable: bool  # it acts outside only through Effects, so running it again is safe
+    # Whether it acts outside only through Effects, so that running it again is safe. If not, nothing that was
+    # interrupted runs again by itself: each time, the conversation is held, and waits for a person.
+    repeatable: bool
 
     async def run(self, activation: Activation) -> dict[str, Any]:
         """Everything of the Outcome except the three coordinates."""

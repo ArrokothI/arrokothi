@@ -88,7 +88,7 @@ A Postgres can be set to confirm a change before it is on the disk. The program 
 
 ## The web service
 
-`arrokothi serve` runs the worker and the web service in one process, for this computer only. It offers the nine functions of the execution layer's [catalog](../../docs/architecture/rules/catalog.md#execution-layer-level-2), those that [build an agent](#building-an-agent-without-code), and a few that the catalog does not have yet ([questions 15 to 20](QUESTIONS.md)). A function's route is its name:
+`arrokothi serve` runs the worker and the web service in one process, for this computer only. It offers the functions of the execution layer from the [catalog](../../docs/architecture/rules/catalog.md#execution-layer-level-2), and those that [build an agent](#building-an-agent-without-code). A function's route is its name:
 
 ```bash
 curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.config/arrokothi/sign-in.key)" -H "Content-Type: application/json" -d '{"limit": 5}'
@@ -278,7 +278,7 @@ Building an agent:
 - In a preview, an action that you approve always succeeds, with the simplest answer that fits. You cannot try a failure yet, and a preview cannot send for real.
 - A program from before 2026-12-28 does not know previews. If it still runs on the same database, it can send what a preview only wanted to simulate. Stop it before you start the new one.
 - The words that every agent hears were tried with a real model in the lead agent, and in a trial of the form on 2026-12-28. Some of them have changed since, and need another trial. They assume that a tool passes the visitor's details on to the company, as an email does.
-- When a service refuses something, the agent hears that it was not done, but not why ([question 22](QUESTIONS.md)).
+- When a service says why it refused something, the agent reads the reason, if the tool's contract declares a form for it. The email service's contract declares none.
 
 With a real model:
 
@@ -287,12 +287,12 @@ With a real model:
 - An agent hears what became of its request, but not the reason or your note: a visitor could get it to repeat them. Both stand on the owner's page.
 - A model can say something untrue. It can say that a request was passed on while it still waits for a yes. Nothing is sent without the yes, whatever the model says. It can also promise a call back and forget to write the email. Once it has all the details, the program reminds it, once. If no email comes of that either, the saved details bring the visitor to the inbox. Small models err more often. Gemini 3.5 Flash-Lite forgot the email in 3 of 12 of our conversations, and in 2 of 46 since we let it think more. When we replayed one of these two, the reminder brought the email 6 times out of 6. Look through the conversations on the owner's page before you rely on an agent.
 - The saved details are what a model understood, so they can be wrong or incomplete. What the visitor wrote is in the conversation.
-- Once an email went out, the inbox no longer shows the conversation as one without an email. If the visitor corrects something later and no second email follows, only the conversation shows it ([question 17](QUESTIONS.md)).
+- When a visitor leaves something new after an email went out, the inbox shows the conversation until another email goes out or you press Done. If the details take over five seconds longer than the answer, they are saved after the email that already contains them. Then the inbox shows the conversation too, although nothing is missing.
 - An answer waits up to five seconds for the details. If they take longer, the answer leaves, the chat says that the assistant is still writing, and the visitor's next message is read after them. If somebody ends the conversation in those moments, the details of the last message are not saved.
 - The second call counts against the spending cap too. When it no longer fits, the details stay as they were, and the answer may still fit.
 - A small model sometimes requests the same email twice. It is told so, and can take one back. If it does not, both wait for the owner.
-- A conversation whose model does not answer keeps one of the worker's 16 places until it does. `arrokothi list` shows the reason. The visitor only reads that the assistant is writing ([question 24](QUESTIONS.md)).
-- A model that works out a number can get it wrong, and nothing checks it ([question 23](QUESTIONS.md)).
+- A conversation whose model does not answer keeps one of the worker's 16 places until it does. `arrokothi list` and the owner's page show the reason. The visitor reads your message after half a minute, and never the reason.
+- A model that works out a number can get it wrong, and nothing checks it. A tool that calculates can do better, and needs nobody's yes. None comes with the program yet.
 - An answer that comes out garbled, such as a broken tool call, is asked for again, at most three times in a row. Then the conversation ends as `FAILED`.
 - Nothing is streamed. An answer appears when it is complete, and can have at most 21,333 tokens. One that reaches its limit is shown as far as it got.
 - If the provider declines a request for safety reasons, the conversation ends as `FAILED`, and nothing of the answer is shown. The gateway does not try another model. The same happens if something else answers in the provider's place, such as the login page of a hotel's network.

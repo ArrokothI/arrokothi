@@ -6,13 +6,17 @@ import json
 from datetime import datetime
 from typing import Any
 
-from .consent import Policy, everywhere, reach, role, shown, used, whose_turn
+from .consent import ACTS, Policy, everywhere, reach, role, shown, simulated, used, whose_turn
 from .effects import CLOSED
 from .store import Db, Row, as_id, value
 
 LOOK = 50  # Emissions that one look returns at most
 MESSAGE, FIELDS = "message", "fields"  # kinds of Emission: what an agent says, and what it has collected
 SET_ASIDE = "set aside"  # in the history: a person has seen to the fields that were collected until then
+_ACTIONS = (  # each with what it touches
+    f"select a.*, coalesce(o.contract::json ->> 'touches', '{ACTS}') touches from action a "
+    "left join operation o on o.name = a.operation and o.version = a.version "
+)
 
 
 def _plain(row: Row, *fields: str) -> dict[str, Any]:
@@ -36,7 +40,7 @@ def state_of(action: Row) -> str:
 
 
 def _brief(action: Row) -> dict[str, Any]:
-    fields = ("id", "operation", "disposition", "certainty", "responsible", "approver")
+    fields = ("id", "operation", "touches", "disposition", "certainty", "responsible", "approver")
     return {"state": state_of(action), **_plain(action, *fields)}
 
 
@@ -64,7 +68,7 @@ async def inspect(db: Db, policy: Policy, caller: str, execution_id: str) -> dic
         wait = await db.fetchrow("select * from wait where id = $1", execution["wait"])
         program = await value(db, "select content from definition where id = $1", execution["definition"])
         actions = []
-        for action in await db.fetch("select * from action where execution = $1 order by position", here):
+        for action in await db.fetch(f"{_ACTIONS}where a.execution = $1 order by a.position", here):
             said = await db.fetchrow("select * from consent where action = $1", action["id"])
             tries = await db.fetch("select * from action_attempt where action = $1 order by position", action["id"])
             evidence = await db.fetch(
@@ -77,8 +81,9 @@ async def inspect(db: Db, policy: Policy, caller: str, execution_id: str) -> dic
                     "state": state_of(action),
                     **_plain(
                         action, "id", "position", "created_at", "activation", "proposal_key", "operation", "version",
-                        "request_hash", "disposition", "reason", "certainty", "disputed", "responsible",
+                        "touches", "request_hash", "disposition", "reason", "certainty", "disputed", "responsible",
                     ),
+                    "simulated": simulated(execution, action),
                     "approver": whose_turn(policy, execution, program, action),
                     "arguments": _json(action["arguments"]),
                     "consent": said and _plain(said, "approver", "approved", "request_hash", "decided_at"),
@@ -130,7 +135,7 @@ async def follow(db: Db, policy: Policy, caller: str, execution_id: str, after: 
             LOOK,
         )
         wait = await db.fetchrow("select * from wait where id = $1", execution["wait"])
-        actions = await db.fetch("select * from action where execution = $1 order by position", here)
+        actions = await db.fetch(f"{_ACTIONS}where a.execution = $1 order by a.position", here)
         now = {
             # Every decision writes to the history, so this changes with each one.
             "position": await value(db, "select max(position) from history where execution = $1", here),
@@ -193,13 +198,20 @@ async def executions(
     """The Executions this caller may inspect, newest first, each with the fields that its agent saved last.
 
     `before` goes on after an earlier list. `unknown` keeps those with an action whose result a person may have to
-    find out, `held` those that go no further. `undelivered` keeps those with fields that no action is known to have
-    passed on, and that no person has set aside. Previews are left out, because nobody has to look after them.
+    find out, `held` those that go no further. `undelivered` keeps those whose newest fields still need somebody:
+    no action is known to have passed them on, and no person has set them aside
+    (docs/architecture/rules/runtime-patterns.md#rules-for-the-fields-an-agent-collects). Previews are left out,
+    because nobody has to look after them.
     """
-    only = (  # only in the question when it is asked, or Postgres looks through all rows for it
-        "and not exists (select 1 from action a where a.execution = e.id and a.certainty = 'success') "
-        "and exists (select 1 from emission m where m.execution = e.id and m.kind = $8 and not exists ("
-        "  select 1 from history h where h.execution = e.id and h.what = $9 and h.position > m.position)) "
+    # Only in the question when it is asked, or Postgres looks through all rows for it. What comes after any fields
+    # comes after older ones too, so it is enough to ask for some fields that nothing came after. An Outcome's fields
+    # come before its actions. So an action passes on what was saved with it or earlier.
+    only = (
+        "and exists (select 1 from emission m where m.execution = e.id and m.kind = $8 "
+        "  and not exists (select 1 from history h "
+        "    where h.execution = e.id and h.what = $9 and h.position > m.position) "
+        f"  and not exists (select 1 from ({_ACTIONS}) a where a.execution = e.id and a.position > m.position "
+        f"    and a.certainty = 'success' and a.touches = '{ACTS}')) "
     )
     rows = await db.fetch(
         "select e.*, (select payload from event where execution = e.id order by position limit 1) first_input, "
@@ -217,9 +229,7 @@ async def executions(
         "order by created_at desc",
         everywhere(policy, caller, "inspect"), limit, definition, state, before, unknown, held, FIELDS, SET_ASIDE,
     )  # fmt: skip
-    actions = await db.fetch(
-        "select * from action where execution = any($1) order by position", [row["id"] for row in rows]
-    )
+    actions = await db.fetch(f"{_ACTIONS}where a.execution = any($1) order by a.position", [row["id"] for row in rows])
     return [
         {
             **_plain(row, "id", "principal", "definition", "state", "held", "created_at", "changed_at"),

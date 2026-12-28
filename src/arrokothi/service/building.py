@@ -91,7 +91,8 @@ class AddTool(Which):
     fixed: dict[str, Any] = Field(default={}, description="Arguments that the agent cannot choose.")
     approver: str | None = Field(
         default=None,
-        description=f'Whose yes each use needs. Left out, it is the deployment\'s default. "{NOBODY}" asks for none.',
+        description=f'Whose yes each use needs. "{NOBODY}" asks for none. Left out, it is the deployment\'s default, '
+        "or nobody's for a tool that stays inside.",
     )
     at_most: int | None = Field(default=None, description="How often in one conversation. Without it, no limit.")
     label: str | None = Field(default=None, description="Under which a visitor sees what became of it.")
@@ -135,10 +136,14 @@ class ModelOffer(BaseModel):
     provider: str
 
 
+Touches = Literal["acts outside", "reads outside", "stays inside"]
+
+
 class ToolOffer(BaseModel):
     name: str
     version: str
     input: dict[str, Any] = Field(description="What it takes, as a JSON Schema.")
+    touches: Touches = Field(description="Only a tool that stays inside needs nobody's yes from the start.")
 
 
 class Defaults(BaseModel):
@@ -173,6 +178,7 @@ class ToolUse(BaseModel):
     approver: str | None = Field(default=None, description="With null, the agent acts without anybody's yes.")
     at_most: int | None = None
     label: str | None = None
+    touches: Touches = "acts outside"
 
 
 class Draft(BaseModel):
@@ -313,7 +319,8 @@ async def set_fields(work: Work, ask: SetFields) -> Any:
 
 @function("blueprint.add_tool", on=router, response_model=Blueprint)
 async def add_tool(work: Work, ask: AddTool) -> Any:
-    """Attach a tool, or change how the draft uses it. Every use needs a yes, unless the builder turns that off."""
+    """Attach a tool, or change how the draft uses it. Every use needs a yes, unless the builder turns that off or
+    the tool stays inside."""
     return await work.add_tool(
         ask.blueprint, ask.tool, version=ask.version, fixed=ask.fixed, approver=ask.approver, at_most=ask.at_most,
         label=ask.label,
@@ -352,7 +359,7 @@ async def versions(work: Work, ask: ListVersions) -> Any:
 
 @function("test.chat", on=router, response_model=Created)
 async def chat(work: Work, ask: Chat) -> Any:
-    """Begin a preview: a conversation with a frozen copy of the draft, in which every action is only simulated.
+    """Begin a preview: a conversation with a frozen copy of the draft. What would reach outside is only simulated.
 
     Go on with `execution.send_input` and `execution.stream`. An action that needs a yes waits there for yours,
     whoever decides it later: give it with `approval.decide`.

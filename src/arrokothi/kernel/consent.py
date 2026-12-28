@@ -72,6 +72,19 @@ def reach(policy: Policy, caller: str, execution: Row | None, power: str) -> Row
 
 # ------------------------------------------------------------ one concrete request
 
+# What carrying out an operation touches. Its contract says so, and nobody but its developer can check that
+# (docs/architecture/rules/effects.md#what-an-operation-touches). It loosens no check in this module.
+ACTS, READS, STAYS = KINDS = ("acts outside", "reads outside", "stays inside")
+
+
+def kind(contract: Mapping[str, Any] | Row) -> str:
+    return contract.get("touches", ACTS)
+
+
+def simulated(execution: Mapping[str, Any] | Row, contract: Mapping[str, Any] | Row) -> bool:
+    """Whether the Kernel answers an action itself. A preview really carries out only what stays inside."""
+    return execution["preview"] and kind(contract) != STAYS
+
 
 def whose_yes(policy: Policy, execution: Mapping[str, Any] | Row, operation: str, wanted: str | None) -> str | None:
     """Check one operation against current policy. Returns whose yes it needs, or None.
@@ -109,8 +122,8 @@ def whose_turn(policy: Policy, execution: Mapping[str, Any] | Row, program: str,
 def exact_request(
     execution: Mapping[str, Any] | Row, action: uuid.UUID, contract: Mapping[str, Any], arguments: Any
 ) -> dict:
-    """Everything a yes binds to, and everything the approver is shown. A yes in a preview says so, too."""
-    return ({"simulated": True} if execution["preview"] else {}) | {
+    """Everything a yes binds to, and everything the approver is shown. A yes to a simulated action says so, too."""
+    return ({"simulated": True} if simulated(execution, contract) else {}) | {
         "execution_id": str(execution["id"]),
         "principal": execution["principal"],
         "action_id": str(action),
@@ -121,13 +134,21 @@ def exact_request(
     }
 
 
-async def given(db: Db, policy: Policy, scope: str, action: Row, approver: str | None) -> uuid.UUID | None:
+def _power(execution: Mapping[str, Any] | Row | None, who: str) -> str:
+    """What it takes to decide here. Whoever runs a preview decides in everybody's place, and needs no more than the
+    power to begin one."""
+    runs_it = execution is not None and execution["preview"] and who == role(execution["principal"])
+    return "create" if runs_it else "decide"
+
+
+async def given(db: Db, policy: Policy, execution: Row, action: Row, approver: str | None) -> uuid.UUID | None:
     """The yes that covers this action now, or None if it needs none or has none yet."""
     row = await db.fetchrow("select * from consent where action = $1", action["id"])
     if row is None:
         return None
     covers = row["approved"] and row["request_hash"] == action["request_hash"]
-    still = "decide" in policy.powers.get(scope, {}).get(row["approver"], ())
+    powers = policy.powers.get(execution["scope"], {}).get(row["approver"], ())
+    still = _power(execution, row["approver"]) in powers
     if approver is not None and not (covers and still and row["approver"] == approver):
         raise Refused("not_allowed", "the yes that was given no longer satisfies current policy")
     return row["id"]
@@ -171,7 +192,8 @@ async def decide(
     content = {"decide": action_id, "request_hash": request_hash, "approve": approve}
     async with db.transaction():
         found = await db.fetchval("select execution from action where id = $1", as_id(action_id))
-        execution = reach(policy, caller, await lock(db, found), "decide")
+        row = await lock(db, found)
+        execution = reach(policy, caller, row, _power(row, role(caller)))
         if (answer := await stored_answer(db, caller, action_id, key, content)) is not None:
             return answer
         action = await db.fetchrow("select * from action where id = $1", as_id(action_id))

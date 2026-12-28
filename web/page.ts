@@ -491,15 +491,20 @@ function drawHeld(id: string, reason: string, from: HTMLElement): HTMLElement {
 function drawLead(lead: Summary, from: HTMLElement): HTMLElement {
   const place = h("article", {});
   const [{ position, payload }, last] = [lead.fields!, lead.actions.at(-1)];
+  // It is in this list although something went out. So that was before the visitor said what stands here.
+  const before = lead.actions.filter((each) => each.state === "done" && each.touches === "acts outside").at(-1);
   const done = (): Promise<void> =>
     attempt(place, async () => {
       await act("execution.set_aside", { execution_id: lead.id, fields: position });
       putAway(place);
     });
   place.append(
-    h("h2", { textContent: "A visitor left details, and nothing has gone out" }),
+    h("h2", { textContent: before ? "A visitor left something new" : "A visitor left details, and nothing has gone out" }),
     drawFields(payload),
-    h("p", { textContent: last ? `${named(last.operation)}: ${outcome(last)}` : "The agent has not asked to do anything about it." }),
+    ...(before ? [h("p", { textContent: `${named(before.operation)}: this was done with what the agent knew before. Look whether it still fits.` })] : []),
+    ...(last === undefined || last !== before
+      ? [h("p", { textContent: last ? `${named(last.operation)}: ${outcome(last)}` : "The agent has not asked to do anything about it." })]
+      : []),
     from,
     small("This is what the agent understood. What the visitor wrote is in the conversation, which stays when you press Done."),
     h("div", { className: "buttons" }, button("Done", done)),

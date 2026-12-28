@@ -18,17 +18,21 @@ type Conversation = Answer<"execution.inspect">;
 type Message = Conversation["messages"][number];
 type Action = Conversation["actions"][number];
 
-/** What this browser keeps: the conversation that it can reach, or the request that is to start one. */
-type Mine = { execution_id: string; token: string } | { request_key: string; text: string };
+/** What this browser keeps: the conversation that it can reach, or the request that is to start one. And the greeting
+ * that it began with, because a newer version of the agent can have another one. */
+type Mine = ({ execution_id: string; token: string } | { request_key: string; text: string }) & { greeting?: string };
 
 const SOON = 1000; // milliseconds until the next look, while something is about to happen
 const LATER = 3000; // and while the visitor thinks
 const JUST = 10_000; // milliseconds after something new, in which more of it is likely
-const PATIENCE = 30_000; // without an answer, until the visitor reads the builder's message
+const LONGEST = 60_000; // that a request waits by itself, when the visitor writes too fast
 
 const key = decodeURIComponent(location.pathname.split("/").at(-1)!);
 const website = new URLSearchParams(location.search).get("site") ?? "";
-const message = document.body.dataset["message"] ?? "";
+// What the builder chose. The greeting and the questions are those of the agent that a new conversation starts with.
+const { message = "", greeting = "" } = document.body.dataset;
+const patience = Number(document.body.dataset["patience"]) * 1000; // milliseconds without an answer
+const questions = JSON.parse(document.body.dataset["questions"]!) as string[];
 
 // The service lets no other website show this page in a frame. A window of its own is a case for this check: a browser
 // from before 2023 does not tell the service about it, and another website could open one and lead a click to the yes.
@@ -38,6 +42,8 @@ if (window.top === window) {
 }
 
 // ------------------------------------------------------------------------------ asking
+
+let ahead = 0; // milliseconds from the service's clock to the one of this browser, which can be wrong
 
 class NoAnswer extends Error {}
 class No extends Error {
@@ -56,6 +62,7 @@ async function ask<N extends Name>(name: N, body: Body<N>, token?: string): Prom
       method: "POST", credentials: "omit", redirect: "error", headers, body: JSON.stringify(body),
     });
     answer = await reply.json();
+    ahead = Date.now() - (Date.parse(reply.headers.get("Date") ?? "") || Date.now());
   } catch {
     throw new NoAnswer();
   }
@@ -71,7 +78,7 @@ async function until<N extends Name>(name: N, body: Body<N>, token?: string): Pr
       return await ask(name, body, token);
     } catch (error) {
       const wait = error instanceof No && error.code === "too_many" ? error.wait * 1000 : 0;
-      if (!(error instanceof NoAnswer) && (wait === 0 || wait > PATIENCE * 2)) throw error;
+      if (!(error instanceof NoAnswer) && (wait === 0 || wait > LONGEST)) throw error;
       await new Promise((done) => setTimeout(done, Math.max(pause, wait)));
     }
   }
@@ -112,9 +119,16 @@ let heard = Date.now(); // when there was something new for the last time
 let refused = false; // no conversation can be started or reached now
 
 const over = (): boolean => state !== null && ["COMPLETED", "FAILED", "CANCELLED"].includes(state);
-const writing = (): boolean => sending !== "" || state === "READY" || state === "RUNNING";
+const works = (at: typeof state): boolean => at === "READY" || at === "RUNNING"; // on something, or will soon
+const writing = (): boolean => sending !== "" || works(state);
 /** The visitor waits, and is told so. While an action waits for somebody else, the conversation goes on. */
 const waits = (): boolean => writing() || (mine !== null && state === null);
+/** The visitor has waited for so long that they should read what else they can do. The reason makes no difference. It
+ * counts from their first message without an answer. If they all have one, the last news counts. */
+function tooLong(): boolean {
+  const first = messages[messages.map((each) => each.who).lastIndexOf("agent") + 1];
+  return waits() && Date.now() - (first ? Date.parse(first.accepted_at) + ahead : heard) > patience;
+}
 
 type Entry = { position: number; key: string; draw: () => HTMLElement };
 
@@ -131,6 +145,11 @@ function draw(): void {
       draw: () => drawAction(each),
     })),
   ];
+  const greeted = mine === null ? greeting : (mine.greeting ?? "");
+  if (greeted !== "") entries.push({ position: -1, key: `greeting ${greeted}`, draw: () => said("agent", greeted) });
+  if (mine === null && sending === "" && questions.length > 0) {
+    entries.push({ position: Infinity, key: "questions", draw: drawQuestions });
+  }
   if (sending !== "") {
     entries.push({
       position: Infinity, key: `sending ${sending}`,
@@ -152,7 +171,7 @@ function draw(): void {
     rest();
   }
 
-  const sorry = refused || state === "FAILED" || (waits() && Date.now() - heard > PATIENCE);
+  const sorry = refused || state === "FAILED" || tooLong();
   $("sorry").hidden = !sorry;
   $("sorry").textContent = sorry ? `The chat cannot answer right now. ${message}` : "";
   const finished = over() ? "This conversation is finished." : "";
@@ -161,11 +180,17 @@ function draw(): void {
   $("new").hidden = mine === null || !over();
 }
 
-function said(who: "you" | "agent", words: string, when: string): HTMLElement {
+function said(who: "you" | "agent", words: string, when?: string): HTMLElement {
+  const name = who === "you" ? "You" : "Assistant";
   return h(
     "div", { className: `said ${who}` },
-    small(`${who === "you" ? "You" : "Assistant"}, ${when}`), h("p", { className: "text", textContent: words }),
+    small(when ? `${name}, ${when}` : name), h("p", { className: "text", textContent: words }),
   );
+}
+
+/** What a visitor can ask with one click. It is sent as if they had written it. */
+function drawQuestions(): HTMLElement {
+  return h("div", { className: "buttons questions" }, ...questions.map((each) => button(each, () => send(each))));
 }
 
 /** What became of an action, from the Kernel's record and never from what the agent says. */
@@ -242,7 +267,8 @@ async function news(of: { execution_id: string; token: string }): Promise<void> 
     return; // without an answer, it asks again
   }
   if (token() !== of.token) return; // the visitor has started another one
-  if (found.messages.length > 0 || found.state !== state) heard = Date.now();
+  // An agent that is started again and again goes back and forth between two states, which is no news.
+  if (found.messages.length > 0 || (found.state !== state && !(works(found.state) && works(state)))) heard = Date.now();
   [state, actions] = [found.state, found.actions];
   messages.push(...found.messages);
   again ||= found.messages.length > 0; // there may be more
@@ -257,13 +283,15 @@ function forget(): void {
 
 // ----------------------------------------------------------------------------- sending
 
-async function start(first: { request_key: string; text: string }): Promise<void> {
+type First = { request_key: string; text: string; greeting?: string };
+
+async function start(first: First): Promise<void> {
   keep(first); // before it is sent, so that the website's next page repeats it, and starts no second conversation
-  const made = await until("execution.create", first);
-  keep({ execution_id: made.execution_id, token: made.visitor_token });
+  const made = await until("execution.create", { request_key: first.request_key, text: first.text });
+  keep({ execution_id: made.execution_id, token: made.visitor_token, greeting: first.greeting });
 }
 
-async function send(words: string, first?: { request_key: string; text: string }): Promise<void> {
+async function send(words: string, first?: First): Promise<void> {
   const box = $<HTMLTextAreaElement>("text");
   mine ??= recall(); // somebody may have begun in another tab
   [sending, refused, heard] = [words, false, Date.now()];
@@ -274,7 +302,7 @@ async function send(words: string, first?: { request_key: string; text: string }
       const input = { execution_id: mine.execution_id, request_key: crypto.randomUUID(), text: words };
       await until("execution.send_input", input, mine.token);
     } else {
-      await start(first ?? { request_key: crypto.randomUUID(), text: words });
+      await start(first ?? { request_key: crypto.randomUUID(), text: words, greeting });
     }
   } catch (error) {
     if (!(error instanceof No)) throw error;

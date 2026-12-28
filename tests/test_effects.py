@@ -391,8 +391,42 @@ async def test_contracts_never_change(b: Bench):
     for schema in ({"type": "string", "format": "email"}, {"$ref": "x"}, {"type": "nonsense"}, {"properties": 3}):
         async with refused("invalid"):
             await effects.declare_operation(b.db, {**b.operation, "version": "2", "input": schema})
+    more = {**b.operation, "version": "3"}
+    unknown = {"reason": {"type": "string", "format": "x"}}
+    for wrong in ({"touches": "nothing"}, {"touches": None}, {"reason": "text"}, unknown, {"cost": 1}):
+        async with refused("invalid"):
+            await effects.declare_operation(b.db, more | wrong)
+    await effects.declare_operation(b.db, more | {"touches": consent.STAYS, "reason": {"type": "string"}})
+    async with refused("conflict"):  # what an operation touches cannot change either
+        await effects.declare_operation(b.db, more | {"touches": consent.READS, "reason": {"type": "string"}})
     async with refused("conflict"):
         await effects.declare_definition(b.db, b.definition, {**b.blueprint, "operations": []})
+
+
+@case
+async def test_a_service_can_say_why_it_refused(b: Bench):
+    """The program gets the reason in the form that the contract declares, and never the adapter's own note."""
+    busy = {"type": "object", "properties": {"until": {"type": "integer"}}, "required": ["until"]}
+    for i, (shape, answer, valid) in enumerate(
+        [
+            (busy, {"until": 11}, True),
+            (busy, "full until eleven", False),
+            (busy, None, None),
+            (None, {"until": 11}, None),
+        ]
+    ):
+        contract = b.operation | ({} if shape is None else {"reason": shape})
+        await b.db.execute("update operation set contract = $1", effects.canonical(contract))
+        made, first, [action] = await b.propose(text=str(i))
+        await b.yes(action, key=f"d{i}")
+        send = await b.admit()
+        assert await b.settle(send.attempt, "failure", result=answer, note="HTTP 409 from 10.0.0.1") == "failure"
+        activation, _ = await b.answer(DONE)
+        told = {"reason": answer} if valid else {}
+        assert activation.events[-1]["payload"] == {"certainty": "failure", "disputed": False} | told
+        assert "10.0.0.1" not in str(activation)
+        [report] = (await b.record(made))["actions"][0]["evidence"]
+        assert (report["result"], report["result_valid"]) == (answer, valid) and "10.0.0.1" in report["note"]
 
 
 async def limited(b: Bench, at_most: Any) -> None:

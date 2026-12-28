@@ -29,8 +29,11 @@ class Observer {
   observe() {}
 }
 
-/** The window with these answers. `kept` is what the browser kept from the website's page before. */
-async function open(t, answers, kept = new Map()) {
+/**
+ * The window with these answers. `kept` is what the browser kept from the website's page before, `chosen` what the
+ * builder chose, and `skew` how far the browser's clock is ahead of the service's.
+ */
+async function open(t, answers, kept = new Map(), { skew = 0, ...chosen } = {}) {
   t.mock.timers.reset();
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: new Date(at) });
   const all = { "execution.create": { execution_id: ID, visitor_token: TOKEN }, "execution.send_input": { position: 9 }, ...answers };
@@ -44,7 +47,8 @@ async function open(t, answers, kept = new Map()) {
       removeItem: (name) => kept.delete(name),
     },
     document: {
-      hidden: false, body: { dataset: { message: CALL } }, getElementById: (id) => ids[id],
+      hidden: false, getElementById: (id) => ids[id],
+      body: { dataset: { message: CALL, patience: `${PATIENCE / 1000}`, greeting: "", questions: "[]", ...chosen } },
       createElement: (tag) => new Stand(tag),
     },
     fetch: async (path, { headers, body }) => {
@@ -52,7 +56,8 @@ async function open(t, answers, kept = new Map()) {
       asked.push({ name, headers, ...JSON.parse(body) });
       const answer = await (typeof all[name] === "function" ? all[name](JSON.parse(body)) : all[name]);
       if (answer === undefined) throw new TypeError("no connection");
-      return answer instanceof Response ? answer : Response.json(answer);
+      if (answer instanceof Response) return answer;
+      return Response.json(answer, { headers: { Date: new Date(Date.now() - skew).toUTCString() } });
     },
   };
   stand(globals);
@@ -99,7 +104,7 @@ test("the first message starts a conversation, and the visitor token reaches it 
   assert.equal(made.text, "hello");
   assert.ok(made.request_key.length >= 32);
   assert.deepEqual([made.headers["Website-Key"], made.headers["Website"], made.headers["Authorization"]], [KEY, SITE, undefined]);
-  assert.deepEqual(mine(chat.kept), { execution_id: ID, token: TOKEN });
+  assert.deepEqual(mine(chat.kept), { execution_id: ID, token: TOKEN, greeting: "" });
   assert.match(chat.ids["standing"].textContent, /writing/);
 
   chat.all["execution.inspect"] = record("WAITING", [visitor(1, "hello"), agent(2, "Hi! What is your number?")]);
@@ -123,21 +128,67 @@ test("a lost answer or another page of the website makes no second conversation"
   const next = await open(t, { "execution.inspect": record("RUNNING") }, chat.kept); // before anything has answered
   asked.push(...next.asked("execution.create").map((each) => each.request_key));
   assert.equal(new Set(asked).size, 1);
-  assert.deepEqual(mine(next.kept), { execution_id: ID, token: TOKEN });
+  assert.deepEqual(mine(next.kept), { execution_id: ID, token: TOKEN, greeting: "" });
   await next.write("one more");
   assert.equal(next.asked("execution.create").length, 1);
 });
 
-test("when nothing answers for long, the visitor reads what the builder wrote, until something does", async (t) => {
-  const chat = await open(t, { "execution.inspect": record("RUNNING", [visitor(1, "hello")]) }, begun());
-  await chat.pass(PATIENCE - SOON);
-  assert.equal(chat.ids["sorry"].hidden, true);
-  await chat.pass(2 * SOON);
+test("once a message waits for long, the visitor reads what the builder wrote, until there is an answer", async (t) => {
+  const skew = 3_600_000;
+  const asked = { ...visitor(1, "hello"), accepted_at: new Date(Date.parse(at) - skew - 12 * SOON).toISOString() };
+  const chat = await open(t, { "execution.inspect": record("RUNNING", [asked]) }, begun(), { skew });
+  for (const state of ["READY", "RUNNING", "READY"]) { // as when the agent is started again and again
+    chat.all["execution.inspect"] = record(state, [asked]);
+    await chat.pass(5 * SOON);
+    assert.equal(chat.ids["sorry"].hidden, true);
+    assert.match(chat.ids["standing"].textContent, /writing/);
+  }
+  await chat.pass(5 * SOON); // 32 seconds since the message, and 20 since this page of the website was opened
   assert.match(chat.ids["sorry"].textContent, /555-0100/);
+  assert.deepEqual([chat.ids["sorry"].hidden, chat.ids["standing"].textContent, chat.ids["form"].hidden], [false, "", false]);
+  await chat.write("Are you there?"); // the first message still waits
   assert.equal(chat.ids["sorry"].hidden, false);
-  chat.all["execution.inspect"] = record("WAITING", [visitor(1, "hello"), agent(2, "Hi!")]);
+  chat.all["execution.inspect"] = record("WAITING", [asked, agent(2, "Hi!")]);
   await chat.pass(SOON);
   assert.equal(chat.ids["sorry"].hidden, true);
+  assert.match(chat.log().at(-1), /Hi!/);
+});
+
+test("without a message that waits, the window counts from the last news, as long as the builder chose", async (t) => {
+  const early = { patience: "5" };
+  const said = [visitor(1, "hello"), agent(2, "Please check this email.")]; // the visitor did, and hears nothing more
+  for (const answer of [undefined, record("RUNNING", said)]) {
+    const chat = await open(t, { "execution.inspect": answer }, begun(), early);
+    await chat.pass(3 * SOON);
+    if (answer) chat.all["execution.inspect"] = record("READY", said); // the same work again, and no news
+    await chat.pass(2 * SOON);
+    assert.equal(chat.ids["sorry"].hidden, true);
+    await chat.pass(2 * SOON);
+    assert.equal(chat.ids["sorry"].hidden, false);
+  }
+});
+
+test("the greeting and the questions stand there from the start, and a click sends the question", async (t) => {
+  const [cost, hours] = ["What does it cost?", "When are you open?"];
+  const chosen = { greeting: "Hello! <b>What</b> do you need?", questions: JSON.stringify([cost, hours]) };
+  const chat = await open(t, { "execution.inspect": record("RUNNING", [visitor(1, cost)]) }, new Map(), chosen);
+  assert.deepEqual(chat.log(), [`Assistant${chosen.greeting}`, cost + hours]);
+  await press(chat.ids["log"], cost); // it has just appeared under the pointer
+  assert.equal(chat.asked("execution.create").length, 0);
+  await chat.pass(REST);
+  await press(chat.ids["log"], cost);
+  const [{ name, headers, request_key, ...made }] = chat.asked("execution.create");
+  assert.deepEqual(made, { text: cost });
+  assert.equal(chat.log().length, 2);
+  assert.match(chat.log()[1], /^You.*What does it cost\?$/);
+
+  // On the website's next page, the agent has a newer version. This conversation goes on with the older one.
+  const newer = { ...chosen, greeting: "Good day!" };
+  const next = await open(t, { "execution.inspect": record("COMPLETED", [visitor(1, cost)]) }, chat.kept, newer);
+  assert.equal(next.log()[0], `Assistant${chosen.greeting}`);
+  await press({ querySelectorAll: () => [next.ids["new"]] }, next.ids["new"].textContent);
+  assert.deepEqual(next.log(), ["AssistantGood day!", cost + hours]);
+  assert.equal((await open(t, { "execution.inspect": record("WAITING") }, begun(), newer)).log().length, 0); // it had none
 });
 
 test("a conversation that failed, or cannot be started, shows what the builder wrote and not the reason", async (t) => {

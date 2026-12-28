@@ -104,7 +104,7 @@ async def send_input(
 
 
 async def set_aside(db: Db, policy: Policy, caller: str, execution_id: str, *, key: str, fields: int) -> dict:
-    """Record that a person has seen to what an agent collected (question 16 in QUESTIONS.md).
+    """Record that a person has seen to what an agent collected.
 
     `fields` is the position of the fields that the person saw. If the agent has saved newer ones since, this is
     refused. If it saves newer ones later, these are not set aside.

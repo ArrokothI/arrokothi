@@ -29,6 +29,7 @@ from arrokothi.kernel import inspection, recovery, requests
 from arrokothi.kernel.store import pool
 from arrokothi.lab import Lab
 from arrokothi.service.door import key_in
+from arrokothi.values import canonical
 
 KEY = "k" * 43
 LEAD = "I am Zoe, call me on 555-0100"
@@ -106,15 +107,11 @@ async def working(b: Bench, email: Email):
 async def test_the_catalogs_functions_and_no_other(b: Bench) -> None:
     row, catalog = re.compile(r"^\| `([a-z_.]+)`", re.MULTILINE), CATALOG.read_text("utf-8")
     layer = set(row.findall(catalog.split("## Execution layer")[1].split("\n## ")[0]))
-    asked = {  # questions 15, 16 and 18 to 20 in QUESTIONS.md
-        "blueprint.list", "blueprint.open", "blueprint.rename", "blueprint.remove_tool", "execution.set_aside",
-        "blueprint.set_opening", "workspace.inspect", "blueprint.set_spending_cap",
-    }  # fmt: skip
     async with serving(b) as web:
         paths = (await web.client.get("/openapi.json")).json()["paths"]
         here = {path.removeprefix("/v1/") for path in paths}
-        assert len(layer) == 9 and layer <= here  # the whole execution layer, and a part of the factory
-        assert here - set(row.findall(catalog)) == asked
+        assert len(layer) == 10 and layer <= here  # the whole execution layer, and a part of the factory
+        assert here <= set(row.findall(catalog))
         assert all(paths[path]["post"]["operationId"] == path.removeprefix("/v1/") for path in paths)
 
 
@@ -247,7 +244,24 @@ async def test_a_lead_that_nothing_has_passed_on_is_found_until_a_person_has_see
         await web.ask(
             "effect.resolve_unknown", request_key="r", action_id=action["id"], answer="it happened", looked_at="a list"
         )
+        assert await left() == {made: ("Tom", False)}  # it was asked for before anybody knew this name
+
+        # An email that is asked for together with new fields, or after them, passes them on.
+        await web.ask("execution.send_input", request_key="5", execution_id=made, payload="Tom Blue")
+        await b.answer(emissions=noted("Tom Blue"), effects=[b.email("email-2")])
+        action = (await web.ask("execution.inspect", execution_id=made))["actions"][-1]
+        await b.yes(action["id"], key="another")
+        send = await b.admit()
+        assert await left() == {made: ("Tom Blue", False)}
+        await b.settle(send.attempt, "success")
         assert await left() == {}
+
+        # Nobody hears of a lead through something that only looks something up, or sends nothing out.
+        for touches in ("reads outside", "stays inside"):
+            await b.db.execute("update operation set contract = $1", canonical({**b.operation, "touches": touches}))
+            assert await left() == {made: ("Tom Blue", False)}
+            [seen] = (await web.ask("execution.list"))["executions"]
+            assert {action["touches"] for action in seen["actions"]} == {touches}
 
 
 @case

@@ -47,6 +47,10 @@ _CONTRACT = {
     "can_look_up": bool,  # can the service be asked about an earlier request?
     "same_key_once_for": int,  # seconds for which a repeat with the same key acts once; 0 if never
 }
+_OPTIONAL = {
+    "reason": dict,  # JSON Schema of what the service says when it refuses. The agent reads a reason that fits it
+    "touches": str,  # one of `consent.KINDS`. Without it, the operation counts as one that acts outside
+}
 
 
 def _check_schema(schema: Any, where: str) -> None:
@@ -68,10 +72,15 @@ def _check_schema(schema: Any, where: str) -> None:
 
 async def declare_operation(db: Db, contract: Mapping[str, Any]) -> None:
     contract = accept(dict(contract))  # type: ignore[assignment]
-    if set(contract) != set(_CONTRACT) or any(type(contract[k]) is not t for k, t in _CONTRACT.items()):
-        raise Refused("invalid", f"a contract has exactly these fields: {', '.join(_CONTRACT)}")
-    _check_schema(contract["input"], "input")
-    _check_schema(contract["output"], "output")
+    parts = _CONTRACT | {name: type_ for name, type_ in _OPTIONAL.items() if name in contract}
+    if set(contract) != set(parts) or any(type(contract[name]) is not type_ for name, type_ in parts.items()):
+        raise Refused("invalid", f"a contract has these fields: {', '.join(_CONTRACT)}. {' and '.join(_OPTIONAL)} can "
+                      "come in addition")  # fmt: skip
+    for name in ("input", "output", "reason"):
+        if name in contract:
+            _check_schema(contract[name], name)
+    if consent.kind(contract) not in consent.KINDS:
+        raise Refused("invalid", f"what an operation touches is one of: {', '.join(consent.KINDS)}")
     names, text = (contract["name"], contract["version"]), canonical(contract)
     await db.execute("insert into operation values ($1, $2, $3) on conflict do nothing", *names, text)
     if await db.fetchval("select contract from operation where name = $1 and version = $2", *names) != text:
@@ -230,7 +239,7 @@ async def _holds_lock(db: Db) -> bool:
 
 # A first attempt, another one if no earlier one was ever started, or a retry that the service itself promises
 # to treat as the same request. $4 is how much of that promise's time must be left for the retry to arrive.
-# An action of a preview needs no adapter.
+# An action that is only simulated needs no adapter.
 _DUE = (
     "select a.id, a.execution from action a join operation o on o.name = a.operation and o.version = a.version "
     "join execution e on e.id = a.execution "
@@ -240,7 +249,8 @@ _DUE = (
     "  a.certainty = 'unknown' and not t.busy "
     "  and now() < t.first + make_interval(secs => (o.contract::json ->> 'same_key_once_for')::int - $4::float8))) "
     "and (t.n = 0 or now() >= t.last + make_interval(secs => least($1 * 2 ^ (t.n - 1), $2))) "
-    "and (e.preview or (o.contract::json ->> 'adapter') || ':' || (o.contract::json ->> 'account') = any($3)) "
+    "and (e.preview and (o.contract::json ->> 'touches') is distinct from $5 "
+    "  or (o.contract::json ->> 'adapter') || ':' || (o.contract::json ->> 'account') = any($3)) "
     "order by a.position limit 1"
 )
 
@@ -254,13 +264,13 @@ async def admit(
     `margin` is the longest a send may take to start and to be answered, in seconds. A service that treats
     repeats as one request does so only for a time, and no retry is admitted with less than this left of it.
 
-    Returns what to send, "closed" or "held" if the action may not go, "simulated" for one of a preview, or None if
-    nothing is due.
+    Returns what to send, "closed" or "held" if the action may not go, "simulated" if the Kernel answered it for a
+    preview, or None if nothing is due.
     """
     async with db.transaction():
         if not await _holds_lock(db):
             raise Refused("not_allowed", "only the worker that holds the admission lock admits actions")
-        due = await db.fetchrow(_DUE, retry_pause, MAX_RETRY_PAUSE, list(adapters), margin)
+        due = await db.fetchrow(_DUE, retry_pause, MAX_RETRY_PAUSE, list(adapters), margin, consent.STAYS)
         if due is None:
             return None
         execution = await lock(db, due["execution"])
@@ -283,7 +293,7 @@ async def admit(
             request = consent.exact_request(execution, action["id"], contract, arguments)
             if fingerprint(request) != action["request_hash"]:
                 raise Refused("conflict", "the request changed after it was accepted")
-            decision = await consent.given(db, policy, execution["scope"], action, approver)
+            decision = await consent.given(db, policy, execution, action, approver)
         except Refused as error:
             if action["certainty"] == "no attempt":
                 await _close(db, execution, action["id"], "refused", error.message)
@@ -296,11 +306,11 @@ async def admit(
                 action["id"], approver,
             )  # fmt: skip
             return "held"
-        attempt = uuid.uuid4()
+        attempt, simulated = uuid.uuid4(), consent.simulated(execution, contract)
         await db.execute(
             "insert into action_attempt (id, action, worker, adapter, account, payload, permitted_by) "
             "values ($1, $2, $3, $4, $5, $6, $7)",
-            attempt, action["id"], worker, SIMULATED if execution["preview"] else contract["adapter"],
+            attempt, action["id"], worker, SIMULATED if simulated else contract["adapter"],
             contract["account"], action["arguments"],
             canonical({"policy": policy.name, "consent": str(decision) if decision else None}),
         )  # fmt: skip
@@ -308,7 +318,7 @@ async def admit(
             "update action set certainty = 'may have run' where id = $1 and certainty = 'no attempt'", action["id"]
         )
         await record(db, execution["id"], "attempt admitted", action=str(action["id"]), attempt=str(attempt))
-        if execution["preview"]:  # its answer comes here and now, so there is nothing that anybody could send
+        if simulated:  # the answer comes here and now, so there is nothing that anybody could send
             row = await db.fetchrow("select * from action_attempt where id = $1", attempt)
             assert row is not None
             evidence = Evidence("success", example(contract["output"]), "simulated in a preview, so nothing was sent")
@@ -343,8 +353,8 @@ class Evidence:
     """
 
     certainty: str  # success, failure, unknown or not started
-    result: Any = None
-    note: str | None = None
+    result: Any = None  # what the service answered: a success brings its result, a failure can bring its reason
+    note: str | None = None  # for the people who look after the deployment. No agent gets it
 
 
 NOT_STARTED = Evidence("not started", note="the time to start this send had passed, so nothing was sent")
@@ -385,7 +395,9 @@ async def _accept_evidence(
         return action["certainty"]
     if certainty == "failure" and not contract["proves_failure"]:
         certainty, note = "unknown", f"{note or ''} (this service cannot prove a failure)".strip()
-    valid = misfit(contract["output"], evidence.result) is None if certainty == "success" else None
+    shape, valid = {"success": contract["output"], "failure": contract.get("reason")}.get(certainty), None
+    if shape is not None and (certainty == "success" or evidence.result is not None):
+        valid = misfit(shape, evidence.result) is None
     await db.execute(
         "insert into evidence (attempt, key, fingerprint, reporter, certainty, result, result_valid, note) "
         "values ($1, $2, $3, $4, $5, $6, $7, $8)",
@@ -414,9 +426,11 @@ async def _accept_evidence(
         reporter=reporter, certainty=certainty, known=now,
     )  # fmt: skip
     if now != "no attempt" and (now != action["certainty"] or disputed != action["disputed"]):
-        payload = {"certainty": now, "disputed": disputed, "note": note}
+        payload = {"certainty": now, "disputed": disputed}
         if now == "success":
             payload |= {"result": evidence.result, "result_valid": valid}
+        elif now == "failure" and valid:  # one that does not have the promised form stays in the evidence
+            payload |= {"reason": evidence.result}
         await add_event(
             db, execution, source="kernel", kind="action.result", provenance=reporter, payload=payload,
             action=action["id"],
@@ -526,7 +540,7 @@ async def resolve(
         assert now is not None
         if now["certainty"] == "unknown":  # nothing new is known, and the Execution still hears of the answer
             kind = "action.abandoned" if certainty == "unknown" else "action.result"
-            payload = {"certainty": "unknown", "disputed": action["disputed"], "note": looked_at}
+            payload = {"certainty": "unknown", "disputed": action["disputed"]}
             await add_event(
                 db, execution, source="kernel", kind=kind, provenance=by, payload=payload, action=action["id"]
             )

@@ -11,6 +11,7 @@ create table if not exists website (
   day_cap bigint not null check (day_cap > 0),     -- for a day's model calls. Then no new conversations start
   hard_stop bigint not null check (hard_stop >= day_cap),  -- and then no more calls are made
   message text not null,                -- what a visitor reads when the chat cannot go on
+  patience int not null default 30 check (patience > 0),  -- seconds without an answer, until the visitor reads it
   secret bytea not null,                -- makes the visitor tokens
   created_at timestamptz not null default now(),
   ended_at timestamptz                  -- since then every request with this key is refused

@@ -419,7 +419,8 @@ export interface paths {
         put?: never;
         /**
          * Add Tool
-         * @description Attach a tool, or change how the draft uses it. Every use needs a yes, unless the builder turns that off.
+         * @description Attach a tool, or change how the draft uses it. Every use needs a yes, unless the builder turns that off or
+         *     the tool stays inside.
          */
         post: operations["blueprint.add_tool"];
         delete?: never;
@@ -539,7 +540,7 @@ export interface paths {
         put?: never;
         /**
          * Chat
-         * @description Begin a preview: a conversation with a frozen copy of the draft, in which every action is only simulated.
+         * @description Begin a preview: a conversation with a frozen copy of the draft. What would reach outside is only simulated.
          *
          *     Go on with `execution.send_input` and `execution.stream`. An action that needs a yes waits there for yours,
          *     whoever decides it later: give it with `approval.decide`.
@@ -573,6 +574,11 @@ export interface components {
             state: "waits" | "done" | "not done" | "unknown";
             /** Operation */
             operation: string;
+            /**
+             * Touches
+             * @enum {string}
+             */
+            touches: "acts outside" | "reads outside" | "stays inside";
             /** Disposition */
             disposition: string;
             /** Certainty */
@@ -588,6 +594,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Simulated
+             * @description In a preview: the Kernel answers it, and nothing leaves.
+             */
+            simulated: boolean;
             /** Activation */
             activation: string;
             /** Proposal Key */
@@ -622,6 +633,11 @@ export interface components {
             state: "waits" | "done" | "not done" | "unknown";
             /** Operation */
             operation: string;
+            /**
+             * Touches
+             * @enum {string}
+             */
+            touches: "acts outside" | "reads outside" | "stays inside";
             /** Disposition */
             disposition: string;
             /** Certainty */
@@ -659,7 +675,7 @@ export interface components {
             };
             /**
              * Approver
-             * @description Whose yes each use needs. Left out, it is the deployment's default. "nobody" asks for none.
+             * @description Whose yes each use needs. "nobody" asks for none. Left out, it is the deployment's default, or nobody's for a tool that stays inside.
              */
             approver?: string | null;
             /**
@@ -1007,7 +1023,7 @@ export interface components {
             principal: string;
             /**
              * Preview
-             * @description If so, its actions are only simulated.
+             * @description If so, whatever would reach outside is only simulated.
              */
             preview: boolean;
             /** State */
@@ -1123,7 +1139,7 @@ export interface components {
             held?: boolean;
             /**
              * Undelivered
-             * @description Only those with fields that no action is known to have passed on, and that nobody has set aside.
+             * @description Only those whose newest fields still need somebody: no action that acts outside is known to have happened since they were saved, and nobody has set them aside.
              * @default false
              */
             undelivered?: boolean;
@@ -1279,11 +1295,20 @@ export interface components {
             reporter: string;
             /** Certainty */
             certainty: string;
-            /** Result */
+            /**
+             * Result
+             * @description What the service answered. After a failure, it is the service's reason.
+             */
             result: unknown;
-            /** Result Valid */
+            /**
+             * Result Valid
+             * @description Whether that has the form that the contract promises.
+             */
             result_valid: boolean | null;
-            /** Note */
+            /**
+             * Note
+             * @description For people. No agent gets it.
+             */
             note: string | null;
         };
         /** ResolveUnknown */
@@ -1446,6 +1471,12 @@ export interface components {
             input: {
                 [key: string]: unknown;
             };
+            /**
+             * Touches
+             * @description Only a tool that stays inside needs nobody's yes from the start.
+             * @enum {string}
+             */
+            touches: "acts outside" | "reads outside" | "stays inside";
         };
         /** ToolUse */
         ToolUse: {
@@ -1469,6 +1500,12 @@ export interface components {
             at_most?: number | null;
             /** Label */
             label?: string | null;
+            /**
+             * Touches
+             * @default acts outside
+             * @enum {string}
+             */
+            touches?: "acts outside" | "reads outside" | "stays inside";
         };
         /** Version */
         Version: {

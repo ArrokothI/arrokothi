@@ -2,6 +2,7 @@
 (docs/architecture/rules/runtime-patterns.md#rules-for-the-fields-an-agent-collects)."""
 
 import asyncio
+import dataclasses
 import json
 import os
 import subprocess
@@ -29,6 +30,8 @@ from provider import (
 )  # fmt: skip
 from test_agent import email_to, run, start, told
 from test_worker import Email, until
+
+from arrokothi.kernel import effects
 
 pytestmark = pytest.mark.usefixtures("played")
 
@@ -143,6 +146,34 @@ async def test_the_reminder_comes_once_and_only_when_nothing_was_requested(b: Be
     made = (await b.new(b.db, "another", "I am Zoë, 555-0100"))["execution_id"]
     await run(b, provider)
     assert (await b.record(made))["state"] == "WAITING" and len(provider.seen) == 1
+
+
+@case
+async def test_a_tool_that_stays_inside_passes_nothing_on(b: Bench):
+    """The model has used a tool, and still nobody knows about the visitor. So the reminder comes, and names only the
+    tool that can change that."""
+    await effects.declare_operation(b.db, {**b.operation, "name": "count", "touches": "stays inside"})
+    version = b.operation["version"]
+    b.policy = dataclasses.replace(b.policy, operations={"leads": {f"send_email@{version}", f"count@{version}"}})
+    use = {"version": version, "fixed": {"to": "owner@example.test"}}
+    uses = [use | {"name": name} for name in ("count", "send_email")]
+    await blueprint(b, fields=FIELDS, operations=uses)
+    provider = Provider(
+        answer(call("count", subject="s", body="b")), answer(say("That makes four. Somebody will call you.")), answer(),
+        forms=[form(Name="Zoë", Phone_number="555-0100")],
+    )  # fmt: skip
+    made = await start(b)
+    await run(b, provider)
+    [action] = (await b.record(made))["actions"]
+    assert (action["operation"], action["state"], action["touches"]) == ("count", "done", "stays inside")
+    [(who, notice)] = told(provider)
+    assert who == "system" and notice.startswith("You have not called send_email yet.")
+
+    await blueprint(b, fields=FIELDS, operations=uses[:1])  # nothing that this agent has could pass it on
+    provider = Provider(answer(say("Thank you.")), forms=[form(Name="Zoë", Phone_number="555-0100")])
+    await b.new(b.db, "another", "I am Zoë, 555-0100")
+    await run(b, provider)
+    assert len(provider.seen) == 1
 
 
 @case

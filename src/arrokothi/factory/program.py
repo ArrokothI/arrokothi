@@ -31,7 +31,7 @@ def content(draft: Mapping[str, Any]) -> dict[str, Any]:
         "opening": draft["opening"],
         "model": draft["model"],
         "fields": draft["fields"],
-        "operations": draft["tools"],
+        "operations": [{name: tool[name] for name in tool if name != "touches"} for tool in draft["tools"]],
         "spending_cap_usd": draft["spending_cap_usd"],
     }
 
@@ -42,8 +42,11 @@ def _told(fields: Sequence[Mapping[str, Any]], required: bool) -> str:
 
 
 def instructions(draft: Mapping[str, Any]) -> str:
-    """What the model is told. Small models are sensitive to these words, so try every change with a real one."""
-    tools = " or ".join(tool["name"] for tool in draft["tools"])
+    """What the model is told. Small models are sensitive to these words, so try every change with a real one.
+
+    Only a tool that acts outside can pass something on. The others speak for themselves, in their own descriptions.
+    """
+    tools = " or ".join(tool["name"] for tool in draft["tools"] if "touches" not in tool)
     needed, extra = _told(draft["fields"], True), _told(draft["fields"], False)
     parts = [
         "You are the assistant on a company's website. You talk with a visitor.",

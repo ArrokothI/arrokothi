@@ -15,7 +15,9 @@ that. A program that is not a browser can write what it likes. The limits bound 
 from __future__ import annotations
 
 import html
+import json
 import math
+import re
 import time
 from collections import OrderedDict, deque
 from collections.abc import AsyncIterator, Mapping
@@ -267,9 +269,15 @@ def _window() -> APIRouter:
                 raise Refused("not_allowed", "a window of its own belongs to no website")
             async with request.app.state.on.pool.acquire(timeout=5) as db:
                 website = await websites.find(cast(Db, db), key, site)
+                agent = await db.fetchval("select content from definition where id = $1", website.definition)
         except Refused:
             return PlainTextResponse("This chat is not set up for this website.", status_code=403)
-        page = empty.replace("{message}", html.escape(website.message))
+        opening = json.loads(agent).get("opening", {})  # of the agent that a new conversation starts with
+        about = {
+            "message": website.message, "patience": str(website.patience),
+            "greeting": opening.get("greeting", ""), "questions": json.dumps(opening.get("questions", [])),
+        }  # fmt: skip
+        page = re.sub(r"\{(\w+)\}", lambda name: html.escape(about[name[1]]), empty)
         return HTMLResponse(page, headers={"content-security-policy": _POLICY + site})
 
     return router

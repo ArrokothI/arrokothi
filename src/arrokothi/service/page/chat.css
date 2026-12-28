@@ -40,6 +40,7 @@ dl { margin: 0.6rem 0; }
 dt { color: var(--soft); font-size: 0.85rem; }
 dd { margin: 0 0 0.5rem; }
 .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.questions button { max-width: 100%; border-color: var(--main); background: var(--back); text-align: left; overflow-wrap: anywhere; }
 #sorry { margin-bottom: 0.4rem; padding: 0.5rem 0.7rem; border-left: 4px solid var(--bad); background: var(--sheet); }
 #standing { min-height: 1.45em; margin-bottom: 0.3rem; }
 #form { display: flex; gap: 0.5rem; align-items: end; }

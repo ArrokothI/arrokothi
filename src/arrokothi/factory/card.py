@@ -10,9 +10,11 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..kernel.consent import VISITOR
+from ..kernel.consent import ACTS, READS, STAYS, VISITOR, kind
 
 _OFTEN = {1: "once", 2: "twice"}
+# A tool that does not act outside says so on its line. That it does no more than that is its developer's part.
+_KIND = {ACTS: "", READS: ", which only looks something up there", STAYS: ", which sends nothing out"}
 
 
 def _and(names: Sequence[str]) -> str:
@@ -27,7 +29,7 @@ def _quoted(value: Any) -> str:
 
 
 def _action(use: Mapping[str, Any], contract: Mapping[str, Any]) -> str:
-    """One outside action. The words for it come from its contract, which belongs to the deployment."""
+    """One tool. The words for it come from its contract, which belongs to the deployment."""
     takes, fixed, approver = contract["input"].get("properties", {}), use.get("fixed", {}), use.get("approver")
     line = contract["input"].get("title") or use["name"].replace("_", " ")
     if fixed:
@@ -35,6 +37,7 @@ def _action(use: Mapping[str, Any], contract: Mapping[str, Any]) -> str:
         line += f", always with {_and(always)}"
     if own := [name for name in takes if name not in fixed]:
         line += f" (the agent fills in {_and(own)})"
+    line += _KIND[kind(contract)]
     if approver is None:
         line += ", without anybody's approval"
     else:
@@ -48,11 +51,12 @@ def _action(use: Mapping[str, Any], contract: Mapping[str, Any]) -> str:
 def lines(content: Mapping[str, Any], contracts: Sequence[Mapping[str, Any]]) -> dict[str, list[str]]:
     """The card of one content. `contracts` are those of its operations, and each operation names whose yes it needs."""
     by_name = {(contract["name"], contract["version"]): contract for contract in contracts}
-    can = [_action(use, by_name[use["name"], use["version"]]) for use in content["operations"]]
+    tools = [(use, by_name[use["name"], use["version"]]) for use in content["operations"]]
+    acts = any(kind(contract) == ACTS for _, contract in tools)
     return {
-        "can": can,
+        "can": [_action(use, contract) for use, contract in tools],
         # Because the factory's own code runs these agents from start to end (catalog rule 7).
-        "cannot": [f"act outside in any {'other ' if can else ''}way"],
+        "cannot": [f"act outside in any {'other ' if acts else ''}way"],
         "spends": [f"at most ${content['spending_cap_usd']} on model calls in one conversation"],
     }
 

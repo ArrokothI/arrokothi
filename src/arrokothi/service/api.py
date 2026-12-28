@@ -149,7 +149,8 @@ class ListExecutions(Ask):
     held: bool = Field(default=False, description="Only those on hold, which go no further by themselves.")
     undelivered: bool = Field(
         default=False,
-        description="Only those with fields that no action is known to have passed on, and that nobody has set aside.",
+        description="Only those whose newest fields still need somebody: no action that acts outside is known to have "
+        "happened since they were saved, and nobody has set them aside.",
     )
     limit: int = Field(default=50, ge=1, le=100)
 
@@ -237,6 +238,7 @@ class ActionState(BaseModel):
     id: str
     state: Literal["waits", "done", "not done", "unknown"]
     operation: str
+    touches: Literal["acts outside", "reads outside", "stays inside"]
     disposition: str
     certainty: str
     responsible: str
@@ -260,14 +262,15 @@ class Report(BaseModel):
     attempt: str
     reporter: str
     certainty: str
-    result: Any
-    result_valid: bool | None
-    note: str | None
+    result: Any = Field(description="What the service answered. After a failure, it is the service's reason.")
+    result_valid: bool | None = Field(description="Whether that has the form that the contract promises.")
+    note: str | None = Field(description="For people. No agent gets it.")
 
 
 class Action(ActionState):
     position: int
     created_at: At
+    simulated: bool = Field(description="In a preview: the Kernel answers it, and nothing leaves.")
     activation: str
     proposal_key: str
     version: str
@@ -317,7 +320,7 @@ class Execution(BaseModel):
     id: str
     blueprint: str = Field(validation_alias="definition")
     principal: str
-    preview: bool = Field(description="If so, its actions are only simulated.")
+    preview: bool = Field(description="If so, whatever would reach outside is only simulated.")
     state: str
     held: str | None
     end_reason: str | None

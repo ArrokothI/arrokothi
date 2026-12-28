@@ -13,7 +13,7 @@ from typing import Any
 from ..errors import Refused
 from ..values import MAX_PROGRESS_BYTES, Value, accept, canonical, fingerprint
 from . import effects, lifecycle, waits
-from .consent import Policy
+from .consent import Policy, kind
 from .store import Db, Row, as_id, lock, record, value
 
 MAX_PARTS = 32  # Emissions, Effects or withdrawals in one Outcome
@@ -32,6 +32,7 @@ class Activation:
     progress: Value
     events: tuple[dict[str, Any], ...]
     inputs: dict[str, Any] = field(default_factory=dict)  # the input schema of each declared operation, by name@version
+    touches: dict[str, str] = field(default_factory=dict)  # and what each of them touches: one of `consent.KINDS`
 
 
 def _hash(token: str) -> str:
@@ -66,12 +67,10 @@ async def hand_over(db: Db, execution: Row, activation: Row) -> Activation:
         for row in rows
     )
     program = json.loads(await value(db, "select content from definition where id = $1", execution["definition"]))
-    inputs = {}
-    for use in program["operations"]:
-        contract = await value(
-            db, "select contract from operation where name = $1 and version = $2", use["name"], use["version"]
-        )
-        inputs[f"{use['name']}@{use['version']}"] = json.loads(contract)["input"]
+    inputs, touches = {}, {}
+    for contract in await effects.contracts(db, [f"{use['name']}@{use['version']}" for use in program["operations"]]):
+        name = f"{contract['name']}@{contract['version']}"
+        inputs[name], touches[name] = contract["input"], kind(contract)
     progress = execution["progress"]
     return Activation(
         execution_id=str(execution["id"]),
@@ -83,6 +82,7 @@ async def hand_over(db: Db, execution: Row, activation: Row) -> Activation:
         progress=None if progress is None else json.loads(progress),
         events=events,
         inputs=inputs,
+        touches=touches,
     )
 
 

@@ -114,7 +114,8 @@ async def test_a_preview_stays_one_for_good(b: Bench):
     [(key, payload)] = email.sent
     [action] = (await b.record(real))["actions"]
     assert key == action["id"] and "555-0100" in payload
-    assert (await b.record(real))["preview"] is False and "simulated" not in str(await b.record(real))
+    assert (await b.record(real))["preview"] is False and action["simulated"] is False
+    assert [report["reporter"] for report in action["evidence"]] == ["adapter:email:leads-mailbox"]
 
 
 @case
@@ -140,6 +141,106 @@ async def test_the_owner_plays_everybody_who_decides(b: Bench):
         await consent.decide(
             b.db, b.policy, OWNER, action["id"], key="d", request_hash=action["request_hash"], approve=True
         )
+
+
+class Calculator:
+    """A tool that sends nothing out."""
+
+    name, account, timeout = "calculator", "here", 1.0
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+
+    async def send(self, payload: str, key: str, in_time: Any) -> effects.Evidence:
+        self.asked.append(payload)
+        return effects.Evidence("success", {"sum": sum(json.loads(payload)["numbers"])})
+
+    async def look_up(self, payload: str, key: str) -> None:
+        return None
+
+
+@case
+async def test_a_preview_really_carries_out_what_stays_inside(b: Bench):
+    """A search is simulated like an email, because its words leave. Only the calculation is real."""
+    numbers = {"type": "object", "properties": {"numbers": {"type": "array", "items": {"type": "number"}}}}
+    add = {
+        **b.operation, "name": "add", "input": numbers, "touches": consent.STAYS, "adapter": "calculator",
+        "output": {"type": "object", "properties": {"sum": {"type": "number"}}, "required": ["sum"]}, "account": "here",
+    }  # fmt: skip
+    await effects.declare_operation(b.db, add)
+    await effects.declare_operation(b.db, add | {"name": "search", "touches": consent.READS, "adapter": "search"})
+    version = b.operation["version"]
+    uses = [{"name": name, "version": version} for name in ("send_email", "search", "add")]
+    b.definition = "all@1"
+    b.policy = dataclasses.replace(serve.for_page(b), operations={SCOPE: {f"{use['name']}@{version}" for use in uses}})
+    await effects.declare_definition(b.db, "all@1", {"runtime_contract": CONTRACT, "operations": uses})
+    made = (
+        await requests.create(b.db, b.policy, OWNER, key="p", scope=SCOPE, definition="all@1", payload={}, preview=True)
+    )["execution_id"]
+    wanted = [{**use, "operation": use["name"], "key": use["name"], "arguments": {"numbers": [2, 3]}} for use in uses]
+    for each in wanted:
+        del each["name"]
+    wanted[0]["arguments"] = {"to": "a@b.test", "subject": "s", "body": "b"}
+    handed, token = await b.activation()
+    assert handed.touches == {f"{use['name']}@{version}": each for use, each in zip(uses, consent.KINDS, strict=True)}
+    await b.accept(b.outcome(handed, effects=wanted), token)
+
+    email, calculator = Email(), Calculator()
+    await Worker(b.dsn, b.policy, [ScriptedLeadAgent()], [email], poll=0.02).run(until_idle=True)
+    actions = {action["operation"]: action for action in (await b.record(made))["actions"]}
+    assert actions["add"]["state"] == "waits"  # for a worker that can really do it
+    await Worker(b.dsn, b.policy, [ScriptedLeadAgent()], [email, calculator], poll=0.02).run(until_idle=True)
+    actions = {action["operation"]: action for action in (await b.record(made))["actions"]}
+    assert {name: action["simulated"] for name, action in actions.items()} == {
+        "send_email": True, "search": True, "add": False,
+    }  # fmt: skip
+    assert {action["state"] for action in actions.values()} == {"done"}
+    assert email.sent == [] and len(calculator.asked) == 1
+    [report] = actions["add"]["evidence"]
+    assert report["result"] == {"sum": 5} and report["reporter"] == "adapter:calculator:here"
+    assert actions["search"]["evidence"][0]["reporter"] == "simulation"
+    # The exact request says which of them are simulated.
+    execution = dict(await b.db.fetchrow("select * from execution"))
+    row = await b.db.fetchrow("select * from action where operation = 'add'")
+    asked = consent.exact_request(execution, row["id"], add, {"numbers": [2, 3]})
+    assert "simulated" not in asked and effects.fingerprint(asked) == row["request_hash"]
+
+
+@case
+async def test_whoever_runs_a_preview_decides_there_and_nowhere_else(b: Bench):
+    """Also without the power to decide. Somebody who has that power is not asked in another person's preview."""
+    b.policy = serve.for_page(b)
+    b.policy.powers[SCOPE]["assistant"] = {"create", "input", "inspect"}
+
+    async def begin(key: str, preview: bool) -> str:
+        made = await requests.create(
+            b.db, b.policy, "assistant", key=key, scope=SCOPE, definition=b.definition,
+            payload={"text": f"{LEAD} {key}"}, preview=preview,
+        )  # fmt: skip
+        await work(b)
+        return made["execution_id"]
+
+    async def says_yes(who: str, execution: str) -> None:
+        [action] = (await b.record(execution))["actions"]
+        await consent.decide(
+            b.db, b.policy, who, action["id"], key="d", request_hash=action["request_hash"], approve=True
+        )
+
+    tried, real = await begin("p", True), await begin("r", False)
+    async with refused("not_allowed", "not yours to decide"):
+        await says_yes(OWNER, tried)
+    async with refused("not_allowed"):
+        await says_yes("assistant", real)
+    await says_yes("assistant", tried)
+    await work(b)
+    assert (await b.record(tried))["actions"][0]["state"] == "done"
+
+    again = await begin("again", True)
+    await says_yes("assistant", again)
+    b.policy.powers[SCOPE]["assistant"] = {"input", "inspect"}  # and may not run previews any more
+    await work(b)
+    [action] = (await b.record(again))["actions"]
+    assert action["disposition"] == "refused" and "no longer satisfies" in action["reason"]
 
 
 @case

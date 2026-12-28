@@ -4,6 +4,7 @@ Rules: docs/architecture/rules/requests.md, "Accepting a request through a websi
 """
 
 import asyncio
+import html
 import json
 import uuid
 from contextlib import asynccontextmanager
@@ -28,13 +29,12 @@ CENT = spending.DOLLAR // 100
 YES = {"approver": consent.VISITOR, "label": "Your message"}
 
 
-async def website(b: Bench, *, use: dict | None = None, **more: Any) -> websites.Website:
-    """A key for HERE. `use` says what is different about the blueprint's one operation."""
+async def website(b: Bench, *, use: dict | None = None, agent: dict | None = None, **more: Any) -> websites.Website:
+    """A key for HERE. `use` says what is different about the blueprint's one operation, and `agent` what else."""
     [operation] = b.blueprint["operations"]
     name = f"site-agent@{uuid.uuid4().hex[:8]}"
-    await effects.declare_definition(
-        b.db, name, b.blueprint | {"operations": [operation | (YES if use is None else use)]}
-    )
+    uses = [operation | (YES if use is None else use)]
+    await effects.declare_definition(b.db, name, b.blueprint | {"operations": uses} | (agent or {}))
     limits = {"day_cap": 100 * CENT, "hard_stop": 200 * CENT, "an_hour": 30, "a_minute": 10, "message": "Call us."}
     return await websites.add(b.db, scope="leads", definition=name, **{"sites": [HERE], **limits, **more})
 
@@ -465,7 +465,8 @@ async def test_the_entry_has_four_functions_and_nothing_of_the_owners(b: Bench) 
 
 @case
 async def test_the_window_shows_on_its_own_website_only(b: Bench) -> None:
-    site = await website(b, message='Call "us" <b>now</b>')
+    opening = {"greeting": 'Hello "you" {message}', "questions": ["What's <b>new</b>?", "Where?"]}
+    site = await website(b, message='Call "us" <b>now</b>', patience=45, agent={"opening": opening})
     async with entry(b) as client:
 
         async def window(key: str = site.key, at: str = HERE, frame: str = "iframe") -> httpx2.Response:
@@ -475,6 +476,10 @@ async def test_the_window_shows_on_its_own_website_only(b: Bench) -> None:
         policy = page.headers["content-security-policy"]
         assert policy.startswith("default-src 'none'; ") and policy.endswith(f"; frame-ancestors {HERE}")
         assert 'data-message="Call &quot;us&quot; &lt;b&gt;now&lt;/b&gt;"' in page.text  # text, and never HTML
+        assert 'data-greeting="Hello &quot;you&quot; {message}" data-questions="[' in page.text
+        assert "<b>" not in page.text and 'data-patience="45"' in page.text
+        asked = html.unescape(page.text.partition('data-questions="')[2].partition('"')[0])
+        assert json.loads(asked) == opening["questions"]
         refusals = [
             await window(at=ELSEWHERE), await window(at=""), await window(at=f"{HERE} {ELSEWHERE}"),
             await window(at="*"), await window(frame="document"), await window(key="x" * 22), await window(key="%00"),
@@ -483,6 +488,16 @@ async def test_the_window_shows_on_its_own_website_only(b: Bench) -> None:
         await websites.end(b.db, site.key)
         for no in [*refusals, await window()]:
             assert (no.status_code, no.text) == (403, "This chat is not set up for this website.")
+
+
+@case
+async def test_a_key_from_an_older_version_keeps_working(b: Bench) -> None:
+    """Until 2026-12-29, all websites showed the builder's message after the same time."""
+    site = await website(b)
+    await b.db.execute("alter table website drop column patience")
+    for _ in range(2):  # at every start
+        await websites.create_tables(b.db)
+    assert await websites.find(b.db, site.key, HERE) == site and site.patience == 30
 
 
 @case

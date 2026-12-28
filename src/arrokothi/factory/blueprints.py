@@ -19,7 +19,7 @@ from ..agents.estimate import messages, one_message
 from ..errors import Refused
 from ..gateway.prices import MODELS
 from ..gateway.spending import dollars, money
-from ..kernel.consent import Policy, approvers, whose_yes
+from ..kernel.consent import ACTS, STAYS, Policy, approvers, kind, whose_yes
 from ..kernel.effects import check_use, contracts, declare_definition
 from ..kernel.requests import create as create_execution
 from ..kernel.store import Db, Row, as_id
@@ -77,7 +77,7 @@ class Factory:
         return {
             "models": [{"name": name, "provider": provider} for name, provider in MODELS.items()],
             "tools": [
-                {"name": tool["name"], "version": tool["version"], "input": tool["input"]}
+                {"name": tool["name"], "version": tool["version"], "input": tool["input"], "touches": kind(tool)}
                 for tool in await contracts(self.db, self.policy.operations.get(self.scope, ()))
             ],
             "approvers": approvers(self.policy, self.scope),
@@ -178,8 +178,9 @@ class Factory:
         self, blueprint: str, tool: str, *, version: str | None = None, fixed: Mapping[str, Any] | None = None,
         approver: str | None = None, at_most: int | None = None, label: str | None = None,
     ) -> dict[str, Any]:  # fmt: skip
-        """Attach a tool, or change how the draft uses it. Somebody has to approve each use, unless it says NOBODY.
-        Where the deployment asks for a yes, that changes nothing."""
+        """Attach a tool, or change how the draft uses it. Somebody has to approve each use, unless `approver` is
+        NOBODY, or is left out for a tool that stays inside. Where the deployment asks for a yes, that changes nothing.
+        """
         offered = await contracts(self.db, self.policy.operations.get(self.scope, ()))
         found = [one for one in offered if one["name"] == tool and version in (None, one["version"])]
         if len(found) != 1:
@@ -192,10 +193,14 @@ class Factory:
             if why := misfit(takes[name], value):
                 raise Refused("invalid", f"{name} does not fit: {why}")
         use: dict[str, Any] = {"name": tool, "version": found[0]["version"]}
-        asks = self._whose_yes(use if approver == NOBODY else use | {"approver": approver or self.defaults.approver})
+        touches = kind(found[0])
+        approver = approver or (NOBODY if touches == STAYS else self.defaults.approver)
+        asks = self._whose_yes(use if approver == NOBODY else use | {"approver": approver})
         more = {"fixed": chosen or None, "approver": asks, "at_most": at_most, "label": label}
         use |= {name: value for name, value in more.items() if value is not None}
         check_use(use)
+        if touches != ACTS:
+            use["touches"] = touches  # for the draft only: `program` tells the agent which tools pass something on
 
         def changed(draft: dict[str, Any]) -> dict[str, Any]:
             others = [one for one in draft["tools"] if one["name"] != tool]

@@ -55,7 +55,7 @@ from pydantic_ai.toolsets import AbstractToolset, ToolsetTool
 from pydantic_core import SchemaValidator, core_schema
 
 from ..errors import CallRefused, Refused
-from ..kernel.consent import VISITOR
+from ..kernel.consent import ACTS, VISITOR
 from ..kernel.exchange import MAX_PARTS, Activation
 from ..kernel.inspection import FIELDS
 from ..values import accept, fingerprint, misfit
@@ -121,8 +121,8 @@ class AgentLoop:
         finally:
             if form is not None:
                 form.cancel()
-        if tools:
-            turn.remind()
+        if any(tool.acts for tool in tools.values()):
+            turn.remind(tools)
         return turn.outcome(failure)
 
     async def _fill_in(self, turn: _Turn, program: dict[str, Any]) -> None:
@@ -229,7 +229,8 @@ class _Turn:
                 news = news or not as_asked
         if self.form.reminder == "due":
             names = ", ".join(field["name"] for field in self.form.fields if field["name"] in self.form.known)
-            self.untold.append([_REMINDER.format(tools=" or ".join(tools), names=names), ""])
+            acting = " or ".join(name for name, tool in tools.items() if tool.acts)
+            self.untold.append([_REMINDER.format(tools=acting, names=names), ""])
             self.form.reminder, news = "given", True
         answered = bool(waiting) and all(request["result"] is not None for request in waiting.values())
         if not heard and not news and not answered:
@@ -307,10 +308,13 @@ class _Turn:
             "You will be told what happens. Until then, do not tell the user that it was done, sent or passed on."
         )
 
-    def remind(self) -> None:
+    def remind(self, tools: dict[str, _Tool]) -> None:
         """A small model can promise a call back and forget to ask for it. So once the form is complete, and nothing
-        was requested in the whole conversation, the model hears about it, once."""
-        if not self.form.reminder and not self.unfinished and not self.requests and self.form.complete():
+        that could pass it on was requested in the whole conversation, the model hears about it, once. Not while it
+        waits for a result, because then it has not finished yet."""
+        busy = self.unfinished or any(request["call"] for request in self.requests.values())
+        passed_on = any(tools[request["operation"]].acts for request in self.requests.values())
+        if not self.form.reminder and not busy and not passed_on and self.form.complete():
             self.form.reminder = "due"
 
     def _made(self, operation: str) -> int:
@@ -405,8 +409,8 @@ _KNOWN = {
 def _news(event: dict[str, Any], approver: str | None) -> tuple[str, str]:
     """What became of a request, in our own words, and what the service answered.
 
-    The Kernel's reason and a person's note stay out. They are internal, and an agent can be talked into repeating
-    whatever it was told. They stand on the owner's page.
+    The Kernel's reason stays out. It is internal, and an agent can be talked into repeating whatever it was told. It
+    stands on the owner's page.
     """
     payload = event["payload"]
     if event["kind"] == "action.closed":
@@ -414,10 +418,11 @@ def _news(event: dict[str, Any], approver: str | None) -> tuple[str, str]:
         return status.format(who="the user" if approver == VISITOR else "the person who decides"), ""
     if event["kind"] == "action.abandoned":
         return "may have been done or not, and nobody can find out", ""
-    status, result = _KNOWN[payload["certainty"]], payload.get("result")
+    status = _KNOWN[payload["certainty"]]
     if payload.get("result_valid") is False:
         status += ", but the service's answer does not have the promised form"
-    return status, "" if result is None else json.dumps({"result": result}, ensure_ascii=False)
+    answer = {name: payload[name] for name in ("result", "reason") if payload.get(name) is not None}
+    return status, json.dumps(answer, ensure_ascii=False) if answer else ""
 
 
 # --------------------------------------------------------------------------- its tools
@@ -431,6 +436,7 @@ class _Tool:
     fixed: dict[str, Any]
     approver: str | None  # whose yes it needs, if anybody's
     at_most: int | None  # how often in one conversation
+    acts: bool  # it acts outside, so it can pass on what the agent collected
 
     def definition(self) -> ToolDefinition:
         """What the model sees: only the arguments that it chooses."""
@@ -487,7 +493,8 @@ def _program(activation: Activation) -> tuple[dict[str, Any], dict[str, _Tool]]:
             raise UserError(f"two tools of this blueprint are called {name}")
         if schema.get("type") != "object":
             raise UserError(f"the input of {name} is not an object, so a model cannot fill it in")
-        tools[name] = _Tool(name, version, schema, use.get("fixed", {}), use.get("approver"), use.get("at_most"))
+        acts = activation.touches[f"{name}@{version}"] == ACTS
+        tools[name] = _Tool(name, version, schema, use.get("fixed", {}), use.get("approver"), use.get("at_most"), acts)
     return program, tools
 
 

@@ -3,10 +3,13 @@ import { text } from "./words.js";
 const SOON = 1000; // milliseconds until the next look, while something is about to happen
 const LATER = 3000; // and while the visitor thinks
 const JUST = 10_000; // milliseconds after something new, in which more of it is likely
-const PATIENCE = 30_000; // without an answer, until the visitor reads the builder's message
+const LONGEST = 60_000; // that a request waits by itself, when the visitor writes too fast
 const key = decodeURIComponent(location.pathname.split("/").at(-1));
 const website = new URLSearchParams(location.search).get("site") ?? "";
-const message = document.body.dataset["message"] ?? "";
+// What the builder chose. The greeting and the questions are those of the agent that a new conversation starts with.
+const { message = "", greeting = "" } = document.body.dataset;
+const patience = Number(document.body.dataset["patience"]) * 1000; // milliseconds without an answer
+const questions = JSON.parse(document.body.dataset["questions"]);
 // The service lets no other website show this page in a frame. A window of its own is a case for this check: a browser
 // from before 2023 does not tell the service about it, and another website could open one and lead a click to the yes.
 if (window.top === window) {
@@ -14,6 +17,7 @@ if (window.top === window) {
     throw new Error("the chat belongs in a frame of its website");
 }
 // ------------------------------------------------------------------------------ asking
+let ahead = 0; // milliseconds from the service's clock to the one of this browser, which can be wrong
 class NoAnswer extends Error {
 }
 class No extends Error {
@@ -36,6 +40,7 @@ async function ask(name, body, token) {
             method: "POST", credentials: "omit", redirect: "error", headers, body: JSON.stringify(body),
         });
         answer = await reply.json();
+        ahead = Date.now() - (Date.parse(reply.headers.get("Date") ?? "") || Date.now());
     }
     catch {
         throw new NoAnswer();
@@ -54,7 +59,7 @@ async function until(name, body, token) {
         }
         catch (error) {
             const wait = error instanceof No && error.code === "too_many" ? error.wait * 1000 : 0;
-            if (!(error instanceof NoAnswer) && (wait === 0 || wait > PATIENCE * 2))
+            if (!(error instanceof NoAnswer) && (wait === 0 || wait > LONGEST))
                 throw error;
             await new Promise((done) => setTimeout(done, Math.max(pause, wait)));
         }
@@ -93,9 +98,16 @@ let sending = ""; // the visitor's words, until it is confirmed that they arrive
 let heard = Date.now(); // when there was something new for the last time
 let refused = false; // no conversation can be started or reached now
 const over = () => state !== null && ["COMPLETED", "FAILED", "CANCELLED"].includes(state);
-const writing = () => sending !== "" || state === "READY" || state === "RUNNING";
+const works = (at) => at === "READY" || at === "RUNNING"; // on something, or will soon
+const writing = () => sending !== "" || works(state);
 /** The visitor waits, and is told so. While an action waits for somebody else, the conversation goes on. */
 const waits = () => writing() || (mine !== null && state === null);
+/** The visitor has waited for so long that they should read what else they can do. The reason makes no difference. It
+ * counts from their first message without an answer. If they all have one, the last news counts. */
+function tooLong() {
+    const first = messages[messages.map((each) => each.who).lastIndexOf("agent") + 1];
+    return waits() && Date.now() - (first ? Date.parse(first.accepted_at) + ahead : heard) > patience;
+}
 function draw() {
     const log = $("log");
     const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
@@ -109,6 +121,12 @@ function draw() {
             draw: () => drawAction(each),
         })),
     ];
+    const greeted = mine === null ? greeting : (mine.greeting ?? "");
+    if (greeted !== "")
+        entries.push({ position: -1, key: `greeting ${greeted}`, draw: () => said("agent", greeted) });
+    if (mine === null && sending === "" && questions.length > 0) {
+        entries.push({ position: Infinity, key: "questions", draw: drawQuestions });
+    }
     if (sending !== "") {
         entries.push({
             position: Infinity, key: `sending ${sending}`,
@@ -131,7 +149,7 @@ function draw() {
             log.scrollTop = log.scrollHeight;
         rest();
     }
-    const sorry = refused || state === "FAILED" || (waits() && Date.now() - heard > PATIENCE);
+    const sorry = refused || state === "FAILED" || tooLong();
     $("sorry").hidden = !sorry;
     $("sorry").textContent = sorry ? `The chat cannot answer right now. ${message}` : "";
     const finished = over() ? "This conversation is finished." : "";
@@ -140,7 +158,12 @@ function draw() {
     $("new").hidden = mine === null || !over();
 }
 function said(who, words, when) {
-    return h("div", { className: `said ${who}` }, small(`${who === "you" ? "You" : "Assistant"}, ${when}`), h("p", { className: "text", textContent: words }));
+    const name = who === "you" ? "You" : "Assistant";
+    return h("div", { className: `said ${who}` }, small(when ? `${name}, ${when}` : name), h("p", { className: "text", textContent: words }));
+}
+/** What a visitor can ask with one click. It is sent as if they had written it. */
+function drawQuestions() {
+    return h("div", { className: "buttons questions" }, ...questions.map((each) => button(each, () => send(each))));
 }
 /** What became of an action, from the Kernel's record and never from what the agent says. */
 const BECAME = {
@@ -215,7 +238,8 @@ async function news(of) {
     }
     if (token() !== of.token)
         return; // the visitor has started another one
-    if (found.messages.length > 0 || found.state !== state)
+    // An agent that is started again and again goes back and forth between two states, which is no news.
+    if (found.messages.length > 0 || (found.state !== state && !(works(found.state) && works(state))))
         heard = Date.now();
     [state, actions] = [found.state, found.actions];
     messages.push(...found.messages);
@@ -227,11 +251,10 @@ function forget() {
     [messages, actions, state, refused] = [[], [], null, false];
     draw();
 }
-// ----------------------------------------------------------------------------- sending
 async function start(first) {
     keep(first); // before it is sent, so that the website's next page repeats it, and starts no second conversation
-    const made = await until("execution.create", first);
-    keep({ execution_id: made.execution_id, token: made.visitor_token });
+    const made = await until("execution.create", { request_key: first.request_key, text: first.text });
+    keep({ execution_id: made.execution_id, token: made.visitor_token, greeting: first.greeting });
 }
 async function send(words, first) {
     const box = $("text");
@@ -245,7 +268,7 @@ async function send(words, first) {
             await until("execution.send_input", input, mine.token);
         }
         else {
-            await start(first ?? { request_key: crypto.randomUUID(), text: words });
+            await start(first ?? { request_key: crypto.randomUUID(), text: words, greeting });
         }
     }
     catch (error) {

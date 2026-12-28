@@ -37,6 +37,7 @@ class Website:
     hard_stop: int
     message: str
     secret: bytes
+    patience: int = 30
 
     @property
     def caller(self) -> str:
@@ -55,7 +56,12 @@ class Website:
 
 
 async def create_tables(db: Db) -> None:
+    """Also bring a table from before 2026-12-29 up to date, where every website had the same patience."""
     await db.execute(files(__package__).joinpath("websites.sql").read_text("utf-8"))
+    there = "select true from pg_attribute where attrelid = 'website'::regclass and attname = 'patience'"
+    if not await db.fetchval(there):
+        added = "add column if not exists patience int not null default 30 check (patience > 0)"
+        await db.execute(f"alter table website {added}")
 
 
 def as_site(address: str) -> str:
@@ -75,12 +81,12 @@ def as_site(address: str) -> str:
 
 async def add(
     db: Db, *, scope: str, sites: Sequence[str], definition: str, day_cap: int, hard_stop: int, an_hour: int,
-    a_minute: int, message: str,
+    a_minute: int, message: str, patience: int = 30,
 ) -> Website:  # fmt: skip
     """Make a publishable key for one blueprint and the websites that may show it."""
     if not sites:
         raise Refused("invalid", "name at least one website")
-    if min(an_hour, a_minute, day_cap) <= 0:
+    if min(an_hour, a_minute, day_cap, patience) <= 0:
         raise Refused("invalid", "a limit has to be more than nothing")
     if hard_stop < day_cap:
         raise Refused("invalid", "the hard stop cannot be less than the cap for the day")
@@ -88,13 +94,14 @@ async def add(
         raise Refused("invalid", "write what a visitor reads when the chat cannot go on, such as a number to call")
     new = Website(
         secrets.token_urlsafe(16), scope, tuple(dict.fromkeys(as_site(site) for site in sites)), definition,
-        an_hour, a_minute, day_cap, hard_stop, message.strip(), secrets.token_bytes(32),
+        an_hour, a_minute, day_cap, hard_stop, message.strip(), secrets.token_bytes(32), patience,
     )  # fmt: skip
     await db.execute(
-        "insert into website (key, scope, sites, definition, an_hour, a_minute, day_cap, hard_stop, message, secret) "
-        "values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        "insert into website "
+        "(key, scope, sites, definition, an_hour, a_minute, day_cap, hard_stop, message, secret, patience) "
+        "values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         new.key, new.scope, list(new.sites), new.definition, new.an_hour, new.a_minute, new.day_cap, new.hard_stop,
-        new.message, new.secret,
+        new.message, new.secret, new.patience,
     )  # fmt: skip
     return new
 

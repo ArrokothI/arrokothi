@@ -580,6 +580,7 @@ BOOKING = {
         "additionalProperties": False,
     },
     "output": {"type": "object", "properties": {"number": {"type": "integer"}}, "required": ["number"]},
+    "reason": {"type": "string"},
     "adapter": "book",
     "account": "practice",
     "proves_failure": True,
@@ -599,7 +600,7 @@ class Book:
     async def send(self, payload: str, key: str, in_time: Any) -> Evidence:
         wanted = json.loads(payload)
         if self.hours.setdefault(wanted["hour"], key) != key:
-            return Evidence("failure", note=f"{wanted['hour']}:00 is taken")
+            return Evidence("failure", f"{wanted['hour']}:00 is taken")
         return Evidence("success", {"number": len(self.hours)})
 
     async def look_up(self, payload: str, key: str) -> Evidence | None:
@@ -629,9 +630,9 @@ async def test_a_second_service_needs_only_its_contract_and_its_adapter(b: Bench
     assert "call book_appointment with them" in program.instructions(agent["draft"])
 
     async def talks(definition: str | None, book: Book) -> tuple[dict, Provider]:
-        """The visitor wants 10:00. If that is taken, 11:00."""
+        """The visitor wants 10:00."""
         provider = Provider(
-            answer(call("book_appointment", hour=10, name="Zoë")), answer(say("10:00 it is.")),
+            answer(call("book_appointment", hour=10, name="Zoë")), answer(say("Would 11:00 suit you?")),
             forms=[filled(Name="Zoë")],
         )  # fmt: skip
         text = f"I am Zoë. At 10, please. ({definition and 'real'})"
@@ -655,9 +656,9 @@ async def test_a_second_service_needs_only_its_contract_and_its_adapter(b: Bench
     version = (await f.publish(made, agent["hash"]))["definition"]
     record, provider = await talks(version, book)
     [action] = record["actions"]
-    assert action["state"] == "not done" and action["evidence"][0]["note"] == "10:00 is taken"
-    [(_, heard)] = told(provider)
-    assert heard.startswith("book_appointment-1 was not done")  # why not is question 22 in QUESTIONS.md
+    assert action["state"] == "not done" and action["evidence"][0]["result"] == "10:00 is taken"
+    failed = 'book_appointment-1 was not done, because it failed. {"reason": "10:00 is taken"}'
+    assert told(provider) == [("result", failed)]  # so the agent can offer another hour
 
     # What did not happen does not count against the limit. What happened does.
     again = [
@@ -667,6 +668,47 @@ async def test_a_second_service_needs_only_its_contract_and_its_adapter(b: Bench
     ]  # fmt: skip
     first, second = await acts(b, version, *again)
     assert (first["disposition"], second["disposition"]) == ("open", "refused")
+
+
+@case
+async def test_tools_that_do_not_act_outside(b: Bench):
+    """One that sends nothing out needs nobody's yes. One that looks something up does, because its words leave. And
+    the agent is not told to pass something on with either of them."""
+    factory(b)
+    names = {"calculate": "stays inside", "search": "reads outside"}
+    for name, touches in names.items():
+        contract = {**BOOKING, "name": name, "input": {"type": "object"}, "touches": touches}
+        await effects.declare_operation(b.db, contract)
+    allowed = {"calculate@1", "search@1", *b.policy.operations[SCOPE]}
+    b.policy = dataclasses.replace(b.policy, operations={SCOPE: allowed})
+    f = factory(b)
+    offered = {tool["name"]: tool["touches"] for tool in (await f.workspace())["tools"]}
+    assert offered == names | {"send_email": "acts outside"}
+
+    made = (await f.create("k", "Walls"))["blueprint"]
+    await f.set_instructions(made, "We build walls.")
+    await f.set_fields(made, [PHONE])
+    await f.add_tool(made, "calculate")
+    draft = (await f.add_tool(made, "search"))["draft"]
+    assert {tool["name"]: tool.get("approver") for tool in draft["tools"]} == {"calculate": None, "search": OWNER}
+    shown = await f.card(made)
+    assert shown["can"] == [
+        "calculate, which sends nothing out, without anybody's approval",
+        "search, which only looks something up there, after the business owner approves",
+    ]
+    assert shown["cannot"] == ["act outside in any way"]
+    words = program.instructions(draft)
+    assert "calculate" not in words and "search" not in words and "You cannot book, order or confirm" in words
+    assert all("touches" not in use for use in program.content(draft)["operations"])
+
+    draft = (await f.add_tool(made, "send_email", fixed={"to": TO}))["draft"]
+    assert "call send_email with them" in program.instructions(draft)
+    assert (await f.card(made))["cannot"] == ["act outside in any other way"]
+    # A builder can ask for more, and the deployment too.
+    draft = (await f.add_tool(made, "calculate", approver=OWNER))["draft"]
+    assert draft["tools"][0]["approver"] == OWNER
+    f = Factory(b.db, dataclasses.replace(b.policy, approvers={"calculate@1": OWNER}), OWNER, SCOPE, b.defaults)
+    assert (await f.add_tool(made, "calculate"))["draft"]["tools"][0]["approver"] == OWNER
 
 
 # ------------------------------------------------------------------- where the layers meet
@@ -688,6 +730,7 @@ def test_the_factory_and_the_execution_layer_meet_in_few_places() -> None:
     """So they can also be installed apart (catalog.md, rule 6)."""
     from_kernel = {name for name in imported("factory") if name.startswith("kernel")}
     assert from_kernel == {
+        "kernel.consent.ACTS", "kernel.consent.READS", "kernel.consent.STAYS", "kernel.consent.kind",
         "kernel.consent.Policy", "kernel.consent.VISITOR", "kernel.consent.approvers", "kernel.consent.whose_yes",
         "kernel.effects.check_use", "kernel.effects.contracts", "kernel.effects.declare_definition",
         "kernel.requests.create",
