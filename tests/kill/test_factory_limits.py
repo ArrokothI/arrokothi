@@ -69,26 +69,27 @@ def sweep(template, exercise, **options):
             if not any(cut for cut, _ in results):
                 break
             if first % 150 == 3:
+                elapsed = time.monotonic() - start
                 print(
-                    f"{exercise.__name__} through {first + 3}, {time.monotonic() - start:.1f}s, {len(failures)} failures",
+                    f"{exercise.__name__} through {first + 3}, {elapsed:.1f}s, {len(failures)} failures",
                     flush=True,
                 )
             first += 6
-    gaps = sorted(set(range(3, first, 3)) - set(killed))
+    gaps = sorted(set(range(3, max(killed, default=0), 3)) - set(killed))
     print(f"{exercise.__name__}: {len(killed)} kills, last {killed[-1:]}, gaps {gaps}, {time.monotonic() - start:.1f}s")
     if failures:
         raise ExceptionGroup("Factory recovery failures", failures)
     assert killed
 
 
-def draft(story, limit=1, approver="business-owner"):
+def draft(story, limit=1):
     created = story.call("blueprint.create", {"request_key": "shop", "name": "Shop"})
     which = {"blueprint": created["blueprint"]}
     story.call("blueprint.set_instructions", which | {"text": "Collect requests for the shop."})
     story.call("blueprint.set_spending_cap", which | {"usd": "2.00"})
     story.call(
         "blueprint.add_tool",
-        which | {"tool": "send_email", "fixed": {"to": OWNER}, "at_most": limit, "approver": approver},
+        which | {"tool": "send_email", "fixed": {"to": OWNER}, "at_most": limit, "approver": "business-owner"},
     )
     card = story.call("blueprint.card", which)
     return which | {"hash": card["hash"]}
