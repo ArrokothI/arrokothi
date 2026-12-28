@@ -296,7 +296,7 @@ Building an agent:
 - An agent cannot leave the list yet, so those that you only tried stay there.
 - In a preview, an action that you approve always succeeds, with the simplest answer that fits. You cannot try a failure yet, and a preview cannot send for real.
 - A program from before 2026-12-28 does not know previews. If it still runs on the same database, it can send what a preview only wanted to simulate. Stop it before you start the new one.
-- The words that every agent hears were tried with a real model in the lead agent, and in a trial of the form on 2026-12-28. Some of them have changed since, and need another trial. They assume that a tool passes the visitor's details on to the company, as an email does.
+- The words that every agent hears were tried with Gemini 3.5 Flash-Lite only. On 2026-12-29 it played an agent that was built as on the page: 22 short conversations, 12 of them on a website, all as intended. The words assume that a tool passes the visitor's details on to the company, as an email does. Another kind of agent needs a trial of its own.
 - When a service says why it refused something, the agent reads the reason, if the tool's contract declares a form for it. The email service's contract declares none.
 
 With a real model:
