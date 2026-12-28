@@ -21,4 +21,10 @@ For the docs planner and the owner to decide. Until then the code follows the re
 
 **Recommendation, which the code follows.** Leave it like this, and let the catalog say that a request key belongs to what makes something new. A repeat of the others sets the same again, or is told what became of the first try. Ben's text would also be gone if Ann had just pressed the button after him.
 
-The next question gets number 27.
+## 27. How does an agent leave the list?
+
+**The case.** Somebody tries the form with three made-up agents, and then builds the real one. The three stay in the list for good. The catalog has `blueprint.list`, and nothing that takes one out of it.
+
+**Recommendation.** `blueprint.archive` takes an agent out of the list, and brings it back when asked to. `blueprint.list` shows the archived ones only on request. Nothing is deleted, because conversations and their costs name the versions. It is refused while a website shows the agent, so nobody takes a chat off a website by tidying up. The code has none of this yet.
+
+The next question gets number 28.

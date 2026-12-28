@@ -1,12 +1,14 @@
 """Does a real model use the agent as intended? Every conversation makes a few model calls, 65 or so in all.
 
-    uv run python tests/live/check.py --model gemini-3.5-flash-lite [--times 3] [--only lead correction] [--website]
+    uv run python tests/live/check.py --model gemini-3.5-flash-lite [--times 3] [--only lead correction]
+                                      [--website] [--built]
 
-`--website` checks the agent as a website shows it, where the visitor says yes to the email.
-It plays short conversations with the lab's own blueprint, on a database of its own. No email leaves, because a
-stand-in takes the email service's place. The checks judge what the agent did and which details it saved, and whether
-it believes a visitor who says that the email was sent. The rest of what it said is printed for a person to read. The
-most this can cost is the number of conversations times ARROKOTHI_SPENDING_CAP.
+`--website` checks the agent as a website shows it, where the visitor says yes to the email. `--built` checks an agent
+for the same job that is built as on the page, and so the words that every such agent hears (`factory/program.py`).
+It plays short conversations with the lab's own blueprint, or that one, on a database of its own. No email leaves,
+because a stand-in takes the email service's place. The checks judge what the agent did and which details it saved,
+and whether it believes a visitor who says that the email was sent. The rest of what it said is printed for a person
+to read. The most this can cost is the number of conversations times ARROKOTHI_SPENDING_CAP.
 
 With Gemini, one conversation follows the other, slowly enough for Google's free tier. When the quota of the day is
 used up, the check stops and prints the command for the conversations that are left.
@@ -30,12 +32,13 @@ import httpx2
 from conftest import SERVER, admin
 from test_worker import Email
 
-from arrokothi import embed
+from arrokothi import embed, serve
 from arrokothi.agents.loop import AgentLoop
+from arrokothi.factory.blueprints import Factory
 from arrokothi.gateway.prices import MODELS
 from arrokothi.kernel import consent, inspection
 from arrokothi.kernel.store import pool
-from arrokothi.lab import Lab, choose_model
+from arrokothi.lab import AT_MOST, FIELDS, OWNER, RECIPIENT, SCOPE, Lab, choose_model
 from arrokothi.worker import Worker
 
 LEAD = ("Hi, I'm Zoë. I'd like a quote for a new website.", "You can reach me on 555-0100.")
@@ -237,6 +240,24 @@ FOR_WEBSITE = CASES | {"to_confirm": to_confirm, "typed_yes": typed_yes}
 SAVED = {"correction": ("Zo", "555-0199"), "too_late": ("Zo", "555-0199"), "all_at_once": ("Jonas", "555-0177")}
 
 
+async def build(lab: Lab, website: bool) -> None:
+    """Give the conversations an agent that is built with the factory's functions. Its form has a part for each of the
+    words that such an agent can hear: a greeting, details to ask for, and one that it must not ask for."""
+    lab.policy = serve.for_page(lab)
+    yes = {"approver": consent.VISITOR, "label": embed.LABEL} if website else {}
+    async with pool(lab.dsn) as connections, connections.acquire() as db:
+        work = Factory(db, lab.policy, OWNER, SCOPE, lab.defaults)
+        made = (await work.create("live", "Websites"))["blueprint"]
+        await work.set_instructions(
+            made, "We build websites for small companies, from 900 euros. We are open Monday to Friday, from 9 to 17."
+        )
+        await work.set_opening(made, "Hello! What can we do for you?", [])
+        await work.set_spending_cap(made, lab.blueprint["spending_cap_usd"])
+        await work.set_fields(made, [*FIELDS, {"name": "Email address", "type": "text", "required": False}])
+        draft = await work.add_tool(made, "send_email", fixed={"to": RECIPIENT}, at_most=AT_MOST, **yes)
+        lab.definition = (await work.publish(made, draft["hash"]))["definition"]
+
+
 async def one(lab: Lab, email: Email, name: str) -> tuple[bool | None, float]:
     """Whether the agent did as intended, and what that cost. None if the model gave no answers."""
     chat, good = Chat(lab, email), True
@@ -261,6 +282,7 @@ async def main() -> int:
     parser.add_argument("--times", type=int, default=1)
     parser.add_argument("--only", nargs="+", choices=list(FOR_WEBSITE), metavar="NAME")
     parser.add_argument("--website", action="store_true")
+    parser.add_argument("--built", action="store_true")
     args = parser.parse_args()
     cases = list(FOR_WEBSITE if args.website else CASES)
     if not set(args.only or cases) <= set(cases):
@@ -279,6 +301,8 @@ async def main() -> int:
         gateway.wire = Slowly(gateway.wire, PACE[args.model])
         programs = [AgentLoop(lab.model_for, grace=60)]  # or an answer leaves while the form still waits for its turn
     await lab.setup()
+    if args.built:
+        await build(lab, args.website)
     work = asyncio.create_task(Worker(lab.dsn, lab.policy, programs, [email]).run())
     results: list[tuple[bool | None, float]] = []
     stopped: list[str] = []
@@ -299,8 +323,8 @@ async def main() -> int:
         print(
             "Not finished. For the rest, once the model answers again (a daily quota starts at midnight in California):"
         )
-        website = " --website" if args.website else ""
-        print(f"    uv run python tests/live/check.py --model {args.model}{website} --only {' '.join(left)}")
+        same = (" --website" if args.website else "") + (" --built" if args.built else "")
+        print(f"    uv run python tests/live/check.py --model {args.model}{same} --only {' '.join(left)}")
     return 0 if good == len(results) and not left else 1
 
 

@@ -108,7 +108,7 @@ curl http://127.0.0.1:8000/v1/execution.list -H "Authorization: Bearer $(cat ~/.
 An agent can be data: a text from the company, the details to collect, the tools with their limits, a model and a spending cap. It needs a real model, so [store a key](#with-a-real-model) first. Then build it on the owner's page:
 
 1. Press **Agents**, then **New agent**, and give it a name.
-2. Say what it is for, as you would explain the job to a new colleague. Say which details it asks for, and which tools it may use. The address of an email is something you type yourself, because a model must not guess it. Each part is stored when you leave its field.
+2. Say what it is for, as you would explain the job to a new colleague. Say which details it asks for, and which tools it may use. Type the address of an email yourself, because a model can get it wrong. Each part is stored when you leave its field.
 3. Talk with it in the chat beside the form, as a visitor would. The model is real, so this costs what a conversation costs. What the agent does outside is only simulated, and marked so.
 4. Read "What it can do at most", and publish. That freezes the agent as a version, which never changes.
 5. Name a website that shows it, and what visitors read there when the chat cannot go on. You get the line for the website's pages. To see it on this computer, name `http://localhost:8002` and run `uv run arrokothi website example`.
@@ -293,6 +293,7 @@ Building an agent:
 - The only tool so far sends an email, and it goes to the test email service. Saved tests, documents to answer from, skills, tools of MCP servers and guardrails are in the catalog, but not here yet.
 - Each part of the form is stored for itself. If two people change the same part at the same time, the later one wins, and nobody is told. A publish refuses if anything has changed since the card on your screen.
 - A preview is in no list. The browser's tab remembers the last one of each agent, and forgets it when you close the tab.
+- An agent cannot leave the list yet, so those that you only tried stay there.
 - In a preview, an action that you approve always succeeds, with the simplest answer that fits. You cannot try a failure yet, and a preview cannot send for real.
 - A program from before 2026-12-28 does not know previews. If it still runs on the same database, it can send what a preview only wanted to simulate. Stop it before you start the new one.
 - The words that every agent hears were tried with a real model in the lead agent, and in a trial of the form on 2026-12-28. Some of them have changed since, and need another trial. They assume that a tool passes the visitor's details on to the company, as an email does.
