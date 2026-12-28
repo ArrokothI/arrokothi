@@ -95,6 +95,7 @@ The two revisions of [progress](../02-who-writes-the-report.md):
 - the authority binding, recorded under the authority scope the caller selected, which bounds what this Execution may do through [mediated](../04-publishing-the-report.md) actions, the ones that go through the Kernel's admission and settlement;
 - the initial input, which becomes the Execution's first Event;
 - optionally, the [Execution deadline](../08-finishing.md), which bounds how long the logical Execution may live;
+- whether the Execution is a [preview](effects.md#simulating-an-action-in-a-preview), and whether that preview sends for real. Neither changes later;
 - the request identity, its fingerprint and the stored answer.
 
 The rules that follow from it:
@@ -107,7 +108,7 @@ The rules that follow from it:
   So there is no moment, not even after a crash, at which an Execution exists and one of these is still missing.
 - Creation fixes the Runtime contract version although no progress exists yet. Every Activation pins the version its progress is read with, and nothing else accepted before the first dispatch could supply it without guessing. A change of progress format is a new Runtime contract version.
 - The Kernel holds the pinned Definition version and does not interpret it. The pin names one exact version, not a name that resolves to whatever it points at later.
-- For a [blueprint](../18-building-a-blueprint.md), the Definition version is a **blueprint version**: a published version, or the frozen copy of a blueprint draft that a preview runs. Both never change, and both fix the operations, their versions, the fixed arguments and the [limits on how often](effects.md#terms). So every rule about a blueprint version covers both. Only a published version can be deployed, or used by another blueprint.
+- For a [blueprint](../18-building-a-blueprint.md), the Definition version is a **blueprint version**: a published version, or the frozen copy of a blueprint draft that a preview runs. Both never change, and both fix the operations, their versions, the fixed arguments, the [limits on how often](effects.md#terms) and the Execution's [spending cap](#rules-for-spending-caps). So every rule about a blueprint version covers both. Only a published version can be deployed, or used by another blueprint. The copy of a draft runs only in previews.
 - Because creation fixes the Definition version, a retried create request cannot quietly change it.
 - The Execution deadline, when the request sets one, is creation content like the others. The application can [change it later](lifecycle.md#changing-an-execution-deadline), with a request of its own.
 - A repeated create request that adds, removes or changes the Execution deadline is a different request. Under the same request identity it is refused as a conflict.
@@ -291,7 +292,7 @@ These rules belong to the deployment's model gateway and to the factory's own co
 | A publishable key's spending cap for the day | That day's model calls of every Execution created through the key | New conversations through the key, until the next day. Open ones go on, so a flood of new conversations does not cut off visitors who are already talking |
 | A publishable key's hard stop | The same calls as the key's cap for the day | A call that does not fit in what is left, until the next day |
 
-An Execution created without a publishable key has only the first.
+An Execution created without a publishable key has only the first. For a blueprint, the [blueprint version](#creating-an-execution) sets it ([decision of 2026-12-28](../../plan/roadmap.md#what-version-1-promises)). So a preview has the same cap, and the [card](catalog.md#rules) can show it. The limits for a day belong to the key.
 
 **What the gateway does with each model call, in order.**
 

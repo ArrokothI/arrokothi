@@ -31,6 +31,7 @@ On this page, an *action* is Kernel-mediated work, unless a sentence calls it na
 | Factory-run program | A program that the factory's own code runs from start to end: its agent loop, or its workflow steps. A program that contains a developer's code, even as a script inside a [Skill](../14-inside-a-runtime.md), is not one. |
 | Fixed argument | An operation argument that the [blueprint](../18-building-a-blueprint.md) sets. The agent fills in only the rest. |
 | Limit on how often | How many actions of one operation one Execution may have at most. The [blueprint](../18-building-a-blueprint.md) sets it, for example two emails in one conversation. An operation without one has no such limit. |
+| Preview | An Execution that tries out a [blueprint draft](../18-building-a-blueprint.md). [Simulating an action in a preview](#simulating-an-action-in-a-preview) states what becomes of its actions. |
 
 ## What a factory-run program and a trusted adapter hold
 
@@ -62,6 +63,8 @@ These are rules for the deployment and the factory, not a decision the Kernel ma
 | --- | --- | --- |
 | Identity | The name, which stays the same across versions, and the version. `publish_report` stays `publish_report` when its schema changes | The Kernel. Admission, approval and evidence all point at this name and this version |
 | Input and output schema | The shape of the arguments and of the result. `publish_report` takes the draft to publish and returns the page's address | The Kernel. It checks the arguments at admission and the result at settlement |
+| Reason schema, optional | The shape of what the service says when it refuses, such as "10:00 is taken" | The Kernel. It checks the reason at [settlement](#settling-an-action-attempt) |
+| What it touches | Whether carrying it out acts outside, only reads outside, or stays inside ([what an operation touches](#what-an-operation-touches)) | The developer. The Kernel cannot see what a trusted adapter does |
 | Supported schema features | Which parts of that shape are enforced, and how strictly | The Kernel. Step 1 refuses a schema that uses anything else |
 | Exact input meaning | What a valid-looking argument truly asks for. The argument that names the draft must name the exact draft the editor reviewed, not any string of the right shape | The developer. The Kernel sees only that an argument has the right shape. It cannot tell what the argument means to the service |
 | Result certainty | What an action attempt can ever prove afterward: whether a definite failure is possible at all, or whether every failed action attempt stays unknown | The developer, who has to know the service. The Kernel relies on the declaration, and records no more certainty than it allows. An adapter's report that it [never started the send](#which-worker-admits-and-sends) is not limited by it |
@@ -77,6 +80,21 @@ The rules that follow from it:
 - An operation keeps its identity when it is shown under a friendlier label. The [tools a model is shown](../15-what-the-model-sees.md) may include `publish_report` as "Publish this week's report", and the caller still invoked `publish_report`.
 - A [blueprint version](requests.md#creating-an-execution) pins the versions of the operations it uses, so a label cannot change meaning during an Execution ([W14](../../plan/withdrawn.md#w14)).
 
+### What an operation touches
+
+An operation is one of three kinds ([decision of 2026-12-28](../../plan/roadmap.md#what-version-1-promises)):
+
+| Kind | What carrying it out does | Example |
+| --- | --- | --- |
+| Acts outside | It changes something at an outside service | Sending an email |
+| Reads outside | It changes nothing there, but its arguments leave the deployment | A web search |
+| Stays inside | It sends nothing out. It calculates, or reads what the deployment itself holds | Working out how much material a wall needs |
+
+- An operation whose contract does not name its kind counts as one that acts outside.
+- Reading outside is not harmless. The text of a search can carry what a visitor wrote.
+- The kind loosens none of the Kernel's checks. All three kinds go through [admission](#admitting-an-action-attempt), and policy can require a yes for any of them.
+- Others use the kind: the factory, to decide [whether a tool needs a yes by default](catalog.md#factory-building-blueprints-level-3); a [preview](#simulating-an-action-in-a-preview), to decide what it simulates; and the list of [conversations that somebody has to see to](runtime-patterns.md#rules-for-the-fields-an-agent-collects).
+
 **Cases.**
 
 | Situation | Answer |
@@ -85,7 +103,7 @@ The rules that follow from it:
 | One Activation proposes several operations, or many Activations name one operation over time | Both are allowed. The Activation is the exchange; the operation is the kind of work |
 | An implementation later enforces more schema features | Allowed. A feature it does not enforce is refused, never approximated |
 
-**Open choices.** The enforced subset of the schema language, and the validator that enforces it, belong to each implementation, which publishes both.
+**Open choices.** The enforced subset of the schema language, and the validator that enforces it, belong to each implementation, which publishes both. Also open: whether an operation that does not act outside may get another action attempt after an unknown result, without the grounds that [retrying an action](#retrying-an-action) asks for. Until that is decided, the Runtime can propose it again, as a new action.
 
 ## Accepting an Effect
 
@@ -148,7 +166,7 @@ The rules that follow from it:
    - If the Kernel accepted a withdrawal or a revocation first, or the action expired first, nothing is admitted ([withdrawing an action](#withdrawing-an-action)).
    - If the Kernel accepted a cancellation of the Execution first, nothing is admitted ([cancelling an Execution](lifecycle.md#cancelling-an-execution)).
    - A worker that is no longer the [admitting worker](#which-worker-admits-and-sends) records nothing and sends nothing.
-5. **Send.** The worker that admitted the action attempt has the trusted adapter send the exact request that the admission recorded, within the [time limit on starting a send](#which-worker-admits-and-sends).
+5. **Send.** The worker that admitted the action attempt has the trusted adapter send the exact request that the admission recorded, within the [time limit on starting a send](#which-worker-admits-and-sends). An action that a preview [simulates](#simulating-an-action-in-a-preview) is never sent.
 
 **What it commits.** Together, before the send:
 
@@ -176,6 +194,19 @@ The rules that follow from it:
   - The limit makes a late send rare, not impossible. A worker can still freeze between the check and the send.
 - The [attempt token](exchange.md#rules-for-the-attempt-token) plays no part here. It says which Runtime attempt may answer an Activation, not who may send an action.
 
+### Simulating an action in a preview
+
+An Execution is a [preview](#terms) from its [creation](requests.md#creating-an-execution) on, and stays one ([decision of 2026-12-28](../../plan/roadmap.md#what-version-1-promises)).
+
+- In a preview, the Kernel simulates each action whose operation acts outside or reads outside. Steps 1 to 4 come first, as for any action. So what would be refused in earnest is refused here too.
+- In place of the send, the Kernel gives the answer itself, in the same decision as the action attempt. The answer is a success, with a simple value of the shape that the contract promises.
+- So no worker ever has such an action to send, and no wrong setting of a worker can send it.
+- The record says that the action was simulated. It proves nothing about an outside service.
+- Whoever runs the preview decides in everybody's place, also in the visitor's. The exact request says that it is simulated. So such a yes never covers a real action.
+- An operation that stays inside is really carried out. Nothing leaves the deployment, and the preview shows the real result.
+- The builder can choose real sends when creating a preview. That choice is fixed at creation too. Nothing is simulated then, and each action needs the yes it would need in earnest. The builder stands in only for the visitor.
+- Lists of work that people look after leave out the previews that simulate. A preview that sends for real is listed like any other Execution, because its actions can end as unknown too.
+
 **Cases.**
 
 | Situation | Answer |
@@ -189,9 +220,10 @@ The rules that follow from it:
 | An Effect names an operation the Execution's blueprint version does not declare | Refused at step 2, even if the deployment knows the operation and authority covers it |
 | The Execution fails while one of its actions still waits for a yes | The action stays open, and a later yes can still lead to its admission, under the policy of that moment. A Runtime that does not want this withdraws the action in the Outcome that proposes `fail`. A cancellation instead [closes the action](lifecycle.md#cancelling-an-execution) |
 | The service refuses the request after the send | An observation the Runtime can handle, not necessarily the Execution's failure |
+| An agent in a preview proposes an email | It is checked like any other, and waits for a yes where one is required. Whoever runs the preview gives it. Then the Kernel answers, and no email leaves |
 | The process dies between the record and the send | The record remains. The action may be running. The next admitting worker reconciles it and does not send it |
 
-**Open choices.** None.
+**Open choices.** Which other answers a simulation can give, such as a failure.
 
 ## Settling an action attempt
 
@@ -228,6 +260,10 @@ The rules that follow from it:
 - Acknowledging an unknown observation changes neither certainty nor the responsible owner. The work is still owed ([accepting completion](lifecycle.md#accepting-completion)).
 - A malformed result can coexist with proven external success when the adapter tells them apart. Otherwise the uncertainty stays.
 - Raw evidence is kept apart from what the model is shown.
+- A definite failure can carry the service's own reason, such as "10:00 is taken", where the operation's contract declares a shape for it ([decision of 2026-12-28](../../plan/roadmap.md#what-version-1-promises)). The action observation hands it to the Runtime, so an agent can offer another hour.
+  - A reason that does not fit that shape is left out of the observation. The failure stands.
+  - The reason is what the service wrote. It reaches a model as [the service's words](runtime-patterns.md#telling-the-systems-words-from-other-peoples), never as an instruction.
+  - An adapter's own note about a failure is for the people who look after the deployment. The Runtime does not get it.
 - A provisional status need not create a business Event unless something subscribed to it.
 
 **Cases.**
@@ -237,6 +273,7 @@ The rules that follow from it:
 | Wednesday 09:00: the publication service returns the page's address | The Kernel settles the action attempt as published, and records the result as an Event for week 37 |
 | The service confirmed the action ran, and the value it returned is unusable | Observed success with an invalid result. Neither fact justifies a blind new action attempt |
 | The attempt was settled as unknown, and the service's own answer arrives late | It is settled like any other evidence: a new evidence revision, and an Event for the Execution. The earlier unknown stays in the record. No reconciliation was needed |
+| An appointment service answers that the hour is taken | Definite failure, with the service's reason. Asking for another hour is a new action, with its own yes where one is required |
 | Nobody can tell whether the action ran | Unknown. That does not justify a blind new action attempt either |
 | Evidence arrives after the Execution failed or was cancelled | It updates the original action record and its responsible owner. The Execution does not reopen, and its terminal result stays |
 
@@ -411,6 +448,8 @@ The rules that follow from it:
 | An action attempt that another worker admitted, with no recorded result | Reconciled, never sent |
 | A send that would start too long after its admission | The adapter sends nothing, and reports that this action attempt did not run |
 | Withdrawal, revocation, expiry or cancellation accepted before admission | Nothing admitted |
+| An action in a preview acts outside or reads outside | Checked like any other, then answered by the Kernel. Nothing is sent, unless the builder chose real sends when creating the preview |
+| A service refuses and says why | Definite failure, where the contract allows one. The Runtime gets the reason if the contract declares its shape |
 | Send or result lost | Unknown: it may have executed. Never relabeled as failure |
 | Exact repeat of evidence | [Answering a repeated request](requests.md#answering-a-repeated-request) |
 | Contradictory trusted reports | All kept; reconciliation flagged |

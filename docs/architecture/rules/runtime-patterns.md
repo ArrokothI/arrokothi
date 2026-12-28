@@ -85,6 +85,9 @@ These are rules for the factory's own code ([decision of 2026-12-24](../../plan/
 - When the answer names something a person can fix, such as an expired key or an empty account, the program goes on repeating the call, at its longest pause. The deployment shows the reason to its [operators](effects.md#terms) where they look after their agents, and not only in a log.
 - When the same call would fail every time, such as a request the provider calls invalid, the program proposes `fail` with the reason. It does the same when it cannot tell what kind of error it got.
 - When an answer arrives garbled, such as a tool call that the provider could not read, the program throws it away and makes the call again, with the same pauses. After three such repeats in a row, it proposes `fail` with the reason ([decision of 2026-12-25](../../plan/roadmap.md#what-version-1-promises)). It never takes a garbled answer to mean that the agent has nothing to say.
+- A visitor does not have to wait without a word ([decision of 2026-12-28](../../plan/roadmap.md#what-version-1-promises)). After a while with no answer, the website widget shows a message that the builder wrote, such as a phone number, and goes on waiting.
+  - The time counts from the visitor's message. The reason does not matter: the model gives no answer, the Execution is [held](recovery.md#terms), or a process is down. The widget never shows the reason.
+  - An answer that still comes appears as usual.
 
 ## Rules for the fields an agent collects
 
@@ -93,7 +96,11 @@ These are rules for the factory's own code ([decision of 2026-12-26](../../plan/
 - The agent loop saves the fields as [accepted output](output.md#accepting-output), whenever they change. Saving them does not wait for an action, and does not depend on what becomes of one. They stay when the email is never requested, is refused or fails.
 - The model does not decide whether to save. A model can promise a call back and then forget to request the email. So the loop asks it for the fields known so far each time it answers a message.
 - The fields say what the model understood. It can miss a value or get it wrong. What the person really wrote stays in the conversation, next to them.
-- Whether an action happened comes from the Kernel's record, never from the model. So the people who look after the conversations can list those that have fields and no action that is known to have happened.
+- When all required fields are known, and the model has asked for no action that would pass them on, the loop reminds it once. The reminder asks for nothing itself.
+- The people who look after the conversations can list those that somebody still has to see to ([decision of 2026-12-28](../../plan/roadmap.md#what-version-1-promises)). A conversation is on this list while both are true:
+  - **Its newest fields were not passed on.** They were passed on if an action that [acts outside](effects.md#what-an-operation-touches) is known to have happened, and the agent proposed it in the Outcome that saved these fields, or in a later one. This comes from the Kernel's record, never from the model.
+  - **Nobody has said that they have seen to these fields.** Whoever says so names the fields they saw. If the agent has saved newer ones since, the Kernel refuses, so that nobody ticks off what they have not seen. The conversation itself goes on.
+- So a conversation comes back to the list when the visitor corrects something after the email. Now and then such a change does not matter, and somebody looks for nothing. Without it, the business could call a wrong number.
 - Saying no to an email does not hide what somebody wrote. So a page on which visitors talk to an agent tells them that the business can read the conversation.
 
 ## Rules for what the work keeps
@@ -138,7 +145,9 @@ These are rules for the factory's own code ([decision of 2026-12-26](../../plan/
 | The model provider refuses a call for a reason a person can fix | A factory-run program goes on repeating it at its longest pause, and the deployment shows the reason to its operators |
 | A model call would fail every time, or its error is unclear | A factory-run program ends as `FAILED`, with the reason |
 | A model's answer arrives garbled | A factory-run program repeats the call, at most three times in a row, and then ends as `FAILED`, with the reason |
-| An agent collects a phone number, and no email about it goes out | The number is saved as output, and the conversation is listed as one without an action that is known to have happened |
+| An agent collects a phone number, and no email about it goes out | The number is saved as output, and the conversation stays on the list until somebody has seen to it |
+| The visitor corrects the number after the email went out | The conversation is on the list, unless a later email passed the new number on |
+| No answer comes to a visitor's message | After a while, the widget shows a message the builder wrote, and goes on waiting |
 | A shortened, missing or inferred item in a context | Shown as shortened, unavailable or inferred |
 | A visitor's message imitates a system notice | It reaches the model without the form of one, and the model is told that the message imitates one |
 | An agent says that an action was done | Proves nothing. The page shows the action's state from the Kernel's record |

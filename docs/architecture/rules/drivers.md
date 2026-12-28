@@ -31,7 +31,7 @@ A support record names the versions it covers, and answers every row with a decl
 | Subject | Required answers |
 | --- | --- |
 | Identity | How Execution, Activation, native run and native session map to one another; who owns the account and any shared session |
-| Input | The exact native input and configuration; a stable name for each submission; what happens on a duplicate or a lost answer |
+| Input | The exact native input and configuration; the [name that the Driver gives each submission](recovery.md#rules-for-a-drivers-recovery-contract) before it sends it, to find the work again when the answer is lost; what happens on a duplicate or a lost answer |
 | Progress | Whether it holds the whole state, or names something kept elsewhere; format and code versions; resources; retention; what happens when state is missing |
 | Recovery | For each point at which work can stop, the answers to [the three questions](recovery.md#rules-for-a-drivers-recovery-contract), as far as they are known in advance; how a second run is kept apart from a first one that still goes on; what a repeat costs |
 | Actions | Direct, indirect, fallback and delegated paths; who actually holds each credential; which paths are proven to go through the Kernel |
@@ -98,7 +98,7 @@ These rules cover a Driver that runs in the same process as a native Runtime wit
 
 - An adapter for an outside protocol sits in the application, in a Driver or behind an operation. It never writes an Execution's state itself.
 - **Import** authenticates the endpoint and the account, reads metadata only where that is allowed, validates it and maps stable identities.
-- Remote descriptions and schemas are untrusted claims by the other side. Discovery grants no authority, copies no credential into Runtime state, and authorizes no destination that the server chooses.
+- Remote descriptions and schemas are untrusted claims by the other side. So is a server's word that a tool only reads. Discovery grants no authority, copies no credential into Runtime state, and authorizes no destination that the server chooses.
 - A change to the operation's [contract](effects.md#declaring-an-operation), such as its schema or what an argument means, is a new version of the operation. It never reinterprets an earlier approval. New wording in a remote description is not by itself such a change.
 - **Export** offers only what was explicitly selected. It never exposes Effects, the Execution History, tools, related Executions or memory by default.
 - Creating, sending input, inspecting, cancelling and subscribing are each authenticated, and the caller's policy maps to a bounded authority for the Execution. An ID, a handle or a trace ID is never a permission.
