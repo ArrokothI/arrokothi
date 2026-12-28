@@ -51,8 +51,8 @@ class Defaults:
 
 
 async def create_tables(db: Db) -> None:
-    """Also bring a table from before 2026-12-30 up to date. Then no blueprint could be archived, and each one kept the
-    key of the request that made it, which now stands with all other requests."""
+    """Also bring the table of an older program up to date. There, no blueprint could be archived, and each one kept
+    the key of the request that made it. These keys now stand with those of all other requests."""
     async with db.transaction():
         await db.execute(files(__package__).joinpath("factory.sql").read_text("utf-8"))
         there = "select true from pg_attribute where attrelid = 'blueprint'::regclass and attname = 'archived_at'"

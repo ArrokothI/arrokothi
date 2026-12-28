@@ -115,7 +115,7 @@ async def test_a_request_key_makes_one_blueprint(b: Bench):
 
 @case
 async def test_blueprints_of_an_older_version_stay(b: Bench):
-    """Until 2026-12-30 a blueprint kept its request key itself, and none could be archived."""
+    """There, a blueprint kept its request key itself, and none could be archived."""
     f = factory(b)
     made = await lead_agent(f)
     await b.db.execute("alter table blueprint drop column archived_at, add column request_key text unique")
