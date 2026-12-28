@@ -51,7 +51,7 @@ export function builder(): Builder {
 
   async function load(): Promise<void> {
     const [which, before, tried] = [open, stores, talk.id];
-    const [{ blueprints }, workspace] = await Promise.all([ask("blueprint.list", {}), ask("workspace.inspect", {})]);
+    const [{ blueprints }, workspace] = await Promise.all([ask("blueprint.list", { archived: true }), ask("workspace.inspect", {})]);
     there = workspace;
     drawList(blueprints);
     if (which === null || which !== open) return;
@@ -105,6 +105,7 @@ export function builder(): Builder {
     $("draft").hidden = false;
     drawCard(form);
     drawWebsites(form);
+    drawShelf(form);
     talk.draw();
     if (created === form.agent.blueprint) form.parts[0]!.node.querySelector("textarea")?.focus();
     created = null;
@@ -129,8 +130,8 @@ export function builder(): Builder {
     const state = ({ published, hash }: Listed): string =>
       published === null ? "Not published yet" : `Version ${published.number}${published.hash === hash ? "" : ", changed since"}`;
     $("new-agent").setAttribute("aria-current", String(open === null));
-    show(
-      $("agent-list"), all,
+    const names = (place: HTMLElement, some: Listed[]): void => show(
+      place, some,
       (each) => JSON.stringify([each.blueprint, each.name, state(each), each.blueprint === open]),
       (each) => {
         const item = button("", () => choose(each.blueprint));
@@ -139,6 +140,11 @@ export function builder(): Builder {
         return item;
       },
     );
+    const archived = all.filter((each) => each.archived_at !== null);
+    names($("agent-list"), all.filter((each) => each.archived_at === null));
+    names($("archived-list"), archived);
+    $("archived").hidden = archived.length === 0;
+    $("archived-count").textContent = `Archived (${archived.length})`;
   }
 
   /** Show one agent, or the page for a new one. */
@@ -167,6 +173,19 @@ export function builder(): Builder {
       choose(blueprint);
       created = blueprint;
     });
+  }
+
+  const shelf = resting($("shelf"));
+
+  /** The way out of the list, and back. The program says no while a website shows the agent. */
+  function drawShelf({ agent: { archived_at: since } }: Form): void {
+    const words = since === null ? "Archive it" : "Bring it back";
+    if ($("archive").textContent === words) return;
+    $("archive").textContent = words;
+    $("archive-words").textContent = since === null
+      ? "Then it leaves the list. Nothing is deleted, and you can bring it back."
+      : "It is archived: it is not in the list, and no website can show it.";
+    shelf(); // a second click was meant for what the button said before
   }
 
   // -------------------------------------------------------------------------- the card
@@ -237,9 +256,12 @@ export function builder(): Builder {
   }
 
   function drawWebsites(form: Form): void {
-    const { agent: { published }, websites } = form;
-    $("later").hidden = published !== null;
-    $("offer").hidden = published === null;
+    const { agent: { published, archived_at: archived }, websites } = form;
+    $("offer").hidden = published === null || archived !== null;
+    $("later").hidden = !$("offer").hidden;
+    $("later").textContent = archived === null
+      ? "When you have published it, you can put it on a website here."
+      : "An archived agent cannot be on a website. Bring it back first.";
     if ($("offer").children[0] !== form.offer) $("offer").replaceChildren(form.offer);
     const words = websites.length === 0 ? "Put it on a website" : "Put it on one more website";
     const summary = form.offer.children[0]!;
@@ -387,6 +409,10 @@ export function builder(): Builder {
 
   $("new-agent").onclick = () => choose(null);
   $("try-again").onclick = begin;
+  $("archive").onclick = () => {
+    const { blueprint, archived_at: since } = here()!.agent;
+    void attempt($("shelf"), () => insist("blueprint.archive", { blueprint, archived: since === null }));
+  };
   $("name-it").onsubmit = (event) => {
     event.preventDefault();
     void create();

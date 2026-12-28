@@ -27,7 +27,7 @@ async function open(t, more = {}, kept = undefined, begin = () => {}) {
   const others = (tools, name) => tools.filter((each) => each.name !== name);
   const create = ({ name }) => {
     const draft = { instructions: "", opening: { greeting: "", questions: [] }, fields: [], tools: [], model: MODEL, spending_cap_usd: "0.10" };
-    const made = { blueprint: `agent-${agents.size + 1}`, name, draft, versions: [] };
+    const made = { blueprint: `agent-${agents.size + 1}`, name, draft, versions: [], archived_at: null };
     agents.set(made.blueprint, made);
     return shown(made);
   };
@@ -39,7 +39,11 @@ async function open(t, more = {}, kept = undefined, begin = () => {}) {
       tools: [EMAIL], approvers: ["business-owner", "visitor"],
       defaults: { model: MODEL, approver: "business-owner", spending_cap_usd: "0.10", at_most: 2, label: "Your request", an_hour: 30, a_day_usd: "1.00", patience_seconds: 30 },
     },
-    "/v1/blueprint.list": () => ({ blueprints: [...agents.values()].map(shown) }),
+    "/v1/blueprint.list": ({ archived }) => ({ blueprints: [...agents.values()].filter((each) => archived || !each.archived_at).map(shown) }),
+    "/v1/blueprint.archive": ({ blueprint, archived }) => {
+      if (archived && sites.some((each) => each.blueprint === blueprint && !each.ended_at)) return refused("a website shows this agent");
+      return shown(Object.assign(agents.get(blueprint), { archived_at: archived ? "2026-12-30T12:00:00Z" : null }));
+    },
     "/v1/blueprint.create": create,
     "/v1/blueprint.open": ({ blueprint }) => shown(agents.get(blueprint)),
     "/v1/blueprint.card": ({ blueprint }) => {
@@ -370,6 +374,42 @@ const say = async (page, words) => {
   page.ids["try-form"].onsubmit({ preventDefault() {} });
   await settled();
 };
+
+test("an agent that was only a try leaves the list, and comes back as it was", async (t) => {
+  const page = await open(t, {}, undefined, (program) => { ready(program); program.create({ name: "The real one" }); });
+  const { ids } = page;
+  ids["shelf"].append(ids["archive"], ids["archive-words"]);
+  const names = () => ["agent-list", "archived-list"].map((id) => ids[id].children.map((each) => each.querySelector("b").textContent));
+  assert.deepEqual([names(), ids["archived"].hidden], [[["Bicycle shop", "The real one"], []], true]);
+  await choose(page, "Bicycle shop");
+  await page.pass(REST);
+  await press(ids["shelf"], "Archive it");
+  assert.deepEqual([names(), ids["archived"].hidden], [[["The real one"], ["Bicycle shop"]], false]);
+  assert.equal(ids["archived-count"].textContent, "Archived (1)");
+  assert.equal(page.part("What is it for?").querySelector("textarea").value, "Answer."); // it is still on the screen
+  assert.match(ids["later"].textContent, /Bring it back first/);
+  assert.deepEqual([ids["later"].hidden, ids["offer"].hidden], [false, true]);
+  await press(ids["shelf"], "Bring it back"); // the second half of a double click
+  assert.equal(page.requests("blueprint.archive").length, 1);
+  await page.pass(REST);
+  await press(ids["shelf"], "Bring it back");
+  assert.deepEqual([names(), ids["archived"].hidden], [[["Bicycle shop", "The real one"], []], true]);
+  assert.deepEqual(page.requests("blueprint.archive"), [true, false].map((archived) => ({ blueprint: "agent-1", archived })));
+});
+
+test("an agent on a website stays in the list, and the page says why", async (t) => {
+  const page = await open(t, {}, undefined, (program) => {
+    ready(program);
+    program.agents.get("agent-1").versions.push({ number: 1, hash: "old", published_at: "2026-12-28T12:00:00Z" });
+    program.sites.push({ blueprint: "agent-1", version: 1, key: "key-1", sites: ["https://shop.example"], conversations: 0, warnings: [], ended_at: null });
+  });
+  await choose(page, "Bicycle shop");
+  page.ids["archive"].click();
+  await settled();
+  assert.match(page.ids["notice"].textContent, /a website shows this agent/);
+  assert.deepEqual([page.ids["agent-list"].children.length, page.ids["archive"].textContent], [1, "Archive it"]);
+  assert.equal(page.ids["offer"].hidden, false);
+});
 
 test("a preview runs what stands in the form, also what was typed just before", async (t) => {
   let answer;

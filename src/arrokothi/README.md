@@ -115,6 +115,8 @@ An agent can be data: a text from the company, the details to collect, the tools
 
 When you change the agent later, publish again. New visitors then get the new version, and open conversations finish with the old one. You can also give a website an older version back.
 
+**Archive it**, at the end of the form, takes an agent out of the list, such as one that was only a try. Nothing is deleted, and you can bring it back. While a website shows the agent, the program refuses.
+
 ### The functions behind the form
 
 The page decides nothing itself. It calls the factory's [functions](../../docs/architecture/rules/catalog.md#factory-building-blueprints-level-3), and a program can call them [in the same way](#the-web-service):
@@ -124,6 +126,7 @@ The page decides nothing itself. It calls the factory's [functions](../../docs/a
 3. `test.chat` begins a **preview**: a conversation in which every action is only simulated. Go on with `execution.send_input`, look with `execution.inspect`, and say yes or no with `approval.decide`, also in the visitor's place. The model is real, so a preview costs what a conversation costs.
 4. `blueprint.publish` freezes the draft as a **version**. `execution.create` runs it. Before that, only previews can.
 5. `deploy.embed` lets websites show a version, and with the `key` of a website it changes what that one shows and allows. `deploy.list` says what each website spent today, and `deploy.end` stops one for good.
+6. `blueprint.archive` takes an agent out of `blueprint.list`, or brings it back. No website can show an archived agent, and an agent that a website shows cannot be archived.
 
 Each answer about a draft has a `hash` of what the agent would be now. A preview and a publish name the hash that you saw. If somebody has changed the draft since, both refuse. So what you tried is what gets published. If a version has exactly this content already, for example because your first try got through, the refusal says which one.
 
@@ -293,7 +296,6 @@ Building an agent:
 - The only tool so far sends an email, and it goes to the test email service. Saved tests, documents to answer from, skills, tools of MCP servers and guardrails are in the catalog, but not here yet.
 - Each part of the form is stored for itself. If two people change the same part at the same time, the later one wins, and nobody is told. A publish refuses if anything has changed since the card on your screen.
 - A preview is in no list. The browser's tab remembers the last one of each agent, and forgets it when you close the tab.
-- An agent cannot leave the list yet, so those that you only tried stay there.
 - In a preview, an action that you approve always succeeds, with the simplest answer that fits. You cannot try a failure yet, and a preview cannot send for real.
 - A program from before 2026-12-28 does not know previews. If it still runs on the same database, it can send what a preview only wanted to simulate. Stop it before you start the new one.
 - The words that every agent hears were tried with Gemini 3.5 Flash-Lite only. On 2026-12-29 it played an agent that was built as on the page: 22 short conversations, 12 of them on a website, all as intended. The words assume that a tool passes the visitor's details on to the company, as an email does. Another kind of agent needs a trial of its own.

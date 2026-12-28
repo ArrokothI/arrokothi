@@ -29,6 +29,10 @@
         <div id="agents" class="names" hidden>
           <button id="new-agent" type="button"><b>New agent</b><span>Describe it, try it, publish it</span></button>
           <div id="agent-list"></div>
+          <details id="archived" hidden>
+            <summary id="archived-count"></summary>
+            <div id="archived-list"></div>
+          </details>
         </div>
       </nav>
       <main id="chat">
@@ -72,10 +76,14 @@
           <section id="card" aria-label="What it can do"></section>
           <section id="websites">
             <h2>The websites that show it</h2>
-            <p id="later" class="who">When you have published it, you can put it on a website here.</p>
+            <p id="later" class="who"></p>
             <div id="sites"></div>
             <div id="offer" hidden></div>
           </section>
+          <footer id="shelf">
+            <button id="archive" type="button"></button>
+            <p id="archive-words" class="who"></p>
+          </footer>
         </div>
       </main>
       <aside id="try" hidden>

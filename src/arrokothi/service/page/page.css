@@ -50,6 +50,7 @@ nav button[aria-current="true"] { background: var(--sheet); border-color: var(--
 nav b, nav span { display: block; overflow: hidden; text-overflow: ellipsis; }
 nav b { font-weight: 600; white-space: nowrap; }
 nav span { color: var(--soft); font-size: 0.85rem; }
+#archived summary { padding: 0.4rem 0.8rem; color: var(--soft); font-size: 0.85rem; white-space: nowrap; }
 
 main { display: flex; flex-direction: column; }
 main header { display: flex; align-items: center; gap: 1rem; min-height: 3.2rem; padding-bottom: 0.7rem; border-bottom: 1px solid var(--line); }
@@ -120,6 +121,8 @@ h3 { font-size: 0.95rem; margin: 0.9rem 0 0.4rem; }
 #websites h3 { margin-top: 0; }
 #websites details { margin: 0.4rem 0 0.6rem; }
 #websites article input, #websites article textarea, #websites article select { background: var(--sheet); }
+#shelf { display: flex; gap: 0.8rem; align-items: baseline; }
+#shelf button { flex: none; }
 
 #try { display: flex; flex-direction: column; }
 #try header { display: flex; align-items: center; justify-content: space-between; min-height: 2.4rem; }
@@ -138,7 +141,8 @@ h3 { font-size: 0.95rem; margin: 0.9rem 0 0.4rem; }
   #views { flex: none; flex-direction: column; margin: 0; border: 0; }
   #views button { border-bottom: 0; border-left: 2px solid transparent; }
   #views button[aria-pressed="true"] { border-left-color: var(--main); }
-  .names, #list, #agent-list { display: flex; gap: 0.5rem; }
+  .names, #list, #agent-list, #archived-list { display: flex; gap: 0.5rem; }
+  #archived { flex: none; }
 }
 
 /* A phone: one below the other. The chat keeps its height too, because the inbox is below it. */

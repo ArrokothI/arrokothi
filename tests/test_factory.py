@@ -19,7 +19,7 @@ from test_worker import Email
 import arrokothi
 from arrokothi import serve
 from arrokothi.agents.loop import AgentLoop
-from arrokothi.factory import card, program
+from arrokothi.factory import blueprints, card, program
 from arrokothi.factory.blueprints import NOBODY, Factory
 from arrokothi.kernel import effects, exchange, requests
 from arrokothi.kernel.consent import VISITOR
@@ -90,6 +90,43 @@ async def test_a_new_draft_has_the_defaults_that_the_workspace_shows(b: Bench):
     for unknown in (str(uuid.uuid4()), "leads"):
         async with refused("not_found"):
             await f.open(unknown)
+
+
+@case
+async def test_a_request_key_makes_one_blueprint(b: Bench):
+    f = factory(b)
+    made = (await f.create("k", "Leads"))["blueprint"]
+    async with refused("conflict", "already used"):  # it says so, instead of returning the one with another name
+        await f.create("k", "Callers")
+    await f.rename(made, "Garden leads")
+    again = await f.create("k", " Leads ")  # the same request, and the blueprint as it is now
+    assert (again["blueprint"], again["name"]) == (made, "Garden leads")
+    of_another = await dataclasses.replace(f, caller="another-builder").create("k", "Callers")
+    assert of_another["blueprint"] != made  # whose key it is counts too
+    async with pool(b.dsn) as connections:
+
+        async def at_once() -> str:
+            async with connections.acquire() as db:
+                return (await factory(b, db).create("k2", "Shop"))["blueprint"]
+
+        assert len(set(await asyncio.gather(*(at_once() for _ in range(5))))) == 1
+    assert len(await f.blueprints()) == 3
+
+
+@case
+async def test_blueprints_of_an_older_version_stay(b: Bench):
+    """Until 2026-12-30 a blueprint kept its request key itself, and none could be archived."""
+    f = factory(b)
+    made = await lead_agent(f)
+    await b.db.execute("alter table blueprint drop column archived_at, add column request_key text unique")
+    await b.db.execute("update blueprint set request_key = 'old'")
+    await b.db.execute("alter table blueprint alter column request_key set not null")
+    for _ in range(2):  # at every start
+        await blueprints.create_tables(b.db)
+    await b.db.reload_schema_state()  # a real start has new connections
+    assert await f.open(made["blueprint"]) == made and made["archived_at"] is None
+    await f.create("new", "Callers")
+    assert [each["name"] for each in await f.blueprints()] == ["Callers", "Leads"]
 
 
 @case
@@ -251,16 +288,17 @@ async def test_whatever_breaks_off_leaves_nothing_half_done(b: Bench):
     f = factory(b)
     draft = await lead_agent(f)
     made, seen = draft["blueprint"], draft["hash"]
-    tables = ("definition", "execution", "event", "blueprint_version")
+    tables = ("definition", "execution", "event", "blueprint_version", "blueprint", "request")
 
     async def rows() -> list[int]:
         return [await b.db.fetchval(f"select count(*) from {table}") for table in tables]
 
     before = await rows()
     for act, more in [
-        (lambda f: f.set_instructions(made, "Something else"), [0, 0, 0, 0]),
-        (lambda f: f.chat(made, seen, "t", "hello"), [1, 1, 1, 0]),
-        (lambda f: f.publish(made, seen), [0, 0, 0, 1]),
+        (lambda f: f.set_instructions(made, "Something else"), [0, 0, 0, 0, 0, 0]),
+        (lambda f: f.chat(made, seen, "t", "hello"), [1, 1, 1, 0, 0, 1]),
+        (lambda f: f.publish(made, seen), [0, 0, 0, 1, 0, 0]),
+        (lambda f: f.create("another", "Callers"), [0, 0, 0, 0, 1, 1]),
     ]:
         await f.set_instructions(made, ABOUT)
         for after in itertools.count():
@@ -779,5 +817,10 @@ async def test_building_over_http(b: Bench):
         version = await change("publish", hash=shown["hash"])
         assert (await change("open"))["published"] == version == (await change("versions"))["versions"][0]
         [listed] = (await web.ask("blueprint.list"))["blueprints"]
-        assert listed["published"] == version and "draft" not in listed
+        assert listed["published"] == version and "draft" not in listed and listed["archived_at"] is None
+        assert (await change("archive"))["archived_at"] is not None
+        assert (await web.ask("blueprint.list"))["blueprints"] == []
+        assert len((await web.ask("blueprint.list", archived=True))["blueprints"]) == 1
+        assert (await change("archive", archived=False))["archived_at"] is None
+        assert (await web.ask("blueprint.list"))["blueprints"] == [listed]
         assert (await web.ask("blueprint.open", 404, blueprint=str(uuid.uuid4())))["code"] == "not_found"

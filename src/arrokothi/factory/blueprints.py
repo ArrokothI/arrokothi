@@ -22,7 +22,7 @@ from ..gateway.spending import cents, dollars
 from ..kernel.consent import ACTS, STAYS, Policy, approvers, kind, whose_yes
 from ..kernel.effects import check_use, contracts, declare_definition
 from ..kernel.requests import create as create_execution
-from ..kernel.store import Db, Row, as_id
+from ..kernel.store import Db, Row, as_id, check_key, remember, stored_answer
 from ..values import accept, canonical, fingerprint, misfit
 from . import card, program
 
@@ -51,8 +51,15 @@ class Defaults:
 
 
 async def create_tables(db: Db) -> None:
+    """Also bring a table from before 2026-12-30 up to date. Then no blueprint could be archived, and each one kept the
+    key of the request that made it, which now stands with all other requests."""
     async with db.transaction():
         await db.execute(files(__package__).joinpath("factory.sql").read_text("utf-8"))
+        there = "select true from pg_attribute where attrelid = 'blueprint'::regclass and attname = 'archived_at'"
+        if not await db.fetchval(there):
+            await db.execute(
+                "alter table blueprint add column archived_at timestamptz, drop column if exists request_key"
+            )
 
 
 def _text(text: str, most: int, what: str) -> str:
@@ -106,18 +113,20 @@ class Factory:
             },
         }
 
-    async def blueprints(self) -> list[dict[str, Any]]:
-        """All of them, without their drafts."""
-        rows = await self.db.fetch("select * from blueprint order by changed_at desc")
+    async def blueprints(self, *, archived: bool = False) -> list[dict[str, Any]]:
+        """All of them, without their drafts. The archived ones are left out, unless the caller asks for them too."""
+        query = "select * from blueprint where $1 or archived_at is null order by changed_at desc"
+        rows = await self.db.fetch(query, archived)
         query = "select distinct on (blueprint) * from blueprint_version order by blueprint, number desc"
         last = {version["blueprint"]: version for version in await self.db.fetch(query)}
         return [_brief(row, last.get(row["id"])) for row in rows]
 
     async def open(self, blueprint: str) -> dict[str, Any]:
-        row = await self._find(blueprint)
+        row = await self.find(blueprint)
         return _brief(row, await self._version(row["id"])) | {"draft": json.loads(row["draft"])}
 
-    async def _find(self, blueprint: str, *, lock: bool = False) -> Row:
+    async def find(self, blueprint: str, *, lock: bool = False) -> Row:
+        """As it is in the database. With `lock`, nobody else changes or deploys it before this transaction ends."""
         query = f"select * from blueprint where id = $1{' for update' if lock else ''}"
         row = await self.db.fetchrow(query, as_id(blueprint))
         if row is None:
@@ -139,7 +148,7 @@ class Factory:
 
     async def version(self, blueprint: str, number: int) -> dict[str, Any]:
         """One version, without its content."""
-        return _published(await self._this_version((await self._find(blueprint))["id"], number))
+        return _published(await self._this_version((await self.find(blueprint))["id"], number))
 
     async def published(self) -> list[dict[str, Any]]:
         """The versions of all blueprints, each with the name that the blueprint has now. If two versions of one are
@@ -158,17 +167,20 @@ class Factory:
             "instructions": "", "opening": {"greeting": "", "questions": []}, "fields": [], "tools": [],
             "model": program.model(self.defaults.model), "spending_cap_usd": self.defaults.spending_cap_usd,
         }  # fmt: skip
-        await self.db.execute(
-            "insert into blueprint (id, request_key, name, draft) values ($1, $2, $3, $4) "
-            "on conflict (request_key) do nothing",
-            uuid.uuid4(), key, _name(name), canonical(draft),
-        )  # fmt: skip
-        [made] = await self.db.fetch("select id from blueprint where request_key = $1", key)
-        return await self.open(str(made["id"]))
+        new, asked, target = uuid.uuid4(), {"name": _name(name)}, f"blueprint:{self.scope}"
+        answer: Any = {"blueprint": str(new)}
+        check_key(key)
+        async with self.db.transaction():
+            if await remember(self.db, self.caller, target, key, asked, answer):
+                query = "insert into blueprint (id, name, draft) values ($1, $2, $3)"
+                await self.db.execute(query, new, asked["name"], canonical(draft))
+            else:
+                answer = await stored_answer(self.db, self.caller, target, key, asked)
+            return await self.open(answer["blueprint"])
 
     async def rename(self, blueprint: str, name: str) -> dict[str, Any]:
         """The name is for people. It is no part of a version, so this publishes nothing and changes no hash."""
-        here = (await self._find(blueprint))["id"]
+        here = (await self.find(blueprint))["id"]
         await self.db.execute("update blueprint set name = $2, changed_at = now() where id = $1", here, _name(name))
         return await self.open(blueprint)
 
@@ -246,7 +258,7 @@ class Factory:
     async def _change(self, blueprint: str, change: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any]:
         """Replace one part of the draft. So two people who change different parts do not undo each other's work."""
         async with self.db.transaction():
-            row = await self._find(blueprint, lock=True)
+            row = await self.find(blueprint, lock=True)
             draft = json.loads(row["draft"])
             draft |= change(draft)
             accept(program.content(draft))  # refused if the file would be too large
@@ -259,7 +271,7 @@ class Factory:
 
     async def validate(self, blueprint: str) -> dict[str, Any]:
         """What stops the draft from running, and what the builder should know."""
-        row = await self._find(blueprint)
+        row = await self.find(blueprint)
         draft = json.loads(row["draft"])
         problems, warnings = self._examined(draft)
         return {"hash": fingerprint(program.content(draft)), "problems": problems, "warnings": warnings}
@@ -300,7 +312,7 @@ class Factory:
     ) -> dict[str, Any]:
         """What the draft or one version may do, and what is different from another version: from the last one before
         it, unless the caller names one."""
-        row = await self._find(blueprint)
+        row = await self.find(blueprint)
         if version is None:
             draft = json.loads(row["draft"])
             content, last = program.content(draft), await self._version(row["id"])
@@ -332,7 +344,7 @@ class Factory:
         self, blueprint: str, before: int | None = None, after: int | None = None
     ) -> dict[str, Any]:  # fmt: skip
         """The versions, newest first, and what a builder chose differently in two of them."""
-        here = (await self._find(blueprint))["id"]
+        here = (await self.find(blueprint))["id"]
         rows = await self.db.fetch("select * from blueprint_version where blueprint = $1 order by number desc", here)
         difference = None
         if before is not None and after is not None:
@@ -346,7 +358,7 @@ class Factory:
         """Freeze exactly the content with this hash as the next version. If it is the last version already, a repeat
         returns that one. Running conversations keep the version that they began with."""
         async with self.db.transaction():
-            row = await self._find(blueprint, lock=True)
+            row = await self.find(blueprint, lock=True)
             last = await self._version(row["id"])
             if last is not None and last["hash"] == hash != _hash(row):
                 # A repeat after a lost answer, or somebody with an old card. This is true for both.
@@ -368,7 +380,7 @@ class Factory:
 
         A repeat returns the same preview, also if the draft has changed since.
         """
-        row = await self._find(blueprint)
+        row = await self.find(blueprint)
 
         async def freeze(_: Db) -> None:
             await self._freeze(row, hash, published=False)
@@ -415,6 +427,7 @@ def _brief(row: Row, last: Row | None) -> dict[str, Any]:
         "blueprint": str(row["id"]),
         "name": row["name"],
         "changed_at": row["changed_at"].isoformat(),
+        "archived_at": row["archived_at"] and row["archived_at"].isoformat(),
         "hash": _hash(row),
         "published": last and _published(last),
     }

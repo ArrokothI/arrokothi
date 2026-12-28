@@ -308,6 +308,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/blueprint.archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive
+         * @description Take a blueprint out of the list, or bring it back. It deletes nothing, and is refused while a website shows
+         *     the blueprint.
+         */
+        post: operations["blueprint.archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/blueprint.set_instructions": {
         parameters: {
             query?: never;
@@ -768,6 +789,17 @@ export interface components {
             /** Approvals */
             approvals: components["schemas"]["Approval"][];
         };
+        /** Archive */
+        Archive: {
+            /** Blueprint */
+            blueprint: string;
+            /**
+             * Archived
+             * @description With false, it comes back.
+             * @default true
+             */
+            archived?: boolean;
+        };
         /** Attempt */
         Attempt: {
             /** Id */
@@ -798,6 +830,11 @@ export interface components {
             hash: string;
             /** @description The last version. It is the draft if it has the same hash. */
             published: components["schemas"]["Version"] | null;
+            /**
+             * Archived At
+             * @description Since then it is not in the list, and no website can show it.
+             */
+            archived_at: string | null;
             draft: components["schemas"]["Draft"];
         };
         /** Blueprints */
@@ -1252,6 +1289,15 @@ export interface components {
         };
         /** ListApprovals */
         ListApprovals: Record<string, never>;
+        /** ListBlueprints */
+        ListBlueprints: {
+            /**
+             * Archived
+             * @description Also the archived ones.
+             * @default false
+             */
+            archived?: boolean;
+        };
         /** ListExecutions */
         ListExecutions: {
             /** Blueprint */
@@ -1317,6 +1363,11 @@ export interface components {
             hash: string;
             /** @description The last version. It is the draft if it has the same hash. */
             published: components["schemas"]["Version"] | null;
+            /**
+             * Archived At
+             * @description Since then it is not in the list, and no website can show it.
+             */
+            archived_at: string | null;
         };
         /** Model */
         Model: {
@@ -2975,7 +3026,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["Nothing"];
+                "application/json": components["schemas"]["ListBlueprints"];
             };
         };
         responses: {
@@ -3168,6 +3219,102 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Rename"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Blueprint"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "blueprint.archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Archive"];
             };
         };
         responses: {

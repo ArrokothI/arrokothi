@@ -50,12 +50,20 @@ class Create(Ask):
     name: str = Field(description="For people. It can change later.")
 
 
+class ListBlueprints(Ask):
+    archived: bool = Field(default=False, description="Also the archived ones.")
+
+
 class Which(Ask):
     blueprint: str
 
 
 class Rename(Which):
     name: str
+
+
+class Archive(Which):
+    archived: bool = Field(default=True, description="With false, it comes back.")
 
 
 class SetInstructions(Which):
@@ -251,6 +259,7 @@ class Listed(BaseModel):
     changed_at: At
     hash: str = Field(description="Of what the draft would become now.")
     published: Version | None = Field(description="The last version. It is the draft if it has the same hash.")
+    archived_at: At | None = Field(description="Since then it is not in the list, and no website can show it.")
 
 
 class Blueprint(Listed):
@@ -341,9 +350,9 @@ async def create(work: Work, ask: Create) -> Any:
 
 
 @function("blueprint.list", on=router, response_model=Blueprints)
-async def list_blueprints(work: Work, _: Nothing = Nothing()) -> Any:  # noqa: B008
+async def list_blueprints(work: Work, ask: ListBlueprints = ListBlueprints()) -> Any:  # noqa: B008
     """List all blueprints without their drafts, the one that changed last first."""
-    return {"blueprints": await work.blueprints()}
+    return {"blueprints": await work.blueprints(archived=ask.archived)}
 
 
 @function("blueprint.open", on=router, response_model=Blueprint)
@@ -356,6 +365,13 @@ async def open_blueprint(work: Work, ask: Which) -> Any:
 async def rename(work: Work, ask: Rename) -> Any:
     """Change the name, which is only for people."""
     return await work.rename(ask.blueprint, ask.name)
+
+
+@function("blueprint.archive", on=router, response_model=Blueprint)
+async def archive(work: Work, ask: Archive) -> Any:
+    """Take a blueprint out of the list, or bring it back. It deletes nothing, and is refused while a website shows
+    the blueprint."""
+    return await deploy.archive(work, ask.blueprint, ask.archived)
 
 
 @function("blueprint.set_instructions", on=router, response_model=Blueprint)

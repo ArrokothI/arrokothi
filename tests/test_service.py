@@ -111,7 +111,7 @@ async def test_the_catalogs_functions_and_no_other(b: Bench) -> None:
         paths = (await web.client.get("/openapi.json")).json()["paths"]
         here = {path.removeprefix("/v1/") for path in paths}
         assert len(layer) == 10 and layer <= here  # the whole execution layer, and a part of the factory
-        assert here - set(row.findall(catalog)) == {"deploy.list", "deploy.end"}  # question 25 in QUESTIONS.md
+        assert here <= set(row.findall(catalog))
         assert all(paths[path]["post"]["operationId"] == path.removeprefix("/v1/") for path in paths)
 
 

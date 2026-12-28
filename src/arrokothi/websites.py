@@ -19,7 +19,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .errors import Refused
-from .kernel.store import Db, Row
+from .kernel.store import Db, Row, value
 
 SITE = "site"  # the policy's name for whoever comes with a publishable key
 _KEY = re.compile(r"[\w-]{22}", re.ASCII)
@@ -162,6 +162,12 @@ async def change(db: Db, key: str, **new: Any) -> None:
 async def deploy(db: Db, key: str, definition: str) -> None:
     """New conversations start with this blueprint version from now on. Open ones keep theirs."""
     await change(db, key, definition=definition)
+
+
+async def shows(db: Db, blueprint: str) -> bool:
+    """Whether any website shows a version of this blueprint now. A version's name begins with the blueprint's."""
+    query = "select exists (select from website where ended_at is null and split_part(definition, '@', 1) = $1)"
+    return await value(db, query, blueprint)
 
 
 async def end(db: Db, key: str) -> None:

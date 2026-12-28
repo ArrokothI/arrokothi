@@ -122,6 +122,60 @@ async def test_what_a_website_may_do_is_checked_and_what_is_left_out_stays(b: Be
 
 
 @case
+async def test_an_agent_that_was_only_a_try_leaves_the_list(b: Bench):
+    """Nothing is deleted. A conversation that runs goes on, and the agent comes back as it was."""
+    f = factory(b)
+    made, one = await published(f)
+    kept, _ = await published(f, "The real one")
+    before = await f.open(made)
+    gone = await deploy.archive(f, made)
+    assert gone["archived_at"] is not None and gone | {"archived_at": None} == before
+    assert await deploy.archive(f, made) == gone  # a repeat changes nothing
+    assert [each["blueprint"] for each in await f.blueprints()] == [kept]
+    assert [each["blueprint"] for each in await f.blueprints(archived=True)] == [kept, made]
+    assert await f.open(made) == gone and len((await f.versions(made))["versions"]) == one == 1
+    async with refused("conflict", "Bring it back first"):
+        await deploy.embed(f, "r", made, one, sites=[HERE], message=CALL)
+    for _ in range(2):
+        assert await deploy.archive(f, made, False) == before
+    async with refused("not_found"):
+        await deploy.archive(f, "x")
+
+    site = await deploy.embed(f, "r", made, one, sites=[HERE], message=CALL)  # the refused request used up no key
+    async with refused("conflict", "a website shows this agent"):
+        await deploy.archive(f, made)
+    assert (await deploy.archive(f, made, False))["archived_at"] is None  # it is in the list already
+    await deploy.end(f, site["key"])
+    assert (await deploy.archive(f, made))["archived_at"] is not None
+    again = await deploy.embed(f, "r", made, one, sites=[HERE], message=CALL)  # a late repeat gets its old answer
+    assert again["key"] == site["key"] and again["ended_at"] is not None
+
+
+@case
+async def test_no_website_shows_an_archived_agent_whoever_comes_first(b: Bench):
+    f = factory(b)
+    async with pool(b.dsn) as connections, connections.acquire() as db:
+        other = factory(b, db)
+
+        async def meet(first: Any, second: Any, why: str) -> None:
+            async with b.db.transaction():
+                await first  # and this is not confirmed yet
+                late = asyncio.create_task(second)
+                await asyncio.sleep(0.2)
+                assert not late.done()
+            async with refused("conflict", why):
+                await late
+
+        made, one = await published(f)
+        put = deploy.embed(f, "r", made, one, sites=[HERE], message=CALL)
+        await meet(put, deploy.archive(other, made), "a website shows this agent")
+        made, one = await published(f, "Another")
+        put = deploy.embed(other, "s", made, one, sites=[HERE], message=CALL)
+        await meet(deploy.archive(f, made), put, "Bring it back first")
+    assert [site["name"] for site in await deploy.listed(f)] == ["Leads"]
+
+
+@case
 async def test_the_builder_hears_when_the_money_is_too_little(b: Bench):
     f = factory(b)
     made, _ = await published(f)
