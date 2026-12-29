@@ -145,6 +145,8 @@ A rule appears on exactly one rules page. Another page that needs it links to it
 ## Words
 
 - **Plain words first.** "Saved state", not "persisted continuation"; "checks", not "validates admissibility". Use a precise term only when the plain word would be wrong.
+- **No idioms.** Many readers did not grow up with English. "Mark as done", not "tick off"; "deal with", not "see to"; "look for no reason", not "look for nothing".
+- **A verb names its object.** "The Kernel refuses the mark", not "the Kernel refuses". The same holds for *since*, *then* and *it*: the reader must not have to guess what they point to.
 - **No abstract placeholders.** Words such as *scope*, *boundary*, *envelope*, *coordinate*, *disposition* and *residue* do not appear in chapters. Say the thing they stand for: "from the same caller", "when the Kernel accepts it".
 - **Name only what returns.** A thing the reader will not meet again stays in plain English and gets no name.
 - **One name per thing.** A defined term is never swapped for a synonym. If a chapter says *Execution*, it does not also say *run*, *job* or *task* for the same thing. Before naming a thing, search the earlier chapters: it may already have a name.
