@@ -522,13 +522,19 @@ async def test_the_card_shows_a_yes_that_the_deployment_demands(b: Bench):
     assert tool["approver"] == OWNER
 
 
+def words(answer: dict[str, Any]) -> dict[str, tuple[Any, Any]]:
+    """What a card says is different, part by part."""
+    return {each["part"]: (each["before"], each["after"]) for each in answer["changed"]}
+
+
 @case
-async def test_the_card_shows_what_is_new(b: Bench):
+async def test_the_card_comes_with_the_old_and_the_new_words(b: Bench):
     f = factory(b)
     draft = await lead_agent(f)
-    made = draft["blueprint"]
+    made, begun = draft["blueprint"], draft["draft"]
     first = await f.card(made)
-    assert (first["compared_with"], first["new"], first["gone"], first["changed"]) == (None, [], [], [])
+    # Whoever publishes a first version sees all of it (catalog rule 14).
+    assert first["compared_with"] is None and words(first) == {part: (None, begun[part]) for part in begun}
     for nowhere in (0, 1):
         async with refused("not_found", f"no version {nowhere}"):
             await f.card(made, compared_with=nowhere)
@@ -538,16 +544,17 @@ async def test_the_card_shows_what_is_new(b: Bench):
     await f.set_instructions(made, "Send as much as you can.")
     await f.add_tool(made, "send_email", fixed={"to": TO}, at_most=9)
     await f.set_spending_cap(made, "5")
-    now = await f.card(made)
-    assert now["compared_with"] == 1 and now["changed"] == ["instructions", "spending_cap_usd", "tools"]
-    assert now["new"] == [f"can {now['can'][0]}", f"spends {now['spends'][0]}"]
-    assert now["gone"] == [f"can {first['can'][0]}", f"spends {first['spends'][0]}"]
+    now, after = await f.card(made), (await f.open(made))["draft"]
+    assert after["instructions"] == "Send as much as you can." and after["tools"][0]["at_most"] == 9
+    different = {part: (begun[part], after[part]) for part in ("instructions", "spending_cap_usd", "tools")}
+    assert now["compared_with"] == 1 and words(now) == different
     await f.publish(made, now["hash"])
 
     second = await f.card(made, 2)
     assert second["version"] == 2 and {**second, "version": None} == now  # as it was shown before publishing
     assert (await f.card(made, 1)) == {**first, "version": 1}
-    assert (await f.card(made, 1, compared_with=2))["gone"] == now["new"]
+    back = words(await f.card(made, 1, compared_with=2))
+    assert back == {part: (new, old) for part, (old, new) in different.items()}
     for nowhere in (0, -1, 3, 2**31, -(2**31) - 1):  # the last two do not even fit where the numbers stand
         for which in ((nowhere,), (None, nowhere), (2, nowhere)):
             async with refused("not_found", f"no version {nowhere}"):
@@ -565,13 +572,16 @@ async def test_the_card_tells_when_an_update_changed_the_words_of_every_agent(b:
     await f.publish(made, draft["hash"])
     query = "update blueprint_version set content = replace(content, 'You know nothing', 'You knew nothing')"
     await b.db.execute(query)  # as if an older ArrokothI had published it
-    now = await f.card(made)
-    assert (now["changed"], now["new"], now["gone"]) == (["program"], [], [])
+    today = program.instructions(draft["draft"])
+    old = today.replace("You know nothing", "You knew nothing")
+    assert words(await f.card(made)) == {"program": (old, today)} and old != today
     await f.set_instructions(made, "We plan big gardens.")
     now = await f.card(made)
-    assert now["changed"] == ["instructions", "program"]
+    # The builder's own words stay out of the update: both texts are about the version before.
+    assert words(now) == {"instructions": (ABOUT, "We plan big gardens."), "program": (old, today)}
     await f.publish(made, now["hash"])
-    assert (await f.card(made, 2))["changed"] == ["instructions", "program"]
+    assert words(await f.card(made, 2)) == words(now)
+    assert words(await f.card(made, 1, compared_with=2))["program"] == (today, old)
     assert (await f.card(made))["changed"] == []
 
 

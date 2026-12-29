@@ -26,7 +26,10 @@ const ASK = [{ question: "Where should the emails go?", about: "send_email to" }
 async function open(t, more = {}, kept = undefined, begin = () => {}) {
   const [agents, sites, trials] = [new Map(), [], new Map()];
   const hash = ({ draft }) => `hash of ${JSON.stringify(draft)}`;
-  const shown = (each) => structuredClone({ ...each, hash: hash(each), published: each.versions.at(-1) ?? null });
+  const shown = (each) => {
+    const { draft: _, ...published } = each.versions.at(-1) ?? {};
+    return structuredClone({ ...each, hash: hash(each), published: published.number ? published : null });
+  };
   /** As in the real program, whoever names something that does not stand there any more is refused. */
   const change = (part, of) => ({ blueprint, replaces, ...body }) => {
     if (replaces === undefined) return refused("this page always has to say what it replaces");
@@ -61,8 +64,11 @@ async function open(t, more = {}, kept = undefined, begin = () => {}) {
     "/v1/blueprint.create": create,
     "/v1/blueprint.open": ({ blueprint }) => shown(agents.get(blueprint)),
     "/v1/blueprint.card": ({ blueprint }) => {
-      const { hash: now, published, draft } = shown(agents.get(blueprint));
-      return { hash: now, can: draft.tools.map((each) => each.name), cannot: [], spends: [], compared_with: published?.number ?? null, new: [], gone: [], changed: [] };
+      const { hash: now, draft, versions } = shown(agents.get(blueprint));
+      const { number, draft: before = {} } = versions.at(-1) ?? {};
+      const changed = Object.keys(draft).filter((part) => !same(before[part], draft[part]))
+        .map((part) => ({ part, before: before[part] ?? null, after: draft[part] }));
+      return { hash: now, can: draft.tools.map((each) => each.name), cannot: [], spends: [], compared_with: number ?? null, changed };
     },
     "/v1/blueprint.validate": ({ blueprint }) => {
       const { hash: now, draft } = shown(agents.get(blueprint));
@@ -80,8 +86,9 @@ async function open(t, more = {}, kept = undefined, begin = () => {}) {
     "/v1/blueprint.publish": ({ blueprint, hash: named }) => {
       const agent = agents.get(blueprint);
       if (named !== hash(agent)) return refused("the draft has changed since. Look at it again");
-      agent.versions.push({ number: agent.versions.length + 1, hash: named, published_at: "2026-12-28T12:00:00Z" });
-      return agent.versions.at(-1);
+      const draft = structuredClone(agent.draft);
+      agent.versions.push({ number: agent.versions.length + 1, hash: named, published_at: "2026-12-28T12:00:00Z", draft });
+      return shown(agent).published;
     },
     "/v1/deploy.list": () => ({ websites: structuredClone(sites) }),
     "/v1/deploy.embed": ({ key, request_key, ...chosen }) => {
@@ -577,16 +584,40 @@ test("a publish names the card on the screen, and nothing that came after it", a
   assert.equal(page.publish(), undefined);
 });
 
-test("the card says in plain words what has changed since the last version", async (t) => {
-  const page = await open(t, {}, undefined, (program) => {
-    ready(program);
-    program.agents.get("agent-1").versions.push({ number: 1, hash: "an older one", published_at: "2026-12-28T12:00:00Z" });
-  });
-  const card = page.all["/v1/blueprint.card"];
-  page.all["/v1/blueprint.card"] = (body) => ({ ...card(body), changed: [...Object.keys(page.draft()), "program"] });
+test("whoever publishes reads all of a first version, and then the old and the new words of what has changed", async (t) => {
+  const page = await open(t, {}, undefined, ready);
   await choose(page, "Bicycle shop");
-  assert.match(page.card().textContent, new RegExp("Changed since version 1: what it is for, how the chat begins, what it finds out, "
-    + "its tools, the model, the spending cap, what ArrokothI tells every agent\\."));
+  const rows = () => {
+    const [what, words] = ["dt", "dd"].map((tag) => page.card().querySelectorAll(tag));
+    return what.map((each, i) => [each.textContent, ...words[i].children.map((line) => `${line.tag === "del" ? "- " : "+ "}${line.textContent}`)]);
+  };
+  const before = (words) => { // it stands above the button, or else nobody reads it first
+    const text = page.card().textContent;
+    return text.includes(words) && text.indexOf(words) < text.indexOf("Publish as version");
+  };
+  assert.deepEqual(rows(), [
+    ["What it is told", "+ Answer."], ["Model", "+ small-model", "+ How long it may think: longer", "+ The longest answer: 4096 tokens"],
+    ["Spending cap", "+ $0.10 for one conversation"],
+  ]);
+  assert.ok(before("What you publish"));
+  await page.pass(REST);
+  page.publish().click();
+  await settled();
+  assert.deepEqual([rows(), page.publish()], [[], undefined]); // there is nothing to publish
+  assert.doesNotMatch(page.card().textContent, /What you publish|What has changed/);
+
+  await page.enter(page.part("How does the chat begin?").querySelector("textarea"), "Hello!");
+  assert.ok(before("What has changed since version 1"));
+  assert.deepEqual(rows(), [["Greeting", "+ Hello!"]]);
+  await page.enter(page.part("What is it for?").querySelector("textarea"), "Answer. Be kind\u200b.");
+  await page.enter(page.part("What may one conversation cost?").querySelector("input"), "0.25");
+  assert.deepEqual(rows(), [
+    ["What it is told", "+ Be kind⟨U+200B⟩."], // what nobody could see is written out
+    ["Greeting", "+ Hello!"], ["Spending cap", "- $0.10 for one conversation", "+ $0.25 for one conversation"],
+  ]);
+  await page.enter(page.part("What is it for?").querySelector("textarea"), "Answer.");
+  await page.enter(page.part("What may one conversation cost?").querySelector("input"), "0.10");
+  assert.deepEqual(rows(), [["Greeting", "+ Hello!"]]);
 });
 
 test("each website that shows the agent gets the new version, unless a person says no", async (t) => {
@@ -798,8 +829,18 @@ test("the last round can be taken back, except for what somebody has changed sin
   agent.draft.instructions = "From another tab.";
   await press(chat(page), "Undo these changes");
   assert.deepEqual([agent.name, agent.draft.instructions, agent.draft.fields], ["New agent", "From another tab.", []]);
+  const taken = () => chat(page).children.at(-1).querySelectorAll("dt").map((each) => each.textContent);
   assert.match(chat(page).textContent, /This stays as it is now, because somebody has changed it since:What it is told/);
+  assert.ok(taken().includes("Name") && !taken().includes("What it is told")); // it says so only of what it took back
   assert.ok(!buttons(chat(page)).includes("Undo these changes"));
+
+  await page.pass(REST);
+  await tell(page, "Be kind.");
+  await arrives(page, "run-3");
+  agent.draft.instructions = "From another tab again.";
+  await press(chat(page), "Undo these changes");
+  assert.deepEqual([agent.draft.instructions, taken()], ["From another tab again.", []]);
+  assert.match(chat(page).textContent, /Nothing has changed in the settings\.This stays as it is now, because somebody has changed it since:What it is told/);
 });
 
 test("what does not get into the settings stands in the conversation", async (t) => {

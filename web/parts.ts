@@ -1,4 +1,5 @@
 /** What the owner's page and the visitor's chat window share: making elements, and keeping them still. */
+import { type Change } from "./changes.js";
 import { argumentsOf, exact } from "./words.js";
 
 const REST = 700; // milliseconds in which a button that has just come or moved takes no click
@@ -48,6 +49,14 @@ export function drawRequest(request: unknown, fixed: string[] = []): HTMLElement
     h("dd", { textContent: exact(item.value) }),
   ]);
   return h("dl", {}, ...rows);
+}
+
+/** What is new and what is gone, place by place. As in a request, characters that nobody could see are written out. */
+export function drawChanges(all: Change[]): HTMLElement {
+  const lines = (tag: "del" | "div", some: string[]): HTMLElement[] => some.map((each) => h(tag, { textContent: exact(each) }));
+  return h("dl", { className: "changes" }, ...all.flatMap(({ what, now, gone }) => [
+    h("dt", { textContent: what }), h("dd", {}, ...lines("del", gone), ...lines("div", now)),
+  ]));
 }
 
 /**

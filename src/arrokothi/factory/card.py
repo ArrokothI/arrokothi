@@ -1,4 +1,4 @@
-"""The card: what a version or a draft may do, in plain words, and what is different from another one.
+"""The card: what a version or a draft may do, in plain words. And what is different from another one.
 
 Nobody writes a card. It is made from the content that runs, and a line stands on it only if something enforces it
 (docs/architecture/rules/catalog.md#what-enforces-each-line-of-a-card).
@@ -61,14 +61,8 @@ def lines(content: Mapping[str, Any], contracts: Sequence[Mapping[str, Any]]) ->
     }
 
 
-def compare(before: Mapping[str, list[str]], after: Mapping[str, list[str]]) -> dict[str, list[str]]:
-    """The lines that only one of two cards has."""
-    old, new = ([f"{kind} {line}" for kind in card for line in card[kind]] for card in (before, after))
-    return {"new": [line for line in new if line not in old], "gone": [line for line in old if line not in new]}
-
-
 def difference(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """What a builder chose differently, part by part."""
+    """What a builder chose differently, part by part. Without anything `before`, these are all parts."""
     return [
         {"part": part, "before": before.get(part), "after": after.get(part)}
         for part in after

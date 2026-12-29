@@ -2,13 +2,14 @@
  * Building an agent: a conversation with the wizard, the form of its draft, its card, and the websites that show it. A
  * chat that tries it stays beside them.
  *
- * The form stores itself, part by part. The card is what the program made of it. A publish names the card that is on
- * the screen, so nobody publishes anything else than what they looked at.
+ * The form stores itself, part by part. The card is what the program made of it, with the old and the new words of all
+ * that has changed since the last version. A publish names the card that is on the screen, so nobody publishes anything
+ * else than what they looked at.
  */
 import { type Answer, type Body, Refusal, act, ask, attempt as tryTo, insist, notice, refreshing, why } from "./ask.js";
-import { type Call, there as standsThere } from "./changes.js";
+import { type Call, since, there as standsThere } from "./changes.js";
 import { type Blueprint, Part, type Workspace, choice, isBlank, label, lines, name, partsOf, questionsOf, same } from "./form.js";
-import { $, button, h, resting, show, small, time } from "./parts.js";
+import { $, button, drawChanges, h, resting, show, small, time } from "./parts.js";
 import { Talk, cost, drawEntry, isLive, sends, sure } from "./talk.js";
 import { type Made, Wizard, needsKey, prepare } from "./wizard.js";
 import { type Action, type Entry, standing } from "./words.js";
@@ -22,10 +23,6 @@ const VIEWS = ["build", "settings", "publish"] as const; // what the screen show
 type View = (typeof VIEWS)[number];
 
 const EXAMPLE = "http://localhost:8002"; // the made-up website of `arrokothi website example`
-const PARTS: Record<string, string> = { // what the program calls them, and what a person calls them
-  instructions: "what it is for", opening: "how the chat begins", fields: "what it finds out", tools: "its tools",
-  model: "the model", spending_cap_usd: "the spending cap", program: "what ArrokothI tells every agent",
-};
 
 /** One agent that was opened in this tab. It stays as it is while another one is on the screen. */
 type Form = {
@@ -298,16 +295,17 @@ export function builder(): Builder {
       const place = h("div", {});
       const list = (words: string, items: string[], className = ""): HTMLElement[] =>
         items.length === 0 ? [] : [h("div", { className }, h("p", { textContent: words }), h("ul", {}, ...items.map((item) => h("li", { textContent: item }))))];
-      const since = card.compared_with !== null && agent.published?.hash !== card.hash;
+      const changed = since(card.changed);
       place.append(
         h("h2", { textContent: "What it can do at most" }),
         small("Nobody wrote this. The program made it from the settings, and holds the agent to it."),
         ...(card.can.length > 0 ? list("It can:", card.can) : [h("p", { textContent: "It can only talk." })]),
         ...list("It cannot:", card.cannot), ...list("It spends:", card.spends),
-        ...(since ? list(`New since version ${card.compared_with}:`, card.new, "news") : []),
-        ...(since ? list(`No longer, since version ${card.compared_with}:`, card.gone, "news") : []),
-        ...(since && card.changed.length > 0
-          ? [small(`Changed since version ${card.compared_with}: ${card.changed.map((part) => PARTS[part] ?? part).join(", ")}.`)] : []),
+        ...(changed.length > 0 ? [
+          h("h2", { textContent: card.compared_with === null ? "What you publish" : `What has changed since version ${card.compared_with}` }),
+          small("Read it before your visitors do. The wizard can get a word or a number wrong."),
+          drawChanges(changed),
+        ] : []),
         ...list("This stops it from running:", checked.problems, "trouble"), ...list("Good to know:", checked.warnings, "warning"),
         ...(provider ? [needsKey(provider)] : []),
         ...publishing(form, place, pending),

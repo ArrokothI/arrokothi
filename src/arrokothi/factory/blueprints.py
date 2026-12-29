@@ -343,7 +343,8 @@ class Factory:
         self, blueprint: str, version: int | None = None, compared_with: int | None = None
     ) -> dict[str, Any]:
         """What the draft or one version may do, and what is different from another version: from the last one before
-        it, unless the caller names one."""
+        it, unless the caller names one. So a person can read what they publish
+        (docs/architecture/rules/catalog.md#rules, rule 14)."""
         row = await self.find(blueprint)
         if version is None:
             draft = json.loads(row["draft"])
@@ -352,15 +353,12 @@ class Factory:
         else:
             this = await self._this_version(row["id"], version)
             draft, content, earlier = json.loads(this["draft"]), json.loads(this["content"]), version - 1
-        shown = await self._lines(content)
-        other = {"compared_with": None, "new": [], "gone": [], "changed": []}
+        other = {"compared_with": None, "changed": card.difference({}, draft)}
         if compared_with is not None or earlier:
             old = await self._this_version(row["id"], earlier if compared_with is None else compared_with)
-            before = json.loads(old["content"])
-            other = card.compare(await self._lines(before), shown) | {
-                "compared_with": old["number"],
-                "changed": _changed((json.loads(old["draft"]), before), (draft, content)),
-            }
+            before = json.loads(old["draft"]), json.loads(old["content"])
+            other = {"compared_with": old["number"], "changed": _changed(before, (draft, content))}
+        shown = await self._lines(content)
         return {"name": row["name"], "version": version, "hash": fingerprint(content), **shown, **other}
 
     async def _lines(self, content: Mapping[str, Any]) -> dict[str, list[str]]:
@@ -451,12 +449,18 @@ def _definition(blueprint: uuid.UUID, hash: str) -> str:
     return f"{blueprint}@{hash[:12]}"
 
 
-def _changed(old: tuple[Mapping, Mapping], new: tuple[Mapping, Mapping]) -> list[str]:
+def _changed(old: tuple[Mapping, Mapping], new: tuple[Mapping, Mapping]) -> list[dict[str, Any]]:
     """The parts that differ between two drafts, each given with its content. "program" stands for the words that
     ArrokothI adds to every agent. It is there if one of the two has the words of today, and the other one has not."""
-    parts = [change["part"] for change in card.difference(old[0], new[0])]
+    changed = card.difference(old[0], new[0])
     today = [program.content(draft) == content for draft, content in (old, new)]
-    return [*parts, "program"] if today[0] != today[1] else parts
+    if today[0] != today[1]:
+        # What the model hears about one and the same draft, so that only the words of ArrokothI are different.
+        draft, content = new if today[0] else old
+        words = [content["instructions"], program.content(draft)["instructions"]]
+        before, after = words if today[1] else reversed(words)
+        changed.append({"part": "program", "before": before, "after": after})
+    return changed
 
 
 def _brief(row: Row, last: Row | None) -> dict[str, Any]:

@@ -2,22 +2,19 @@
  * Building an agent: a conversation with the wizard, the form of its draft, its card, and the websites that show it. A
  * chat that tries it stays beside them.
  *
- * The form stores itself, part by part. The card is what the program made of it. A publish names the card that is on
- * the screen, so nobody publishes anything else than what they looked at.
+ * The form stores itself, part by part. The card is what the program made of it, with the old and the new words of all
+ * that has changed since the last version. A publish names the card that is on the screen, so nobody publishes anything
+ * else than what they looked at.
  */
 import { Refusal, act, ask, attempt as tryTo, insist, notice, refreshing, why } from "./ask.js";
-import { there as standsThere } from "./changes.js";
+import { since, there as standsThere } from "./changes.js";
 import { Part, choice, isBlank, label, lines, name, partsOf, questionsOf, same } from "./form.js";
-import { $, button, h, resting, show, small, time } from "./parts.js";
+import { $, button, drawChanges, h, resting, show, small, time } from "./parts.js";
 import { Talk, cost, drawEntry, isLive, sends, sure } from "./talk.js";
 import { Wizard, needsKey, prepare } from "./wizard.js";
 import { standing } from "./words.js";
 const VIEWS = ["build", "settings", "publish"]; // what the screen shows of an agent, one at a time
 const EXAMPLE = "http://localhost:8002"; // the made-up website of `arrokothi website example`
-const PARTS = {
-    instructions: "what it is for", opening: "how the chat begins", fields: "what it finds out", tools: "its tools",
-    model: "the model", spending_cap_usd: "the spending cap", program: "what ArrokothI tells every agent",
-};
 /** Where an agent stands, in a few words. */
 const state = ({ published, hash }) => published === null ? "Not published yet" : `Version ${published.number}${published.hash === hash ? "" : ", changed since"}`;
 export function builder() {
@@ -265,9 +262,12 @@ export function builder() {
         show($("card"), [all], (key) => key, () => {
             const place = h("div", {});
             const list = (words, items, className = "") => items.length === 0 ? [] : [h("div", { className }, h("p", { textContent: words }), h("ul", {}, ...items.map((item) => h("li", { textContent: item }))))];
-            const since = card.compared_with !== null && agent.published?.hash !== card.hash;
-            place.append(h("h2", { textContent: "What it can do at most" }), small("Nobody wrote this. The program made it from the settings, and holds the agent to it."), ...(card.can.length > 0 ? list("It can:", card.can) : [h("p", { textContent: "It can only talk." })]), ...list("It cannot:", card.cannot), ...list("It spends:", card.spends), ...(since ? list(`New since version ${card.compared_with}:`, card.new, "news") : []), ...(since ? list(`No longer, since version ${card.compared_with}:`, card.gone, "news") : []), ...(since && card.changed.length > 0
-                ? [small(`Changed since version ${card.compared_with}: ${card.changed.map((part) => PARTS[part] ?? part).join(", ")}.`)] : []), ...list("This stops it from running:", checked.problems, "trouble"), ...list("Good to know:", checked.warnings, "warning"), ...(provider ? [needsKey(provider)] : []), ...publishing(form, place, pending));
+            const changed = since(card.changed);
+            place.append(h("h2", { textContent: "What it can do at most" }), small("Nobody wrote this. The program made it from the settings, and holds the agent to it."), ...(card.can.length > 0 ? list("It can:", card.can) : [h("p", { textContent: "It can only talk." })]), ...list("It cannot:", card.cannot), ...list("It spends:", card.spends), ...(changed.length > 0 ? [
+                h("h2", { textContent: card.compared_with === null ? "What you publish" : `What has changed since version ${card.compared_with}` }),
+                small("Read it before your visitors do. The wizard can get a word or a number wrong."),
+                drawChanges(changed),
+            ] : []), ...list("This stops it from running:", checked.problems, "trouble"), ...list("Good to know:", checked.warnings, "warning"), ...(provider ? [needsKey(provider)] : []), ...publishing(form, place, pending));
             return place;
         });
         rest(); // a click was meant for the card that stood here before

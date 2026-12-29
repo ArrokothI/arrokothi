@@ -1,4 +1,3 @@
-/** What the owner's page and the visitor's chat window share: making elements, and keeping them still. */
 import { argumentsOf, exact } from "./words.js";
 const REST = 700; // milliseconds in which a button that has just come or moved takes no click
 export const $ = (id) => document.getElementById(id);
@@ -37,6 +36,13 @@ export function drawRequest(request, fixed = []) {
         h("dd", { textContent: exact(item.value) }),
     ]);
     return h("dl", {}, ...rows);
+}
+/** What is new and what is gone, place by place. As in a request, characters that nobody could see are written out. */
+export function drawChanges(all) {
+    const lines = (tag, some) => some.map((each) => h(tag, { textContent: exact(each) }));
+    return h("dl", { className: "changes" }, ...all.flatMap(({ what, now, gone }) => [
+        h("dt", { textContent: what }), h("dd", {}, ...lines("del", gone), ...lines("div", now)),
+    ]));
 }
 /**
  * Returns what to call when something in this place has moved. For a moment it then takes no click or key, which was

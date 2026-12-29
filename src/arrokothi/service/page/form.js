@@ -10,6 +10,8 @@ export const NOBODY = "nobody"; // the factory's word for: the agent may do it w
 const VISITOR = "visitor";
 const MOST_QUESTIONS = 4;
 const KINDS_OF_DETAIL = [["text", "a text"], ["number", "a number"], ["yes_no", "yes or no"]];
+const EFFORTS = [["low", "briefly"], ["medium", "longer"], ["high", "longest"]];
+export const effortOf = (effort) => new Map(EFFORTS).get(effort);
 export const kindOf = (type) => new Map(KINDS_OF_DETAIL).get(type);
 export const whose = (approver) => approver === NOBODY ? "nobody" : approver === VISITOR ? "the visitor, in the chat" : `the ${approver.replaceAll("-", " ")}, in the inbox`;
 /** Whether nobody has said yet what the agent is for, or anything else about what it does. */
@@ -417,7 +419,7 @@ function gone(tool) {
 function model(there) {
     const name = choice(there.models.map((each) => [each.name, each.name]));
     name.ariaLabel = "Which model answers?";
-    const effort = choice([["low", "briefly"], ["medium", "longer"], ["high", "longest"]]);
+    const effort = choice(EFFORTS);
     const tokens = h("input", { type: "number", min: "1", max: "32000", step: "1" });
     return {
         title: "Which model answers?",

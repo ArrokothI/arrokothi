@@ -354,6 +354,12 @@ class Checked(BaseModel):
     warnings: list[str]
 
 
+class Difference(BaseModel):
+    part: str
+    before: Any
+    after: Any
+
+
 class Card(BaseModel):
     """What the draft or a version may do. Nobody wrote it: it is made from the limits that hold the agent."""
 
@@ -364,18 +370,11 @@ class Card(BaseModel):
     cannot: list[str]
     spends: list[str]
     compared_with: int | None
-    new: list[str] = Field(description="Lines that the other version's card does not have.")
-    gone: list[str] = Field(description="Lines that only the other version's card has.")
-    changed: list[str] = Field(
-        description='The parts that differ, such as "instructions". An update of ArrokothI can change "program", the '
-        "words that it adds to every agent."
+    changed: list[Difference] = Field(
+        description="The parts of the draft that differ from the other version, each with what stands in both. Without "
+        'another version, all parts, and `before` is null. An update of ArrokothI can change "program", the words that '
+        "it adds to every agent. Then the two are what the model hears, before that update and after it."
     )
-
-
-class Difference(BaseModel):
-    part: str
-    before: Any
-    after: Any
 
 
 class Versions(BaseModel):

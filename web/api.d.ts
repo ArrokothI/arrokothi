@@ -940,20 +940,10 @@ export interface components {
             /** Compared With */
             compared_with: number | null;
             /**
-             * New
-             * @description Lines that the other version's card does not have.
-             */
-            new: string[];
-            /**
-             * Gone
-             * @description Lines that only the other version's card has.
-             */
-            gone: string[];
-            /**
              * Changed
-             * @description The parts that differ, such as "instructions". An update of ArrokothI can change "program", the words that it adds to every agent.
+             * @description The parts of the draft that differ from the other version, each with what stands in both. Without another version, all parts, and `before` is null. An update of ArrokothI can change "program", the words that it adds to every agent. Then the two are what the model hears, before that update and after it.
              */
-            changed: string[];
+            changed: components["schemas"]["Difference"][];
         };
         /** Chat */
         Chat: {

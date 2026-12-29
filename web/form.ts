@@ -19,7 +19,9 @@ export const NOBODY = "nobody"; // the factory's word for: the agent may do it w
 const VISITOR = "visitor";
 const MOST_QUESTIONS = 4;
 const KINDS_OF_DETAIL: [Detail["type"], string][] = [["text", "a text"], ["number", "a number"], ["yes_no", "yes or no"]];
+const EFFORTS: [Draft["model"]["effort"], string][] = [["low", "briefly"], ["medium", "longer"], ["high", "longest"]];
 
+export const effortOf = (effort: Draft["model"]["effort"]): string => new Map(EFFORTS).get(effort)!;
 export const kindOf = (type: Detail["type"]): string => new Map(KINDS_OF_DETAIL).get(type)!;
 export const whose = (approver: string): string =>
   approver === NOBODY ? "nobody" : approver === VISITOR ? "the visitor, in the chat" : `the ${approver.replaceAll("-", " ")}, in the inbox`;
@@ -487,7 +489,7 @@ function model(there: Workspace): Kind {
   type Model = { name: string; max_tokens: number; effort: "low" | "medium" | "high" };
   const name = choice(there.models.map((each) => [each.name, each.name]));
   name.ariaLabel = "Which model answers?";
-  const effort = choice([["low", "briefly"], ["medium", "longer"], ["high", "longest"]]);
+  const effort = choice(EFFORTS);
   const tokens = h("input", { type: "number", min: "1", max: "32000", step: "1" });
   return {
     title: "Which model answers?",

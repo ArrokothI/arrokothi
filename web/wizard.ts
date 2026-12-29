@@ -9,7 +9,7 @@
  */
 import { type Call, back, changes, names } from "./changes.js";
 import { type Blueprint, type Workspace, isBlank, label } from "./form.js";
-import { button, h, resting, show, small } from "./parts.js";
+import { button, drawChanges, h, resting, show, small } from "./parts.js";
 import { cost, isLive, onEnter, sends } from "./talk.js";
 import { type Execution, standing } from "./words.js";
 
@@ -266,16 +266,12 @@ export class Wizard {
       const it = made[i]!;
       return "refused" in it ? [`${names(call)}: ${it.refused}`] : [];
     });
-    const all = changes(done, added, removed);
+    const all = changes(done.filter((call) => !undone?.includes(names(call))), added, removed);
     const place = this.says(...(say ? [paragraph(say, "text")] : []));
     if (all.length > 0) {
-      place.append(
-        paragraph(undone ? "You have taken this back:" : "This is in the settings now:"),
-        h("dl", { className: undone ? "changes undone" : "changes" }, ...all.flatMap(({ what, now, gone }) => [
-          h("dt", { textContent: what }),
-          h("dd", {}, ...gone.map((each) => h("del", { textContent: each })), ...now.map((each) => h("div", { textContent: each }))),
-        ])),
-      );
+      const drawn = drawChanges(all);
+      drawn.classList.toggle("undone", undone !== undefined);
+      place.append(paragraph(undone ? "You have taken this back:" : "This is in the settings now:"), drawn);
       if (last && !undone) {
         place.append(h(
           "div", { className: "buttons" }, button("Undo these changes", () => this.undo(round)),
