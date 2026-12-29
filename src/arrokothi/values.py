@@ -52,8 +52,18 @@ def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def read(data: bytes, limit: int = MAX_BYTES) -> Value:
-    """Read one value from the wire. Size and nesting are checked before anything is expanded."""
+def _said_twice(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(pairs)
+    if len(result) < len(pairs) and not all(equal(result[name], value) for name, value in pairs):
+        raise _invalid("an object names the same key twice, with different values")
+    return result
+
+
+def read(data: bytes, limit: int = MAX_BYTES, *, by_model: bool = False) -> Value:
+    """Read one value from the wire. Size and nesting are checked before anything is expanded.
+
+    A model that writes a value can say the same thing twice. That does no harm, so with `by_model` it counts once.
+    """
     if len(data) > limit:
         raise _invalid(f"a value is larger than {limit} bytes")
     depth = 0
@@ -68,7 +78,7 @@ def read(data: bytes, limit: int = MAX_BYTES) -> Value:
     try:
         value = json.loads(
             data.decode("utf-8"),
-            object_pairs_hook=_object,
+            object_pairs_hook=_said_twice if by_model else _object,
             parse_float=_number,
             parse_int=_integer,
             parse_constant=_constant,

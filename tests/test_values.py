@@ -68,3 +68,19 @@ def test_reading_back_changes_nothing():
     assert values.canonical(value) == values.canonical(values.read(values.canonical(value).encode()))
     values.read(b"[" * 64 + b"]" * 64)
     values.read(b'"[[[[' + b"[" * 100 + b'"')
+
+
+def test_a_model_may_say_the_same_thing_twice():
+    """A small model did that in a real form. Said by anybody else, it is a mistake."""
+    twice = b'{"a": {"b": [1, "x"], "b": [1.0, "x"]}, "a": {"b": [1, "x"]}}'
+    assert values.read(twice, by_model=True) == {"a": {"b": [1, "x"]}}
+    for data in (
+        b'{"a": 1, "a": 2}',
+        b'{"a": [{"b": "x", "b": "y"}]}',
+        rb'{"a": 1, "\u0061": null}',
+        b'{"a": 1, "a": true}',
+    ):
+        with pytest.raises(Refused, match="the same key twice, with different values"):
+            values.read(data, by_model=True)
+    with pytest.raises(Refused, match="the same key twice"):
+        values.read(twice)
