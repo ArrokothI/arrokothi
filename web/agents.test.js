@@ -587,6 +587,18 @@ test("a publish names the card on the screen, and nothing that came after it", a
   assert.equal(page.publish(), undefined);
 });
 
+test("the card says in plain words what has changed since the last version", async (t) => {
+  const page = await open(t, {}, undefined, (program) => {
+    ready(program);
+    program.agents.get("agent-1").versions.push({ number: 1, hash: "an older one", published_at: "2026-12-28T12:00:00Z" });
+  });
+  const card = page.all["/v1/blueprint.card"];
+  page.all["/v1/blueprint.card"] = (body) => ({ ...card(body), changed: [...Object.keys(page.draft()), "program"] });
+  await choose(page, "Bicycle shop");
+  assert.match(page.card().textContent, new RegExp("Changed since version 1: what it is for, how the chat begins, what it finds out, "
+    + "its tools, the model, the spending cap, what ArrokothI tells every agent\\."));
+});
+
 test("each website that shows the agent gets the new version, unless a person says no", async (t) => {
   const page = await open(t, {}, undefined, (program) => {
     ready(program);

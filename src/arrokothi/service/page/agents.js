@@ -11,6 +11,10 @@ import { Talk, cost, drawEntry, isLive, sends, sure } from "./talk.js";
 import { Wizard, needsKey } from "./wizard.js";
 import { standing } from "./words.js";
 const EXAMPLE = "http://localhost:8002"; // the made-up website of `arrokothi website example`
+const PARTS = {
+    instructions: "what it is for", opening: "how the chat begins", fields: "what it finds out", tools: "its tools",
+    model: "the model", spending_cap_usd: "the spending cap", program: "what ArrokothI tells every agent",
+};
 export function builder() {
     const forms = new Map();
     let open = null; // the agent on the screen. Null is a new one, which has no name yet
@@ -214,7 +218,8 @@ export function builder() {
             const place = h("div", {});
             const list = (words, items, className = "") => items.length === 0 ? [] : [h("div", { className }, h("p", { textContent: words }), h("ul", {}, ...items.map((item) => h("li", { textContent: item }))))];
             const since = card.compared_with !== null && agent.published?.hash !== card.hash;
-            place.append(h("h2", { textContent: "What it can do at most" }), small("Nobody wrote this. The program made it from what stands above, and holds the agent to it."), ...(card.can.length > 0 ? list("It can:", card.can) : [h("p", { textContent: "It can only talk." })]), ...list("It cannot:", card.cannot), ...list("It spends:", card.spends), ...(since ? list(`New since version ${card.compared_with}:`, card.new, "news") : []), ...(since ? list(`No longer, since version ${card.compared_with}:`, card.gone, "news") : []), ...(since && card.changed.length > 0 ? [small(`Changed since version ${card.compared_with}: ${card.changed.join(", ").replaceAll("_", " ")}.`)] : []), ...list("This stops it from running:", checked.problems, "trouble"), ...list("Good to know:", checked.warnings, "warning"), ...(provider ? [needsKey(provider)] : []), ...publishing(form, place, pending));
+            place.append(h("h2", { textContent: "What it can do at most" }), small("Nobody wrote this. The program made it from what stands above, and holds the agent to it."), ...(card.can.length > 0 ? list("It can:", card.can) : [h("p", { textContent: "It can only talk." })]), ...list("It cannot:", card.cannot), ...list("It spends:", card.spends), ...(since ? list(`New since version ${card.compared_with}:`, card.new, "news") : []), ...(since ? list(`No longer, since version ${card.compared_with}:`, card.gone, "news") : []), ...(since && card.changed.length > 0
+                ? [small(`Changed since version ${card.compared_with}: ${card.changed.map((part) => PARTS[part] ?? part).join(", ")}.`)] : []), ...list("This stops it from running:", checked.problems, "trouble"), ...list("Good to know:", checked.warnings, "warning"), ...(provider ? [needsKey(provider)] : []), ...publishing(form, place, pending));
             return place;
         });
         rest(); // a click was meant for the card that stood here before

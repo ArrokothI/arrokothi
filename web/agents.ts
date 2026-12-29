@@ -18,6 +18,10 @@ type Website = Answer<"deploy.list">["websites"][number];
 type Terms = Omit<Body<"deploy.embed">, "request_key" | "blueprint" | "version" | "key">;
 
 const EXAMPLE = "http://localhost:8002"; // the made-up website of `arrokothi website example`
+const PARTS: Record<string, string> = { // what the program calls them, and what a person calls them
+  instructions: "what it is for", opening: "how the chat begins", fields: "what it finds out", tools: "its tools",
+  model: "the model", spending_cap_usd: "the spending cap", program: "what ArrokothI tells every agent",
+};
 
 /** One agent that was opened in this tab. It stays as it is while another one is on the screen. */
 type Form = {
@@ -252,7 +256,8 @@ export function builder(): Builder {
         ...list("It cannot:", card.cannot), ...list("It spends:", card.spends),
         ...(since ? list(`New since version ${card.compared_with}:`, card.new, "news") : []),
         ...(since ? list(`No longer, since version ${card.compared_with}:`, card.gone, "news") : []),
-        ...(since && card.changed.length > 0 ? [small(`Changed since version ${card.compared_with}: ${card.changed.join(", ").replaceAll("_", " ")}.`)] : []),
+        ...(since && card.changed.length > 0
+          ? [small(`Changed since version ${card.compared_with}: ${card.changed.map((part) => PARTS[part] ?? part).join(", ")}.`)] : []),
         ...list("This stops it from running:", checked.problems, "trouble"), ...list("Good to know:", checked.warnings, "warning"),
         ...(provider ? [needsKey(provider)] : []),
         ...publishing(form, place, pending),
