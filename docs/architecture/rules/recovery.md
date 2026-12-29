@@ -80,7 +80,7 @@ The rules that follow from it:
 - A Runtime that recovers by re-running history re-runs a history of its own ([rules for state saved outside progress](#rules-for-state-saved-outside-progress)). That one is not the Execution History.
 - Native traces, such as the Runtime's logs or a provider's record of a run, can be linked from the History, so that an investigator can follow the story across the Kernel's edge.
 - A linked trace does not become part of the accepted record. It is the Runtime's account, not the Kernel's decision.
-- [Recording evidence](evidence.md#recording-evidence) states the causal links kept with each decision. [Rules for drawing a claim from a record](evidence.md#rules-for-drawing-a-claim-from-a-record) say what each kind of record establishes.
+- [Recording evidence](evidence.md#recording-evidence) states the causal links kept with each decision. [Good practice for drawing a claim from a record](evidence.md#good-practice-for-drawing-a-claim-from-a-record) says what each kind of record establishes.
 
 **Cases.**
 

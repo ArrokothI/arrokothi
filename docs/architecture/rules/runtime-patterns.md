@@ -2,6 +2,8 @@
 
 This page states the rules behind [chapter 14, Inside a Runtime](../14-inside-a-runtime.md), and [chapter 15, What the model sees and remembers](../15-what-the-model-sees.md). The [Kernel](../01-starting-a-report.md) requires none of the patterns those chapters describe. A [Runtime](../02-who-writes-the-report.md) that uses one keeps the rules here, because the book's guarantees depend on them. How else to build a Runtime is left to its author and its framework ([W15](../../plan/withdrawn.md#w15)).
 
+The Kernel does not see what happens inside a Runtime, so it cannot stop a Runtime that breaks one of these rules there. In a [factory-run program](effects.md#terms), the factory's own code keeps them. In any other Runtime, that is up to its developer.
+
 ## Terms
 
 | Term | Meaning |
@@ -106,6 +108,7 @@ These are rules for the factory's own code ([decision of 2026-12-26](../../plan/
 ## Rules for what the work keeps
 
 - The Kernel offers no store for facts, claims or notes. A note inside progress is kept with that progress, and the Kernel never reads it.
+- A Runtime that is allowed to read old records can use them as context. That does not make the Kernel's records an agent's memory.
 - An [asserted fact](../15-what-the-model-sees.md) has a declared shape. The application or service that holds it owns its validation, its revisions and how long it is kept. A verified value can be asserted directly, without being a claim first.
 - An [inferred claim](../15-what-the-model-sees.md) is kept with its source. Whoever keeps the claim owns that link and its correction. Reading the source needs its own permission.
 - A claim becomes an asserted fact only by an explicit decision of the application. The decision needs three things: validation, the authority to assert the value, and a record of where the value came from.

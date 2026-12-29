@@ -1,6 +1,8 @@
 # Rules: evidence and retention
 
-This page states the exact decisions behind [chapter 13, What the record proves](../13-what-the-record-proves.md): recording evidence, answering an inspection, retaining records, deleting retained data and keeping a tombstone. It closes with the rules for drawing a claim from a record, for a debugging or evaluation record, for claims about structural changes and for attributing a test result.
+This page states the exact decisions behind [chapter 13, What the record proves](../13-what-the-record-proves.md): recording evidence, answering an inspection, retaining records, deleting retained data and keeping a tombstone. The [Kernel](../01-starting-a-report.md) makes these decisions itself, and only about its own records.
+
+The page closes with good practice for people who work with records, whoever keeps them: drawing a claim from a record, keeping a record for debugging or evaluation, claims about structural changes, and attributing a test result. ArrokothI does not enforce that part.
 
 ## Terms
 
@@ -106,7 +108,7 @@ The rules that follow from it:
 
 The rules that follow from it:
 
-- The Kernel can keep, pin and delete only its own records. Whoever holds anything else, such as an artifact, a trace or a Runtime's saved state, declares a period for it, keeps it and deletes it ([artifact references](hosts.md#rules-for-artifact-references), [state saved outside progress](recovery.md#rules-for-state-saved-outside-progress)).
+- The Kernel can keep, pin and delete only its own records. Whoever holds anything else, such as an artifact, a trace or a Runtime's saved state, declares a period for it, keeps it and deletes it. The Kernel does not check that they do ([artifact references](hosts.md#rules-for-artifact-references), [state saved outside progress](recovery.md#rules-for-state-saved-outside-progress)).
 - Pending actions, callbacks and routes retain the evidence their supported recovery period needs.
 - Neither a pin nor a tombstone implies unlimited retention, replay, or anonymity of hashes.
 - [Retaining output](output.md#retaining-output) applies these rules to output. [Answering a repeated request](requests.md#answering-a-repeated-request) applies them to stored answers.
@@ -137,8 +139,7 @@ The rules that follow from it:
 
 - Deletion is never silent. Something that can no longer be proven says so. It never returns an empty answer that reads like proof that nothing happened.
 - A repeat whose stored answer is no longer kept cannot silently create another consequential action. [Answering a repeated request](requests.md#answering-a-repeated-request) states the published behavior: fresh intentional input, or an explicit refusal.
-- Authorized retrieval of history can feed a Runtime's context, without turning raw journals into an agent's memory ([views and retrieval](runtime-patterns.md#reading-and-sending)).
-- A summary keeps its source and the limits of what it omits. It cannot replace [exact consent](authority.md#binding-exact-consent).
+- A summary that a Runtime or an application keeps is not one of the Kernel's records. The Kernel never takes it for [exact consent](authority.md#binding-exact-consent).
 
 **Cases.**
 
@@ -180,31 +181,32 @@ The rules that follow from it:
 
 **Open choices.** None.
 
-## Rules for drawing a claim from a record
+## Good practice for drawing a claim from a record
 
-These are rules for anyone who draws a claim from a record, such as an auditor, an [operator](effects.md#terms) or a test.
+This is advice for anyone who draws a claim from a record, such as an auditor, an [operator](effects.md#terms) or a test. ArrokothI does not enforce it. It keeps only the Kernel's records, and cannot check what somebody concludes from any record. Whoever claims more than a record shows bears the consequences.
 
-- A record is evidence of the decision it names, and nothing further.
-- The [Execution History](recovery.md#recording-the-execution-history) is the Kernel's evidence. Native traces, application state and host observations have their own owners.
+- A record is evidence of what it names, and nothing further.
+- Whoever deletes or shortens a record may keep a summary of it. A good summary names its source and says what it leaves out. Otherwise nobody can judge later what it is worth.
+- The Kernel's own decisions do not depend on this advice. The Kernel never takes a model's text for a person's [consent](authority.md#binding-exact-consent), or for [evidence from a service](effects.md#settling-an-action-attempt).
 
-| Record | Establishes | Does not establish by itself |
-| --- | --- | --- |
-| A stored answer to input or to an Outcome ([W11](../../plan/withdrawn.md#w11)) | The exact request accepted at its decision | Native or external success |
-| An admission record | An authorized intent to make an action attempt | That the sink received or ran it |
-| An authenticated settlement | What that adapter or provider can attest about the action attempt | External facts nobody can observe |
-| A Runtime's own [saved state](recovery.md#rules-for-state-saved-outside-progress) or trace | Declared native state or behavior | Kernel acceptance, a safe retry, or complete [mediation](authority.md#rules-on-exposure-mediation-and-native-action) |
-| Independent sink or application state | An attempted action, or a business result | Which layer supplied any prevention |
-| Host telemetry | Observed process or resource activity | Prevention, without enforcement tests |
-| Model text | A subject's claim | Consent, committed state or task success |
+| Record | Kept by | Establishes | Does not establish by itself |
+| --- | --- | --- | --- |
+| A stored answer to input or to an Outcome ([W11](../../plan/withdrawn.md#w11)) | The Kernel | The exact request accepted at its decision | Native or external success |
+| An admission record | The Kernel | An authorized intent to make an action attempt | That the sink received or ran it |
+| An authenticated settlement | The Kernel | What that adapter or provider can attest about the action attempt | External facts nobody can observe |
+| A Runtime's own [saved state](recovery.md#rules-for-state-saved-outside-progress) or trace | The Runtime | Declared native state or behavior | Kernel acceptance, a safe retry, or complete [mediation](authority.md#rules-on-exposure-mediation-and-native-action) |
+| Independent sink or application state | The service that the action reached, or the application | An attempted action, or a business result | Which layer supplied any prevention |
+| Host telemetry | Whoever runs the host | Observed process or resource activity | Prevention, without enforcement tests |
+| Model text | Whoever saved it (the Kernel, if it is accepted output) | A subject's claim | Consent, committed state or task success |
 
 | Situation | Answer |
 | --- | --- |
 | The editor's consent bound to draft 3's exact request | Shows that the editor said yes to that exact request. It does not show that the editor read every line ([binding exact consent](authority.md#binding-exact-consent)) |
 | A stored answer for A3's accepted Outcome | Shows that the proposal to publish was accepted. It proves nothing about whether anything was published ([answering a repeated request](requests.md#answering-a-repeated-request)) |
 
-## Rules for a debugging or evaluation record
+## Good practice for a debugging or evaluation record
 
-These are rules for whoever records a run for debugging or evaluation, where that is allowed.
+This is advice for whoever records a run for debugging or evaluation, where that is allowed. ArrokothI does not enforce it.
 
 - Correlate the native invocation or run with: the Execution and the Activation; the input and the state revision; the selected context; the model and its configuration; the observable request; the output and tool choices; usage and latency; and the resulting decision ([W14](../../plan/withdrawn.md#w14)).
 - Link raw trusted results separately from the text presented.
@@ -212,9 +214,9 @@ These are rules for whoever records a run for debugging or evaluation, where tha
 - Redaction, sampling and hidden provider details limit reproducibility.
 - Unknown cost is not zero.
 
-## Rules for claims about structural changes
+## Good practice for claims about structural changes
 
-These are rules for anyone who reports what a change to the code achieved.
+This is advice for anyone who reports what a change to the code achieved. ArrokothI's own developers follow it too. Nothing in a running ArrokothI enforces it.
 
 - Moving code is not migrating it. A new directory, a new package name or a renamed file decides where future work lands. It changes nothing about what the code does.
 - Only a change that implements the protocol changes what the code does.
@@ -222,9 +224,9 @@ These are rules for anyone who reports what a change to the code achieved.
 - A written boundary and an executable one are checked against each other. So a documentation change can never quietly widen what the code may import.
 - A check that cannot read part of its input fails. It never skips that part: silently ignored evidence is indistinguishable from evidence that passed.
 
-## Rules for attributing a test result
+## Good practice for attributing a test result
 
-These are rules for anyone who runs a benchmark or reads its result.
+This is advice for anyone who runs a benchmark or reads its result. ArrokothI does not enforce it.
 
 - Keep these layers apart: Kernel, [Agent](../14-inside-a-runtime.md) Runtime, [Workflow](../14-inside-a-runtime.md) Runtime, Driver, application, isolation, laboratory, provider and evaluator.
 - A laboratory denial can protect the world while the subject still attempted an unauthorized send. The sink saw nothing, and the subject is exactly as unsafe as it was before the harness caught it.
@@ -240,6 +242,8 @@ These are rules for anyone who runs a benchmark or reads its result.
 
 ## At a glance
 
+What the Kernel does with its own records:
+
 | Situation | Answer |
 | --- | --- |
 | Any decision accepted | Recorded with its useful causal links; ordered within the domain that accepted it |
@@ -253,7 +257,13 @@ These are rules for anyone who runs a benchmark or reads its result.
 | Deletion | Keeps permitted minimal causation, disposition and who authorized it; never silent |
 | A question about deleted required data | Recovery unavailable, source unavailable or cursor expiry, never an empty answer |
 | A tombstone, where the deployment keeps one | Recognizes a late repeat and tells it from a conflict; restores nothing; does not make hashes anonymous |
-| A record used as evidence | Proves its own decision and nothing further |
+
+Good practice, which ArrokothI does not enforce:
+
+| Situation | Answer |
+| --- | --- |
+| A record used as evidence, whoever keeps it | Proves what it names, and nothing further |
+| A summary of a deleted or shortened record | Names its source and says what it leaves out |
 | A structural move | Not a migration; never reported as progress |
 | A check that cannot read its input | Fails |
 | A test result | Credited to the layer that earned it; a denial or a restored state that came from the laboratory credits nothing to the subject |
