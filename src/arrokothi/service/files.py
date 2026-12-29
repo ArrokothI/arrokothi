@@ -9,7 +9,7 @@ from fastapi.responses import Response
 
 FOR_OWNER = (
     "index.html", "page.css",
-    "page.js", "agents.js", "ask.js", "form.js", "parts.js", "talk.js", "wizard.js", "words.js",
+    "page.js", "agents.js", "ask.js", "changes.js", "form.js", "parts.js", "talk.js", "wizard.js", "words.js",
 )  # fmt: skip
 FOR_VISITORS = ("chat.css", "chat.js", "parts.js", "widget.js", "words.js")  # and chat.html, made for one website
 _KINDS = {"html": "text/html", "js": "text/javascript", "css": "text/css"}

@@ -546,7 +546,10 @@ async def test_odd_requests_never_break_the_service(b: Bench) -> None:
             "blueprint.card": about | {"version": 1, "compared_with": 1},
             "blueprint.publish": about | hash,
             "blueprint.versions": about | {"before": 1, "after": 1},
-            "wizard.from_description": key | about | {"text": "We repair bicycles."},
+            "wizard.from_description": key | about | {
+                "text": "We repair bicycles.",
+                "answers": [{"question": "Since when?", "about": "", "answer": "1990", "earlier": True}],
+            },
             "test.chat": key | about | hash | {"text": "Hello"},
             "deploy.embed": key | about | {"version": 1} | site,
             "deploy.list": {},

@@ -46,9 +46,9 @@ export class Talk {
       entry.who === "record" ? JSON.stringify(entry.action) : `${entry.who} ${entry.who === "greeting" ? entry.text : entry.position}`;
     show(log, entries, key, this.does.entry);
     log.lastElementChild?.classList.toggle("unconfirmed", unconfirmed);
-    if (atEnd) log.scrollTop = log.scrollHeight;
     send.disabled = sending !== null;
-    this.does.around();
+    this.does.around(); // its words take room from the log
+    if (atEnd) log.scrollTop = log.scrollHeight;
   }
 
   /** Show a conversation, or an empty chat for a new one. */
@@ -120,19 +120,24 @@ export class Talk {
   }
 }
 
-/** Send with the button, and with Enter. */
-export function sends(form: HTMLElement, text: HTMLTextAreaElement, talk: Talk): void {
-  form.onsubmit = (event) => {
-    event.preventDefault();
-    void talk.send();
-  };
+/** Do this when somebody presses Enter in a text. With Shift, it is a new line. */
+export function onEnter(text: HTMLTextAreaElement, doing: () => unknown): void {
   text.onkeydown = (event) => {
     const composing = event.isComposing || event.keyCode === 229; // an input method. Safari says so only in the code
     if (event.key === "Enter" && !event.shiftKey && !composing) {
       event.preventDefault();
-      void talk.send();
+      doing();
     }
   };
+}
+
+/** Send with the button, and with Enter. */
+export function sends(form: HTMLElement, text: HTMLTextAreaElement, send: () => unknown): void {
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    send();
+  };
+  onEnter(text, send);
 }
 
 /**

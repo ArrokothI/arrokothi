@@ -44,6 +44,8 @@ nav { border-right: 1px solid var(--line); }
 nav button { display: block; width: 100%; margin-bottom: 0.4rem; border-color: transparent; background: none; text-align: left; }
 nav button[aria-current="true"] { background: var(--sheet); border-color: var(--line); }
 #views { display: flex; margin-bottom: 0.8rem; border-bottom: 1px solid var(--line); }
+.turns { display: flex; gap: 0.4rem; margin-left: auto; }
+.turns button[aria-pressed="true"] { border-color: var(--main); color: var(--main); }
 #views button { width: auto; margin: 0 0 -1px; padding-inline: 0.5rem; border-radius: 0; border-bottom: 2px solid transparent; color: var(--soft); white-space: nowrap; }
 #views button[aria-pressed="true"] { border-bottom-color: var(--main); color: var(--ink); }
 #views span { display: inline; font-size: inherit; color: var(--waits); }
@@ -92,10 +94,24 @@ label input:not([type="checkbox"]), .part input:not([type="checkbox"]), .part se
 .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 summary { cursor: pointer; }
 
-/* Building an agent. Its form is a column of parts, and the chat that tries it stays beside them. */
-#agent { display: block; overflow-y: auto; }
-#agent > *, #agent header { max-width: 46rem; margin-inline: auto; }
-#agent header { display: block; min-height: 0; padding: 0; border: 0; }
+/* Building an agent: a conversation, or a form in a column of parts. The chat that tries the agent stays beside them. */
+#draft { flex: 1; min-height: 0; }
+#build, #settings, #publish { height: 100%; padding-top: 1rem; }
+#settings, #publish { overflow-y: auto; }
+#settings > *, #publish > *, .building { max-width: 46rem; margin-inline: auto; }
+.building { display: flex; flex-direction: column; height: 100%; }
+.building .log { flex: 1; min-height: 0; overflow-y: auto; }
+.building form { display: flex; gap: 0.6rem; align-items: end; padding-top: 0.6rem; }
+.building .said.agent { width: 100%; max-width: none; border: 1px solid var(--line); }
+.building .said p, .building .said ul, .building .said ol, .building .said dl { margin: 0 0 0.6rem; }
+.building .said ul, .building .said ol { padding-left: 1.4rem; }
+.building .said .buttons { align-items: center; margin-bottom: 0.8rem; }
+.building .said .buttons p { margin: 0; }
+.building .said textarea { field-sizing: content; }
+.changes { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 0.3rem 1rem; padding: 0.6rem 0.8rem; border-left: 3px solid var(--done); background: var(--back); }
+.changes dd { margin: 0; }
+.changes del { display: block; color: var(--soft); }
+.changes.undone { border-left-color: var(--line); opacity: 0.55; }
 .part, #card, #websites { margin-bottom: 1rem; padding: 0.9rem 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); }
 #card { border-left: 4px solid var(--main); }
 #card ul { margin: 0 0 0.7rem; padding-left: 1.2rem; }
@@ -106,15 +122,6 @@ h3 { font-size: 0.95rem; margin: 0.9rem 0 0.4rem; }
 .trouble { color: var(--bad); }
 .choice { margin-top: 0.9rem; padding: 0.7rem 0.9rem; border-left: 4px solid var(--waits); background: var(--back); }
 [inert] { opacity: 0.55; }
-#wizard { max-width: 46rem; margin-inline: auto; }
-#wizard h2 { display: inline; }
-#wizard details[open] > summary { margin-bottom: 0.5rem; }
-#wizard .buttons { margin-top: 0.6rem; }
-.says .buttons { margin-bottom: 0.9rem; }
-.says > :first-child { margin-top: 0.8rem; }
-.says ul, .choice ul { margin: 0 0 0.7rem; padding-left: 1.2rem; }
-.says details, .choice details { margin-bottom: 0.8rem; }
-.says .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .stored { margin-bottom: 0.7rem; }
 .stored button { display: none; }
 .warning { color: var(--waits); }
@@ -165,8 +172,9 @@ h3 { font-size: 0.95rem; margin: 0.9rem 0 0.4rem; }
   #silent { inset: auto 0 0; }
   #app { display: block; height: auto; }
   main { height: 85vh; height: 85svh; }
-  #agent { height: auto; }
+  main header { flex-wrap: wrap; gap: 0.4rem 1rem; }
+  #agent:not(:has(#build:not([hidden]))) { height: auto; }
   #try { height: 85vh; height: 85svh; }
   aside { border-left: 0; border-top: 1px solid var(--line); }
-  .argument, .row { grid-template-columns: minmax(0, 1fr); }
+  .argument, .row, .changes { grid-template-columns: minmax(0, 1fr); }
 }

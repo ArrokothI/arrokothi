@@ -46,7 +46,9 @@ export class Stand {
     }
   }
   replaceChildren(...nodes) { this.children.forEach((child) => child.remove()); this.nodes = []; this.append(...nodes); }
+  /** Whoever writes in something that goes loses the cursor, also if it comes back at once. */
   remove() {
+    if (globalThis.document?.activeElement && this.contains(document.activeElement)) document.activeElement = null;
     this.parentElement?.nodes.splice(this.parentElement.nodes.indexOf(this), 1);
     this.parentElement = null;
   }

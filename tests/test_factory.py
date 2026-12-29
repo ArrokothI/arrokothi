@@ -69,8 +69,8 @@ async def test_a_new_draft_has_the_defaults_that_the_workspace_shows(b: Bench):
     f = factory(b)
     there = await f.workspace()
     assert there["approvers"] == [OWNER, VISITOR] and there["defaults"]["approver"] == OWNER
-    assert [(tool["name"], set(tool["input"]["properties"])) for tool in there["tools"]] == [
-        ("send_email", {"to", "subject", "body"})
+    assert [(tool["name"], set(tool["input"]["properties"]), tool["where"]) for tool in there["tools"]] == [
+        ("send_email", {"to", "subject", "body"}, ["to"])
     ]
     made = await f.create("k", "  Garden chat ")
     assert made["name"] == "Garden chat" and made["published"] is None
@@ -90,6 +90,16 @@ async def test_a_new_draft_has_the_defaults_that_the_workspace_shows(b: Bench):
     for unknown in (str(uuid.uuid4()), "leads"):
         async with refused("not_found"):
             await f.open(unknown)
+    assert (await f.create("k3"))["name"] == "New agent"  # until somebody has a better name, or the wizard
+
+
+def test_where_a_tool_sends_something() -> None:
+    """A model must not guess that. So the form asks a person to fix it, and the wizard asks for it, too."""
+    takes = dict.fromkeys(("to", "Cc", "subject", "emails", "tomorrow", "phone", "body"), {"type": "string"})
+    assert blueprints._where({"properties": takes | {"number": {"type": "integer"}, "url": {}}}) == [
+        "to", "Cc", "emails", "phone",
+    ]  # fmt: skip
+    assert blueprints._where({"type": "object"}) == []
 
 
 @case

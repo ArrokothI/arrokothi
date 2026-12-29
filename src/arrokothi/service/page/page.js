@@ -291,7 +291,7 @@ async function start() {
 $("new").onclick = () => go(null);
 $("to-chats").onclick = () => turnTo(false);
 $("to-agents").onclick = () => turnTo(true);
-sends($("form"), $("text"), chat);
+sends($("form"), $("text"), () => chat.send());
 $("lose").onclick = () => attempt($("emails"), async () => {
     await request("POST", "/lab/lose");
     notice("The next email will go out, and its answer will get lost.");

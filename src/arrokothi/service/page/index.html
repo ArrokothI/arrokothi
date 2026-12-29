@@ -27,7 +27,7 @@
           <div id="list"></div>
         </div>
         <div id="agents" class="names" hidden>
-          <button id="new-agent" type="button"><b>New agent</b><span>Describe it, try it, publish it</span></button>
+          <button id="new-agent" type="button"><b>Build a new agent</b><span>Describe it, try it, publish it</span></button>
           <div id="agent-list"></div>
           <details id="archived" hidden>
             <summary id="archived-count"></summary>
@@ -64,27 +64,35 @@
         </section>
       </aside>
       <main id="agent" hidden>
-        <form id="name-it">
-          <h1>A new agent</h1>
-          <label>What is it called? <input id="name" maxlength="100" required autocomplete="off" /></label>
-          <p class="who">The name is only for you. A visitor never sees it.</p>
-          <button>Begin</button>
-        </form>
+        <header>
+          <h1 id="agent-name"></h1>
+          <span id="agent-state" class="who"></span>
+          <div id="turns" class="turns" hidden>
+            <button id="to-build" type="button">Build</button>
+            <button id="to-settings" type="button">Settings</button>
+            <button id="to-publish" type="button">Publish</button>
+          </div>
+        </header>
         <div id="draft" hidden>
-          <header id="called"></header>
-          <div id="wizard"></div>
-          <div id="parts"></div>
-          <section id="card" aria-label="What it can do"></section>
-          <section id="websites">
-            <h2>The websites that show it</h2>
-            <p id="later" class="who"></p>
-            <div id="sites"></div>
-            <div id="offer" hidden></div>
+          <section id="build" aria-label="Build it in a conversation"></section>
+          <section id="settings" aria-label="Its settings" hidden>
+            <p class="who">Everything here stores itself. Visitors get it once you publish the agent.</p>
+            <div id="called"></div>
+            <div id="parts"></div>
           </section>
-          <footer id="shelf">
-            <button id="archive" type="button"></button>
-            <p id="archive-words" class="who"></p>
-          </footer>
+          <section id="publish" aria-label="Publish it" hidden>
+            <section id="card" aria-label="What it can do"></section>
+            <section id="websites">
+              <h2>The websites that show it</h2>
+              <p id="later" class="who"></p>
+              <div id="sites"></div>
+              <div id="offer" hidden></div>
+            </section>
+            <footer id="shelf">
+              <button id="archive" type="button"></button>
+              <p id="archive-words" class="who"></p>
+            </footer>
+          </section>
         </div>
       </main>
       <aside id="try" hidden>

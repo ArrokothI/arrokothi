@@ -36,10 +36,10 @@ export class Talk {
         const key = (entry) => entry.who === "record" ? JSON.stringify(entry.action) : `${entry.who} ${entry.who === "greeting" ? entry.text : entry.position}`;
         show(log, entries, key, this.does.entry);
         log.lastElementChild?.classList.toggle("unconfirmed", unconfirmed);
+        send.disabled = sending !== null;
+        this.does.around(); // its words take room from the log
         if (atEnd)
             log.scrollTop = log.scrollHeight;
-        send.disabled = sending !== null;
-        this.does.around();
     }
     /** Show a conversation, or an empty chat for a new one. */
     go(id) {
@@ -113,19 +113,23 @@ export class Talk {
         await this.does.refresh();
     }
 }
-/** Send with the button, and with Enter. */
-export function sends(form, text, talk) {
-    form.onsubmit = (event) => {
-        event.preventDefault();
-        void talk.send();
-    };
+/** Do this when somebody presses Enter in a text. With Shift, it is a new line. */
+export function onEnter(text, doing) {
     text.onkeydown = (event) => {
         const composing = event.isComposing || event.keyCode === 229; // an input method. Safari says so only in the code
         if (event.key === "Enter" && !event.shiftKey && !composing) {
             event.preventDefault();
-            void talk.send();
+            doing();
         }
     };
+}
+/** Send with the button, and with Enter. */
+export function sends(form, text, send) {
+    form.onsubmit = (event) => {
+        event.preventDefault();
+        send();
+    };
+    onEnter(text, send);
 }
 /**
  * What was said or done, for the person who runs the agent. `visitor` is who wrote the visitor's messages. In a

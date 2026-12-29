@@ -369,7 +369,7 @@ async function start(): Promise<void> {
 $("new").onclick = () => go(null);
 $("to-chats").onclick = () => turnTo(false);
 $("to-agents").onclick = () => turnTo(true);
-sends($("form"), $("text"), chat);
+sends($("form"), $("text"), () => chat.send());
 $("lose").onclick = () =>
   attempt($("emails"), async () => {
     await request("POST", "/lab/lose");

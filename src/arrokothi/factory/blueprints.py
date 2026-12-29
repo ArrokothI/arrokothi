@@ -11,13 +11,14 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from importlib.resources import files
 from typing import Any
 
-from ..agents import MAX_TEXT
+from ..agents import MAX_ANSWER, MAX_GREETING, MAX_NAME, MAX_QUESTION, MAX_QUESTIONS, MAX_TEXT
 from ..agents import fields as details
 from ..agents.estimate import FEW, messages, one_message
 from ..errors import Refused
@@ -32,7 +33,9 @@ from . import card, program
 
 NOBODY = "nobody"  # in the place of an approver: the agent may act without asking
 ANYTHING: Any = object()  # in the place of `replaces`: this change wins, whatever stands there
-MAX_NAME, MAX_GREETING, MAX_QUESTIONS, MAX_QUESTION, MAX_ANSWER = 100, 500, 4, 100, 2000
+UNNAMED = "New agent"  # what a blueprint is called until somebody says something better
+# Arguments of a tool that say where something goes. A model can get them wrong, so a builder should fix them.
+_WHERE = re.compile(r"(to|cc|bcc|recipient|receiver|address|e?mail|phone|number|url|channel|account|calendar)s?", re.I)
 
 
 @dataclass(frozen=True)
@@ -114,6 +117,7 @@ class Factory:
             ],
             "tools": [
                 {"name": tool["name"], "version": tool["version"], "input": tool["input"], "touches": kind(tool)}
+                | {"where": _where(tool["input"])}
                 for tool in await contracts(self.db, self.policy.operations.get(self.scope, ()))
             ],
             "approvers": approvers(self.policy, self.scope),
@@ -178,7 +182,7 @@ class Factory:
 
     # -------------------------------------------------------------------- changing a draft
 
-    async def create(self, key: str, name: str) -> dict[str, Any]:
+    async def create(self, key: str, name: str = UNNAMED) -> dict[str, Any]:
         """Make an empty draft. A repeat under the same request key returns the same blueprint, as it is now."""
         draft = {
             "instructions": "", "opening": {"greeting": "", "questions": []}, "fields": [], "tools": [],
@@ -430,6 +434,11 @@ class Factory:
             raise Refused("invalid", f"this draft cannot run. {' '.join(problems)}")
         await declare_definition(self.db, _definition(row["id"], hash), content, published=published)
         return content
+
+
+def _where(schema: Mapping[str, Any]) -> list[str]:
+    takes = schema.get("properties", {}).items()
+    return [name for name, each in takes if _WHERE.fullmatch(name) and each.get("type") == "string"]
 
 
 def _hash(row: Row) -> str:

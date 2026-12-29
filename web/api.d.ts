@@ -482,15 +482,15 @@ export interface paths {
         put?: never;
         /**
          * From Description
-         * @description Have a model read what a person wants, and propose changes to the draft. This itself changes nothing.
+         * @description Have a model read what a person wants, and find the changes to the draft that bring it. This itself changes
+         *     nothing.
          *
          *     Look at the Execution with `execution.inspect` until it has completed, or stop it with `execution.cancel`. Its
-         *     `result` has `calls`, each with a `function` and its `arguments`, ready to be sent by whoever agrees. They name what
-         *     they replace. `by_hand` says what they do not bring and the person has to change, such as a detail to take out, or a
-         *     prepared answer that no longer fits. `cannot` says what the agent will not do although the person asks for it, and
-         *     `missing` asks for facts that visitors will want to know. The answers belong to the next run. Instructions that the
-         *     draft has by then stay as they are, except for some sentences: `removed` names those that go, and `added` those that
-         *     are new.
+         *     `result` has `calls`, each with a `function` and its `arguments`, ready to be sent. They name what they replace. Of
+         *     instructions that the draft has, only some sentences change: `removed` names those that go, and `added` those that
+         *     are new. `say` is a message to the person, `cannot` has what neither the agent nor the wizard can do for them, and
+         *     `left` what does not fit into the draft. `ask` has questions, each with its `question` and `about`. They belong to
+         *     the next round, with their answers. `enough` says that the wizard finds the agent good enough to begin with.
          */
         post: operations["wizard.from_description"];
         delete?: never;
@@ -804,17 +804,28 @@ export interface components {
         };
         /**
          * Answered
-         * @description A question that the wizard has had, and what the builder says to it.
+         * @description A question of the wizard, as it came, and what the builder says to it.
          */
         Answered: {
             /** Question */
             question: string;
             /**
+             * About
+             * @default
+             */
+            about?: string;
+            /**
              * Answer
-             * @description Empty, if there is nothing new to say. It is not asked again then.
+             * @description It can be empty. The question is not asked again then.
              * @default
              */
             answer?: string;
+            /**
+             * Earlier
+             * @description Whether it was asked before the last round.
+             * @default false
+             */
+            earlier?: boolean;
         };
         /** Approval */
         Approval: {
@@ -1081,13 +1092,13 @@ export interface components {
             request_key: string;
             /**
              * Text
-             * @description In the words of the person who wants it: what the agent should do. Or, if the draft has instructions, what should be different. Then it can be empty if there are answers.
+             * @description In the words of the person who wants it: what the agent should do. Or, if the draft has instructions, what should be different. It can also answer several questions, and be empty if `answers` do.
              * @default
              */
             text?: string;
             /**
              * Answers
-             * @description To what earlier proposals had as `missing`.
+             * @description All questions that the wizard has asked for this draft so far, the oldest first.
              * @default []
              */
             answers?: components["schemas"]["Answered"][];
@@ -1823,6 +1834,11 @@ export interface components {
              * @enum {string}
              */
             touches: "acts outside" | "reads outside" | "stays inside";
+            /**
+             * Where
+             * @description Arguments that say where it goes, such as an address. A model can get them wrong, so a builder should fix them.
+             */
+            where: string[];
         };
         /** ToolUse */
         ToolUse: {
@@ -2004,9 +2020,10 @@ export interface components {
             request_key: string;
             /**
              * Name
-             * @description For people. It can change later.
+             * @description For people. It can change later. If it is left out, the wizard finds one.
+             * @default New agent
              */
-            name: string;
+            name?: string;
         };
     };
     responses: never;

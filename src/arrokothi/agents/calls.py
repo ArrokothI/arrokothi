@@ -50,10 +50,12 @@ class NoForm(Exception):
 
 async def fill_in[T](
     model: Model, task: str, question: str, shape: dict[str, Any], take: Callable[[dict[str, Any]], T], *,
-    max_tokens: int, effort: Literal["low", "medium", "high"] | None,
+    max_tokens: int, effort: Literal["low", "medium", "high"] | None, forgiving: bool = False,
 ) -> T:  # fmt: skip
     """Ask a model to fill in a form, whose shape is a JSON Schema of an object. If what it wrote does not have this
-    shape, or `take` refuses it, the model is asked again."""
+    shape, or `take` refuses it, the model is asked again. A small model also makes up parts that the form does not
+    have. `forgiving` leaves them out. Otherwise they are wrong, because what stands there may belong in another part.
+    """
     settings = ModelSettings(max_tokens=max_tokens)
     if effort is not None:
         settings |= ModelSettings(thinking=effort, thinking_summary=False)
@@ -63,7 +65,7 @@ async def fill_in[T](
     for _ in range(TRIES):
         try:
             answer = await model_request(model, ask, model_settings=settings, model_request_parameters=wanted)
-            return take(_filled(shape, answer.text or ""))
+            return take(_filled(shape, answer.text or "", forgiving))
         except Refused as refusal:
             wrong = refusal.message
         except FAILURES as error:
@@ -71,14 +73,26 @@ async def fill_in[T](
     raise NoForm(f"the model filled in its form wrong {TRIES} times ({wrong})")
 
 
-def _filled(shape: dict[str, Any], text: str) -> Any:
+def _filled(shape: dict[str, Any], text: str, forgiving: bool) -> Any:
     try:
-        values = read(text.encode("utf-8"))
+        values = read(text.encode("utf-8"), by_model=True)
     except UnicodeEncodeError:
         raise Refused("invalid", "a text is not valid Unicode") from None
+    if forgiving:
+        values = _asked_for(shape, values)
     if reason := misfit(shape, values):
         raise Refused("invalid", reason)
     return values
+
+
+def _asked_for(shape: dict[str, Any], value: Any) -> Any:
+    """Only the parts that the form has."""
+    if isinstance(value, dict) and "properties" in shape:
+        keys = shape["properties"]
+        return {name: _asked_for(keys[name], each) for name, each in value.items() if name in keys}
+    if isinstance(value, list) and "items" in shape:
+        return [_asked_for(shape["items"], each) for each in value]
+    return value
 
 
 class Patient(WrapperModel):

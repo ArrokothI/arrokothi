@@ -12,13 +12,17 @@ type Draft = Blueprint["draft"];
 export type Workspace = Answer<"workspace.inspect">;
 type Tool = Workspace["tools"][number];
 type Detail = { name: string; type: "text" | "number" | "yes_no"; required: boolean; hint: string };
-type Question = { question: string; answer: string; exact: boolean }; // without an answer, the agent gives its own
+export type Question = { question: string; answer: string; exact: boolean }; // without an answer, the agent gives its own
 type Input = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 
-const NOBODY = "nobody"; // the factory's word for: the agent may do it without a yes
+export const NOBODY = "nobody"; // the factory's word for: the agent may do it without a yes
 const VISITOR = "visitor";
 const MOST_QUESTIONS = 4;
-export const [ABOUT, DETAILS] = ["What is it for?", "What should it find out?"]; // the parts that a model can write
+const KINDS_OF_DETAIL: [Detail["type"], string][] = [["text", "a text"], ["number", "a number"], ["yes_no", "yes or no"]];
+
+export const kindOf = (type: Detail["type"]): string => new Map(KINDS_OF_DETAIL).get(type)!;
+export const whose = (approver: string): string =>
+  approver === NOBODY ? "nobody" : approver === VISITOR ? "the visitor, in the chat" : `the ${approver.replaceAll("-", " ")}, in the inbox`;
 
 // ------------------------------------------------------------------------------ one part
 
@@ -37,20 +41,16 @@ type Kind = {
 export const isBlank = ({ draft: { instructions, opening, fields, tools } }: Blueprint): boolean =>
   same([instructions, opening.greeting, opening.questions, fields, tools], ["", "", [], [], []]);
 export const same = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other);
-const empty = (value: unknown): boolean => value === null || value === "" || (Array.isArray(value) && value.length === 0);
 
 export class Part {
   readonly node: HTMLElement;
   readonly title: string;
   waiting = false; // whether something here is not stored, and will not be by itself
-  taken = false; // whether the person has used the last proposal
   private readonly kind: Kind;
   private readonly said = h("p", { className: "trouble", hidden: true });
   private readonly choice = h("div", { className: "choice", hidden: true }); // where the person decides between two contents
   private readonly rest = resting(this.choice);
   private beside: Blueprint | null = null; // whose content stands in there
-  private before: Blueprint | null = null; // if the form holds a proposal: the agent as it was when that was made
-  private news: HTMLElement[] = []; // and what there is to say about it
   private turn = 0;
   private sending = 0; // how many contents of this part are on their way
 
@@ -109,53 +109,16 @@ export class Part {
     };
   }
 
-  /** Whether a proposal stands here that nobody has decided about. */
-  get proposed(): boolean {
-    return this.before !== null;
-  }
-
-  /** Whether somebody has changed this part since the proposal was made. Then a person has to look at both. */
-  get overtaken(): boolean {
-    const { before, beside } = this;
-    return before !== null && beside !== null && !same(this.kind.stored(before), this.kind.stored(beside));
-  }
-
-  /**
-   * Put a proposal into the form, if it differs from what is stored. The person can change it, and it is stored once
-   * they say so. `before` is the agent as it was when the proposal was made, and `news` says what is new in it.
-   */
-  propose(agent: Blueprint, proposed: Blueprint, before: Blueprint, news: HTMLElement[]): void {
-    if (same(this.kind.stored(proposed), this.kind.stored(agent))) return;
-    this.replace(proposed);
-    [this.before, this.news, this.waiting] = [before, news, true];
-    this.compare(agent);
-  }
-
-  /** Use the proposal, or not. */
-  settle(use: boolean): void {
-    if (this.before !== null && this.beside !== null) this.decide(this.beside, use);
-  }
-
   /** Show what is stored now beside what stands in the form. The person can take over words from it, and then decides. */
   private compare(agent: Blueprint): void {
     this.beside = agent;
-    const [proposed, changed] = [this.proposed, !this.proposed || this.overtaken];
-    const shown = changed || !empty(this.kind.stored(agent));
-    const news = proposed ? this.news : [];
-    const folded = shown && news.length > 0 && !changed; // the news says what is different, so nobody has to compare
-    const [mine, other] = proposed
-      ? ["Use the proposal", folded ? "Keep it as it is" : shown ? "Keep this" : "No"] : ["Store mine", "Take this"];
-    const words = [
-      ...(proposed ? ["This is a proposal, and not stored yet. You can change it before you use it."] : []),
-      ...(changed ? [`Somebody has changed this since ${proposed ? "it was proposed" : "you looked at it"}.`] : []),
-    ];
-    const old = !shown ? [] : folded
-      ? [h("details", {}, h("summary", { textContent: "What it says now" }), this.twin(agent))]
-      : [h("p", { textContent: "Now it says:" }), this.twin(agent)];
     this.choice.hidden = false;
     this.choice.replaceChildren(
-      h("p", { textContent: words.join(" ") }), ...news, ...old,
-      h("div", { className: "buttons" }, button(mine, () => this.decide(agent, true)), button(other, () => this.decide(agent, false))),
+      h("p", { textContent: "Somebody has changed this since you looked at it. Now it says:" }), this.twin(agent),
+      h(
+        "div", { className: "buttons" },
+        button("Store mine", () => this.decide(agent, true)), button("Take this", () => this.decide(agent, false)),
+      ),
     );
     this.rest(); // a click was meant for what stood there before
   }
@@ -173,23 +136,14 @@ export class Part {
   }
 
   private decide(agent: Blueprint, mine: boolean): void {
-    if (!mine) this.replace(agent);
-    this.taken = mine && this.proposed;
-    [this.seen, this.beside, this.before] = [agent, null, null];
+    if (!mine) {
+      (document.activeElement as HTMLElement | null)?.blur(); // `fill` leaves a field alone while somebody is in it
+      this.kind.fill(agent);
+    }
+    [this.seen, this.beside] = [agent, null];
     this.choice.hidden = true;
     this.choice.replaceChildren();
     this.changed(this);
-  }
-
-  /** Put this content into the form, whatever stands there. */
-  private replace(agent: Blueprint): void {
-    (document.activeElement as HTMLElement | null)?.blur(); // `fill` leaves a field alone while somebody is in it
-    this.kind.fill(agent);
-  }
-
-  /** What a person still has to do here before it is stored, or why it was not. */
-  get trouble(): string {
-    return this.said.hidden ? "" : this.said.textContent!;
   }
 
   private say(words: string): void {
@@ -277,13 +231,14 @@ export function partsOf(there: Workspace, agent: Blueprint, changed: (part: Part
 }
 
 function about(): Kind {
+  const title = "What is it for?";
   const text = h("textarea", {
-    rows: 10, ariaLabel: ABOUT,
+    rows: 10, ariaLabel: title,
     placeholder: "For example: You answer the visitors of our bicycle shop. We repair all makes, Monday to Friday from 9 to 17. "
       + "A normal service costs 60 euros. Ask what is wrong with the bicycle, and how we can reach them.",
   });
   return {
-    title: ABOUT,
+    title,
     help: "The agent reads this before each answer. Write it as you would explain the job to a new colleague, with what they "
       + "have to know, such as prices and opening hours. What does not stand in this form, the agent cannot know.",
     holds: [text],
@@ -295,8 +250,12 @@ function about(): Kind {
   };
 }
 
-/** The words of a question that a visitor can click. */
-export const asked = (each: Draft["opening"]["questions"][number]): string => (typeof each === "string" ? each : each.question);
+/** The questions that a visitor can click, all in one form and in the order that `read` gives them. The program leaves
+ * out what nobody has said. */
+export const questionsOf = (some: (string | { question: string; answer?: string; exact?: boolean })[]): Question[] =>
+  some.map((each) => (typeof each === "string" ? { question: each } : each)).map((each: Partial<Question>) => (
+    { question: each.question!, answer: each.answer ?? "", exact: each.exact ?? false }
+  ));
 
 function opening(changed: () => void): Kind {
   type Asked = Question & { mine: boolean };
@@ -321,9 +280,6 @@ function opening(changed: () => void): Kind {
       },
     };
   });
-  const all = ({ draft }: Blueprint): Question[] => draft.opening.questions.map((each) => (
-    typeof each === "string" ? { question: each, answer: "", exact: false } : { question: each.question, answer: each.answer, exact: each.exact ?? false }
-  ));
   return {
     title: "How does the chat begin?",
     help: "The visitor sees the greeting and the questions before they write. You can leave out both.",
@@ -336,10 +292,10 @@ function opening(changed: () => void): Kind {
       greeting: greeting.value.trim(),
       questions: questions.read().filter((each) => each.question).map(({ mine, ...each }) => each),
     }),
-    stored: (agent): Opening => ({ greeting: agent.draft.opening.greeting, questions: all(agent) }),
+    stored: ({ draft: { opening } }): Opening => ({ greeting: opening.greeting, questions: questionsOf(opening.questions) }),
     fill: (agent) => {
       put(greeting, agent.draft.opening.greeting);
-      questions.fill(all(agent).map((each) => ({ ...each, mine: each.answer !== "" })));
+      questions.fill(questionsOf(agent.draft.opening.questions).map((each) => ({ ...each, mine: each.answer !== "" })));
     },
     missing: () => {
       const open = questions.read().find((each) => (each.question ? each.mine && !each.answer : each.answer));
@@ -355,7 +311,7 @@ function opening(changed: () => void): Kind {
 function details(changed: () => void): Kind {
   const all = rows<Detail>("Add a detail", Infinity, changed, (detail) => {
     const name = h("input", { type: "text", value: detail?.name ?? "", placeholder: "Phone number", autocomplete: "off" });
-    const type = choice([["text", "a text"], ["number", "a number"], ["yes_no", "yes or no"]], detail?.type ?? "text");
+    const type = choice(KINDS_OF_DETAIL, detail?.type ?? "text");
     const required = h("input", { type: "checkbox", checked: detail?.required ?? true });
     const hint = h("input", { type: "text", value: detail?.hint ?? "", placeholder: detail ? "" : "With the area code", autocomplete: "off" });
     return {
@@ -368,7 +324,7 @@ function details(changed: () => void): Kind {
     };
   });
   return {
-    title: DETAILS,
+    title: "What should it find out?",
     help: "The agent asks for these details, and notes the others when they come up. They are saved as the visitor names them, "
       + "and you find them in your inbox if nothing else has passed them on.",
     holds: all.holds,
@@ -392,15 +348,15 @@ type Argument = {
   begin: () => void; // as for a new tool, whatever stands here
 };
 
-/** Whatever says where something goes. A model must not guess it, so the form begins with asking the person. */
-const WHERE = /^(to|cc|bcc|recipient|receiver|address|e?mail|phone|number|url|channel|account|calendar)s?$/i;
-
-/** One argument of a tool: the agent writes it each time, or the person fixes it here. */
-function argument(name: string, schema: { type?: string; enum?: unknown[]; description?: string }): Argument {
+/**
+ * One argument of a tool: the agent writes it each time, or the person fixes it here. `where` is whether it says where
+ * something goes. An agent must not guess that, so the form begins with asking the person.
+ */
+function argument(name: string, schema: { type?: string; enum?: unknown[]; description?: string }, where: boolean): Argument {
   const known = schema.type === "boolean" ? [true, false] : schema.enum;
   const numeric = schema.type === "number" || schema.type === "integer";
   const canFix = known !== undefined || numeric || schema.type === "string" || schema.type === undefined;
-  const first = canFix && WHERE.test(name) ? "me" : "agent";
+  const first = canFix && where ? "me" : "agent";
   const who = choice([["agent", "The agent writes it"], ...(canFix ? [["me", "It is always"] as [string, string]] : [])], first);
   const value = known
     ? choice(known.map((each) => [JSON.stringify(each), each === true ? "yes" : each === false ? "no" : String(each)]))
@@ -440,12 +396,10 @@ function use(tool: Tool, there: Workspace): Kind {
   const outside = tool.touches === "acts outside";
   const called = schema.title ?? named(tool.name);
   const has = h("input", { type: "checkbox" });
-  const takes = Object.entries(schema.properties ?? {}).map(([name, each]) => argument(name, each));
+  const takes = Object.entries(schema.properties ?? {}).map(([name, each]) => argument(name, each, tool.where.includes(name)));
   const first = { approver: tool.touches === "stays inside" ? NOBODY : there.defaults.approver, most: outside ? String(there.defaults.at_most) : "" };
   const approver = choice([
-    ...there.approvers.map((each): [string, string] => [
-      each, each === VISITOR ? "The visitor, in the chat" : `The ${each.replaceAll("-", " ")}, in the inbox`,
-    ]),
+    ...there.approvers.map((each): [string, string] => [each, whose(each).replace("the", "The")]),
     [NOBODY, "Nobody's: the agent just does it"],
   ], first.approver);
   // No number field: of "2-", a browser would tell the page only that nothing stands there, and that means no limit.
@@ -484,10 +438,9 @@ function use(tool: Tool, there: Workspace): Kind {
       const now = found(draft);
       has.checked = now !== undefined;
       version = now?.version ?? tool.version;
-      // A proposal leaves out what a person has to say, such as where an email goes. Then that begins as for a new tool. So
-      // does everything if the draft does not have the tool any more.
-      takes.forEach((each) => (now?.fixed ? each.fill(now.fixed[each.name]) : each.begin()));
-      put(approver, now?.approver === undefined ? first.approver : now.approver ?? NOBODY);
+      // If the draft does not have the tool any more, everything begins as for a new one.
+      takes.forEach((each) => (now ? each.fill(now.fixed?.[each.name]) : each.begin()));
+      put(approver, now ? now.approver ?? NOBODY : first.approver);
       put(most, now ? String(now.at_most ?? "") : first.most);
       put(heading, now ? now.label ?? "" : there.defaults.label);
       drawn();

@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from .. import websites
 from ..factory import blueprints, deploy, wizard
-from ..factory.blueprints import NOBODY, Factory
+from ..factory.blueprints import NOBODY, UNNAMED, Factory
 from . import api
 from .api import Ask, At, Created, Here, Key, StrictRoute, function
 
@@ -104,7 +104,9 @@ class Nothing(Ask):
 
 class Create(Ask):
     request_key: Key
-    name: str = Field(description="For people. It can change later.")
+    name: str = Field(
+        default=UNNAMED, description="For people. It can change later. If it is left out, the wizard finds one."
+    )
 
 
 class ListBlueprints(Ask):
@@ -195,10 +197,12 @@ class RemoveTool(Which):
 
 
 class Answered(Ask):
-    """A question that the wizard has had, and what the builder says to it."""
+    """A question of the wizard, as it came, and what the builder says to it."""
 
     question: str
-    answer: str = Field(default="", description="Empty, if there is nothing new to say. It is not asked again then.")
+    about: str = ""
+    answer: str = Field(default="", description="It can be empty. The question is not asked again then.")
+    earlier: bool = Field(default=False, description="Whether it was asked before the last round.")
 
 
 class Describe(Which):
@@ -206,9 +210,11 @@ class Describe(Which):
     text: str = Field(
         default="",
         description="In the words of the person who wants it: what the agent should do. Or, if the draft has "
-        "instructions, what should be different. Then it can be empty if there are answers.",
+        "instructions, what should be different. It can also answer several questions, and be empty if `answers` do.",
     )
-    answers: list[Answered] = Field(default=[], description="To what earlier proposals had as `missing`.")
+    answers: list[Answered] = Field(
+        default=[], description="All questions that the wizard has asked for this draft so far, the oldest first."
+    )
 
 
 class ShowCard(Which):
@@ -279,6 +285,10 @@ class ToolOffer(BaseModel):
     version: str
     input: dict[str, Any] = Field(description="What it takes, as a JSON Schema.")
     touches: Touches = Field(description="Only a tool that stays inside needs nobody's yes from the start.")
+    where: list[str] = Field(
+        description="Arguments that say where it goes, such as an address. A model can get them wrong, so a builder "
+        "should fix them."
+    )
 
 
 class Defaults(BaseModel):
@@ -506,15 +516,15 @@ async def remove_tool(work: Work, ask: RemoveTool) -> Any:
 
 @function("wizard.from_description", on=router, response_model=Created)
 async def from_description(work: Work, ask: Describe) -> Any:
-    """Have a model read what a person wants, and propose changes to the draft. This itself changes nothing.
+    """Have a model read what a person wants, and find the changes to the draft that bring it. This itself changes
+    nothing.
 
     Look at the Execution with `execution.inspect` until it has completed, or stop it with `execution.cancel`. Its
-    `result` has `calls`, each with a `function` and its `arguments`, ready to be sent by whoever agrees. They name what
-    they replace. `by_hand` says what they do not bring and the person has to change, such as a detail to take out, or a
-    prepared answer that no longer fits. `cannot` says what the agent will not do although the person asks for it, and
-    `missing` asks for facts that visitors will want to know. The answers belong to the next run. Instructions that the
-    draft has by then stay as they are, except for some sentences: `removed` names those that go, and `added` those that
-    are new.
+    `result` has `calls`, each with a `function` and its `arguments`, ready to be sent. They name what they replace. Of
+    instructions that the draft has, only some sentences change: `removed` names those that go, and `added` those that
+    are new. `say` is a message to the person, `cannot` has what neither the agent nor the wizard can do for them, and
+    `left` what does not fit into the draft. `ask` has questions, each with its `question` and `about`. They belong to
+    the next round, with their answers. `enough` says that the wizard finds the agent good enough to begin with.
     """
     answers = [each.model_dump() for each in ask.answers]
     return await wizard.from_description(work, ask.request_key, ask.blueprint, ask.text, answers)
