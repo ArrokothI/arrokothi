@@ -26,6 +26,7 @@ pytestmark = pytest.mark.usefixtures("played")
 
 TEXT = "We repair bicycles. A check-up costs 45 euros. Ask what is wrong, and how we can reach them."
 JOB = "You answer the visitors of a bicycle shop. A check-up costs 45 euros."
+BY_HAND = ["Write the greeting 'Hello!' into the form."]
 CANNOT, MISSING = ["It cannot book a repair."], ["When are you open?"]
 REACH = {"name": "Phone or email", "type": "text", "required": True, "hint": "Whatever they prefer"}
 
@@ -33,15 +34,25 @@ REACH = {"name": "Phone or email", "type": "text", "required": True, "hint": "Wh
 def form(**changes: Any) -> httpx2.Response:
     """What the model fills in. A None leaves something out."""
     fields = [{"name": "Name", "type": "text", "required": True, "hint": ""}, REACH]
-    filled = {"about": f" {JOB} ", "fields": fields, "tools": ["send_email"], "cannot": CANNOT, "missing": MISSING}
+    filled = {
+        "about": f" {JOB} ", "fields": fields, "tools": ["send_email"], "by_hand": BY_HAND, "cannot": CANNOT,
+        "missing": MISSING,
+    }  # fmt: skip
     whole = {name: value for name, value in (filled | changes).items() if value is not None}
     return answer(say(json.dumps(whole, ensure_ascii=False)))
 
 
 def later(**changes: Any) -> httpx2.Response:
     """The same for a draft that has instructions."""
-    filled = {"change": [], "add": [], "fields": [], "cannot": [], "missing": []}
+    filled = {"change": [], "add": [], "fields": [], "by_hand": [], "cannot": [], "missing": []}
     return answer(say(json.dumps(filled | changes, ensure_ascii=False)))
+
+
+def read_by(asked: list[dict[str, Any]]) -> str:
+    """What the model read in the only call, without its task."""
+    [call] = asked
+    [words] = [block["text"] for block in call["messages"][0]["content"]]
+    return words
 
 
 def ready(b: Bench) -> None:
@@ -93,6 +104,7 @@ async def test_a_description_becomes_calls_that_build_the_agent(b: Bench):
                     },
                 },
             ],
+            "by_hand": BY_HAND,
             "cannot": CANNOT,
             "missing": MISSING,
         }  # fmt: skip
@@ -126,6 +138,7 @@ async def test_a_description_becomes_calls_that_build_the_agent(b: Bench):
         # version wrote it.
         payload = record["events"][0]["payload"]
         assert payload["tools"][0].pop("asks") == ["business-owner", "visitor"] and "answers" not in payload
+        assert payload["now"].pop("opening") == {"greeting": "", "questions": []}
         run = await web.ask("execution.create", request_key="x", blueprint=record["blueprint"], payload=payload)
         await works(b, form())
         assert (await web.ask("execution.inspect", **run))["result"] == record["result"]
@@ -154,9 +167,17 @@ async def test_a_first_version_keeps_what_somebody_has_filled_in(b: Bench):
     made = (await f.create("k", "Bicycle shop"))["blueprint"]
     mine = {"name": "name", "type": "text", "required": False, "hint": "or a nickname"}
     await f.set_fields(made, [mine, PHONE])
+    await f.set_opening(made, 'We say "Hello!"', ["Where are you?", {"question": "And the price?", "answer": "45."}])
     run = await wizard.from_description(f, "w", made, TEXT)
-    [asked] = (await works(b, form())).asked
-    assert 'It collects this already, so leave it out of \\"fields\\":\\nname; Phone number' in json.dumps(asked)
+    words = read_by((await works(b, form())).asked)
+    # One fact can stand in several places, so the model reads also what it cannot change.
+    for part in [
+        'How the chat begins now:\n- The greeting: "We say \\"Hello!\\""\n- A question to click: "Where are you?"\n'
+        '- A question to click: "And the price?"\n  Its prepared answer: "45."\n\n',
+        'collects this already, so leave it out of "fields":\n- name (not required): or a nickname\n'
+        "- Phone number (required)\n\n",
+    ]:
+        assert part in words, words
     calls = (await b.record(run["execution_id"]))["result"]["calls"]
     [details] = [call["arguments"] for call in calls if call["function"] == "blueprint.set_fields"]
     assert (details["fields"], details["replaces"]) == ([mine, PHONE, REACH], [mine, PHONE])
@@ -176,6 +197,8 @@ async def test_a_later_round_changes_only_the_sentences_that_it_names(b: Bench):
     f = factory(b)
     made = (await lead_agent(f))["blueprint"]
     await f.set_instructions(made, MINE)
+    opening = [{"question": "多少錢？", "answer": "A check-up costs 45 euros.\nAsk us!", "exact": True}]
+    await f.set_opening(made, "", opening)
     answers = [{"question": "When are you open?", "answer": "10 to 18"}, {"question": "Where are you?", "answer": " "}]
     async with serving(b) as web:
         ask = {"request_key": "w", "blueprint": made, "text": "A check-up costs 50 euros now.", "answers": answers}
@@ -192,7 +215,8 @@ async def test_a_later_round_changes_only_the_sentences_that_it_names(b: Bench):
         later(
             change=[{"number": number, "to": to} for number, to in changes.items()],
             add=[times, price, "Be kind."], fields=[guests, guests | {"name": "phone NUMBER"}],
-            cannot=CANNOT, missing=["where are you?", *MISSING, "Which makes do you repair?"],
+            by_hand=[" The prepared answer still says 45 euros. ", " "], cannot=CANNOT,
+            missing=["where are you?", *MISSING, "Which makes do you repair?"],
         ),
     )  # fmt: skip
     record = await b.record(run["execution_id"])
@@ -210,19 +234,21 @@ You are open from 10 to 18."""
     assert first["replaces"] == MINE
     assert second["fields"] == [PHONE, {"name": "Make", "type": "text", "required": False}]
     assert record["result"] == {
-        "added": [price, times], "removed": ["A check-up costs 45 euros.", "週一公休。"], "cannot": CANNOT,
+        "added": [price, times], "removed": ["A check-up costs 45 euros.", "週一公休。"],
+        "by_hand": ["The prepared answer still says 45 euros."], "cannot": CANNOT,
         "missing": ["Which makes do you repair?"],  # and not what the owner was asked before
     }  # fmt: skip
 
-    [asked] = provider.asked
-    [words] = [block["text"] for block in asked["messages"][0]["content"]]
+    words = read_by(provider.asked)
     for part in [
         "The owner says:\nA check-up costs 50 euros now.",
         "The owner was asked this, and answers:\n- When are you open?\n  10 to 18",
         "The owner was asked this already:\n- Where are you?",
         "What the assistant is told now:\n1. We repair bicycles, e.g. old ones.\n2. Be kind.\n3. A check-up costs",
         "4. Closed on Mondays.\n5. 週一公休。\n6. 請有禮貌。\n7. - Never talk about racing",
-        "What the assistant collects now:\nPhone number",
+        'How the chat begins now:\n- A question to click: "多少錢？"\n'
+        '  Its prepared answer, word for word: "A check-up costs 45 euros.\\nAsk us!"\n\n',
+        "What the assistant collects now:\n- Phone number (required)\n\n",
         "The assistant has it already. Before each use, somebody from the business sees exactly",
     ]:
         assert part in words, words
@@ -237,7 +263,8 @@ async def test_one_sentence_can_become_two(b: Bench):
     run = await wizard.from_description(f, "w", made, "A check-up costs 50 euros.")
     # After a number, the text goes on. So both belong to one piece, and the model writes it as it should be.
     halves = [{"number": 2, "to": "Open from 10 to 18."}, {"number": 2, "to": "A check-up costs 50 euros."}]
-    await works(b, later(change=halves, tools=[]))
+    provider = await works(b, later(change=halves, tools=[]))
+    assert "What the assistant collects now:\n- nothing\n\n" in read_by(provider.asked)
     result = (await b.record(run["execution_id"]))["result"]
     assert [call["arguments"]["text"] for call in result["calls"]] == [
         "Be kind. Open from 10 to 18. A check-up costs 50 euros. Never talk about racing."
@@ -257,7 +284,7 @@ async def test_a_later_round_can_have_nothing_to_change(b: Bench):
     unknown, all_gone = [{"number": 9, "to": "Be kind."}], [{"number": 1, "to": ""}, {"number": 2, "to": ""}]
     provider = await works(b, later(change=unknown), later(change=all_gone), later(add=["A first visit is free."]))
     record = await b.record(run["execution_id"])
-    assert record["result"] == {"calls": [], "cannot": [], "missing": [], "added": [], "removed": []}
+    assert record["result"] == dict.fromkeys(["calls", "by_hand", "cannot", "missing", "added", "removed"], [])
     assert provider.forms == []  # so the first two were refused
     for number in range(MOST):
         extra = {"name": f"Detail {number}", "type": "text", "required": True, "hint": ""}
@@ -268,6 +295,13 @@ async def test_a_later_round_can_have_nothing_to_change(b: Bench):
             [call] = record["result"]["calls"]
             await f.set_fields(made, call["arguments"]["fields"], replaces=call["arguments"]["replaces"])
     assert record["state"] == "FAILED" and f"at most {MOST}" in record["result"]["reason"]
+
+
+def test_the_task_explains_every_part_of_the_form():
+    tool = {"add": {"tool": "send_email"}, "there": False}
+    for task, about in [(agent.TASK, ""), (agent.AGAIN, ABOUT)]:
+        form = agent._shape({"now": {"instructions": about, "fields": []}, "tools": [tool]})["properties"]
+        assert [name for name in form if f'- "{name}" ' not in task] == []
 
 
 def test_the_sentences_of_a_text_are_the_text():
@@ -287,7 +321,7 @@ def test_a_sentence_that_goes_leaves_the_other_lines_as_they_were():
     lines = ["We repair bicycles.\n\n", "Be kind. ", " It costs a lot.", "Closed on Mondays.\n", "- One\n", "\n- Two"]
     asked = {"blueprint": "b", "now": {"instructions": text, "fields": []}, "tools": []}
     for number, gone in enumerate(lines, 1):
-        form = {"change": [{"number": number}], "add": [], "fields": [], "cannot": [], "missing": []}
+        form = {"change": [{"number": number}], "add": [], "fields": [], "by_hand": [], "cannot": [], "missing": []}
         [call] = agent._improved(asked, form)["calls"]
         assert call["arguments"]["text"] == text.replace(gone, "")
 
@@ -295,7 +329,7 @@ def test_a_sentence_that_goes_leaves_the_other_lines_as_they_were():
 def test_a_line_that_changes_stays_as_far_to_the_right_as_it_was():
     asked = {"blueprint": "b", "now": {"instructions": "- Repairs:\n  - Brakes\n  - Lights", "fields": []}, "tools": []}
     changes = [{"number": 2, "to": "- Brakes, 30 euros"}, {"number": 3, "to": "- Lights, 20 euros"}]
-    form = {"change": changes, "add": [], "fields": [], "cannot": [], "missing": []}
+    form = {"change": changes, "add": [], "fields": [], "by_hand": [], "cannot": [], "missing": []}
     [call] = agent._improved(asked, form)["calls"]
     assert call["arguments"]["text"] == "- Repairs:\n  - Brakes, 30 euros\n  - Lights, 20 euros"
 
@@ -336,7 +370,7 @@ async def test_a_proposal_has_nothing_in_it_that_a_person_does_not_see(b: Bench)
     found = {"name": f"Na{hidden}me", "type": "text", "required": True, "hint": f"\u2060{hidden} "}
     whole = form(
         about=f"\u202e{seen}{hidden}\0\r\nThree\u200c.", fields=[found], cannot=[f"\ufe0f{CANNOT[0]}", hidden],
-        missing=[hidden, "When\u3164 are you open?\u2800"],
+        missing=[hidden, "When\u3164 are you open?\u2800"], by_hand=[f"{BY_HAND[0]}{hidden}"],
     )  # fmt: skip
     nameless = form(fields=[found | {"name": hidden}])
     run = await wizard.from_description(f, "w", made, TEXT)
@@ -345,7 +379,7 @@ async def test_a_proposal_has_nothing_in_it_that_a_person_does_not_see(b: Bench)
     first, second, _ = [call["arguments"] for call in record["result"]["calls"]]
     assert first["text"] == f"{seen}\nThree."
     assert second["fields"] == [{"name": "Name", "type": "text", "required": True}]
-    assert (record["result"]["cannot"], record["result"]["missing"]) == (CANNOT, MISSING)
+    assert [record["result"][name] for name in ("by_hand", "cannot", "missing")] == [BY_HAND, CANNOT, MISSING]
 
 
 @case

@@ -17,7 +17,8 @@ const FIRST = {
 const LATER = {
     title: "Say what should be different",
     help: "A model reads what you write here, and proposes changes in the form below. Whatever it does not name stays as it is, "
-        + "word for word. It never changes how the chat begins, so look there yourself if a prepared answer has to change.",
+        + "word for word. It can add details and tools, but not change or remove them, or change how the chat begins. It says "
+        + "when you have to do that yourself, but it can miss something, so look there too.",
     example: "For example: In August we are closed. Never talk about other shops. Also ask for the make of the bicycle.",
     words: "What should be different?", go: "Propose changes",
 };
@@ -165,6 +166,7 @@ export class Wizard {
         const [ready, todo] = [open.filter((part) => !part.overtaken), this.shown ? parts.filter((part) => part.trouble) : []];
         const model = there.models.find((each) => each.name === there.defaults.model.name);
         const provider = model && !model.key_stored ? model.provider : null;
+        const byHand = proposal?.by_hand ?? [];
         const trouble = record?.held ? `On hold: ${record.held}.` : record?.model?.no_answer ? standing(record) : "";
         const [asked, last] = busy ? [[], ""] : [(kept.asked ?? []).filter((each) => !each.sent), kept.last ?? ""];
         this.go.disabled = busy || provider !== null || open.length > 0;
@@ -186,10 +188,10 @@ export class Wizard {
         this.says.replaceChildren(...(provider ? [needsKey(provider)] : []), ...(busy ? [h("p", { textContent: trouble || "It is writing a proposal. That takes some seconds." })] : []), ...(this.running ? [h("div", { className: "buttons" }, stop)] : []), ...(record?.state === "FAILED" ? [
             h("p", { className: "trouble", textContent: `There is no proposal: ${record.result.reason}` }),
             h("p", { textContent: "You can try it again, or fill in the form yourself." }),
-        ] : []), ...(record?.state === "CANCELLED" ? [h("p", { textContent: "It was stopped, and nothing has changed." })] : []), ...(proposal?.calls.length === 0 ? [h("p", { textContent: "It sees nothing to change in the form." })] : []), ...(open.length > 0 ? [h("p", {
+        ] : []), ...(record?.state === "CANCELLED" ? [h("p", { textContent: "It was stopped, and nothing has changed." })] : []), ...(proposal?.calls.length === 0 && byHand.length === 0 ? [h("p", { textContent: "It sees nothing to change in the form." })] : []), ...(open.length > 0 ? [h("p", {
                 textContent: "The proposals stand in the form below, and nothing of them is stored until you use them. A model wrote "
                     + "them, so check what they say, and the numbers above all.",
-            })] : []), ...(ready.length > 0 ? [h("div", { className: "buttons" }, button("Use all proposals", () => settle(ready, true)), button("Use none of them", () => settle(open, false)))] : []), ...list("Look at this in the form below:", todo.map((part) => `${part.title} ${part.trouble}`)), ...list("What the agent will not do:", proposal?.cannot ?? []), ...(record?.model ? [small(cost(record))] : []), ...(last ? [h("details", {}, h("summary", { textContent: "What you wrote last" }), h("p", { className: "text", textContent: last }))] : []));
+            })] : []), ...(ready.length > 0 ? [h("div", { className: "buttons" }, button("Use all proposals", () => settle(ready, true)), button("Use none of them", () => settle(open, false)))] : []), ...list("Look at this in the form below:", todo.map((part) => `${part.title} ${part.trouble}`)), ...list("Change this yourself in the form below:", byHand), ...list("What the agent will not do:", proposal?.cannot ?? []), ...(record?.model ? [small(cost(record))] : []), ...(last ? [h("details", {}, h("summary", { textContent: "What you wrote last" }), h("p", { className: "text", textContent: last }))] : []));
         // What the person can say next. The inputs stay where they are, because somebody may be typing there.
         const { title, help, example, words, go } = later ? LATER : FIRST;
         [this.title.textContent, this.help.textContent, this.words.textContent, this.go.textContent] = [title, help, words, go];

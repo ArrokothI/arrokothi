@@ -17,8 +17,13 @@ export const WIZARD = "wizard@";
 
 type To<Name extends "blueprint.set_instructions" | "blueprint.set_fields" | "blueprint.add_tool"> = { function: Name; arguments: Body<Name> };
 type Call = To<"blueprint.set_instructions"> | To<"blueprint.set_fields"> | To<"blueprint.add_tool">;
-/** `added` and `removed` are sentences of the instructions. A first version has neither: all of it is new. */
-type Proposal = { calls: Call[]; cannot: string[]; missing: string[]; added?: string[]; removed?: string[] };
+/**
+ * `by_hand` is what the calls do not bring and only a person can change. A run of an older program has none. `added` and
+ * `removed` are sentences of the instructions. A first version has neither: all of it is new.
+ */
+type Proposal = {
+  calls: Call[]; by_hand?: string[]; cannot: string[]; missing: string[]; added?: string[]; removed?: string[];
+};
 type Draft = Blueprint["draft"];
 /** `sent`: the run has read it, and nobody has decided yet about what came of it. */
 type Answered = { question: string; answer: string; sent?: true };
@@ -54,7 +59,8 @@ const FIRST = {
 const LATER = {
   title: "Say what should be different",
   help: "A model reads what you write here, and proposes changes in the form below. Whatever it does not name stays as it is, "
-    + "word for word. It never changes how the chat begins, so look there yourself if a prepared answer has to change.",
+    + "word for word. It can add details and tools, but not change or remove them, or change how the chat begins. It says "
+    + "when you have to do that yourself, but it can miss something, so look there too.",
   example: "For example: In August we are closed. Never talk about other shops. Also ask for the make of the bicycle.",
   words: "What should be different?", go: "Propose changes",
 };
@@ -205,6 +211,7 @@ export class Wizard {
     const [ready, todo] = [open.filter((part) => !part.overtaken), this.shown ? parts.filter((part) => part.trouble) : []];
     const model = there.models.find((each) => each.name === there.defaults.model.name);
     const provider = model && !model.key_stored ? model.provider : null;
+    const byHand = proposal?.by_hand ?? [];
     const trouble = record?.held ? `On hold: ${record.held}.` : record?.model?.no_answer ? standing(record) : "";
     const [asked, last] = busy ? [[], ""] : [(kept.asked ?? []).filter((each) => !each.sent), kept.last ?? ""];
     this.go.disabled = busy || provider !== null || open.length > 0;
@@ -230,7 +237,7 @@ export class Wizard {
         h("p", { textContent: "You can try it again, or fill in the form yourself." }),
       ] : []),
       ...(record?.state === "CANCELLED" ? [h("p", { textContent: "It was stopped, and nothing has changed." })] : []),
-      ...(proposal?.calls.length === 0 ? [h("p", { textContent: "It sees nothing to change in the form." })] : []),
+      ...(proposal?.calls.length === 0 && byHand.length === 0 ? [h("p", { textContent: "It sees nothing to change in the form." })] : []),
       ...(open.length > 0 ? [h("p", {
         textContent: "The proposals stand in the form below, and nothing of them is stored until you use them. A model wrote "
           + "them, so check what they say, and the numbers above all.",
@@ -240,6 +247,7 @@ export class Wizard {
         button("Use all proposals", () => settle(ready, true)), button("Use none of them", () => settle(open, false)),
       )] : []),
       ...list("Look at this in the form below:", todo.map((part) => `${part.title} ${part.trouble}`)),
+      ...list("Change this yourself in the form below:", byHand),
       ...list("What the agent will not do:", proposal?.cannot ?? []),
       ...(record?.model ? [small(cost(record))] : []),
       ...(last ? [h("details", {}, h("summary", { textContent: "What you wrote last" }), h("p", { className: "text", textContent: last }))] : []),

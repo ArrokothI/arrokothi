@@ -510,9 +510,11 @@ async def from_description(work: Work, ask: Describe) -> Any:
 
     Look at the Execution with `execution.inspect` until it has completed, or stop it with `execution.cancel`. Its
     `result` has `calls`, each with a `function` and its `arguments`, ready to be sent by whoever agrees. They name what
-    they replace. `cannot` says what the agent will not do although the person asks for it, and `missing` asks for facts
-    that visitors will want to know. The answers belong to the next run. Instructions that the draft has by then stay as
-    they are, except for some sentences: `removed` names those that go, and `added` those that are new.
+    they replace. `by_hand` says what they do not bring and the person has to change, such as a detail to take out, or a
+    prepared answer that no longer fits. `cannot` says what the agent will not do although the person asks for it, and
+    `missing` asks for facts that visitors will want to know. The answers belong to the next run. Instructions that the
+    draft has by then stay as they are, except for some sentences: `removed` names those that go, and `added` those that
+    are new.
     """
     answers = [each.model_dump() for each in ask.answers]
     return await wizard.from_description(work, ask.request_key, ask.blueprint, ask.text, answers)

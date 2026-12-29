@@ -2,8 +2,8 @@
 (docs/architecture/rules/catalog.md#recipes).
 
 A model proposes, and changes nothing. In each round it reads what the builder says, their answers to the questions of
-the round before, and the draft as it is then. A round runs as a program in an Execution of its own
-(`agents/wizard.py`), so what it costs has a cap and is on the record, and a person can look at it and stop it.
+the round before, and everything that the draft tells its agent by then. A round runs as a program in an Execution of
+its own (`agents/wizard.py`), so what it costs has a cap and is on the record, and a person can look at it and stop it.
 """
 
 from __future__ import annotations
@@ -30,9 +30,10 @@ async def from_description(
     """Begin a run of the wizard for this draft, and return its Execution.
 
     Once that has completed, its result has `calls`: each is a function of the factory with its arguments, ready to be
-    called by whoever agrees. `cannot` says what the agent will not do although the description asks for it, and
-    `missing` asks for facts that visitors will want to know. The `answers` to these belong to the next run. An empty
-    one only says that the question was asked.
+    called by whoever agrees. `by_hand` says what these do not bring, and only the builder can change, such as a detail
+    to take out, or a prepared answer that no longer fits. `cannot` says what the agent will not do although the
+    description asks for it, and `missing` asks for facts that visitors will want to know. The `answers` to these belong
+    to the next run. An empty one only says that the question was asked.
 
     For a draft without instructions, `text` describes the agent. Otherwise it says what should be different, and may be
     empty if there are answers. The instructions then stay as they are, except for the sentences that the result names
@@ -92,7 +93,7 @@ async def _payload(work: Factory, asked: dict[str, Any]) -> dict[str, Any]:
 
     return {
         **asked,
-        "now": {"instructions": draft["instructions"], "fields": draft["fields"]},
+        "now": {name: draft[name] for name in ("instructions", "opening", "fields")},
         "tools": [
             {
                 "description": tool["input"].get("description", name),

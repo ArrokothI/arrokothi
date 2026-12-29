@@ -7,10 +7,14 @@ result has the calls, and a person decides which of them are made (docs/architec
 For a draft without instructions, the model writes a first version. If there are some, a person may have written a part
 of them. So the model only says which sentences to change and what to add, and this module does it. No other word of
 them changes, and the result names what is new and what is gone. Details and tools that the draft has always stay.
+
+The model reads everything that the draft tells its agent, also what it cannot change, because one fact can stand in
+several places (rule 13 of the catalog). What only a person can change there is in the result as `by_hand`.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
 from typing import Any
@@ -29,7 +33,13 @@ the business gets back to the visitor. It can do nothing else, except with a too
 calendar and no stock, takes no payment, and cannot book, order or confirm anything."""
 _INVENT_NOTHING = """Never make up anything about the business: no names, prices, times, products or promises."""
 _SECRETS = """- Never make a field for a password, for the number of a bank card or an account, or for the number of a \
-passport or an identity card. If the description asks for one, say in "cannot" that it is left out."""
+passport or an identity card. If the owner asks for one, say in "cannot" that it is left out."""
+_BY_HAND = """- "by_hand" are short sentences to the owner about what only they can change in the form: the greeting, \
+the questions to click with their prepared answers, each detail and each tool that the assistant has already, where an \
+email goes, who has to say yes, and what the chat may cost. Name one if the owner asks to change it, such as "Take out \
+the detail 'Budget'." Do not tell the assistant instead. Name one too if it contradicts what the owner says now, or \
+what else stands here, such as "The prepared answer to 'What do you charge?' still says 45 euros. Write 50." It is \
+empty if there is nothing like that."""
 
 # Tried with ten made-up businesses in three languages. Small models are sensitive to these words, so try every change.
 TASK = f"""You turn a business owner's short description into a proposal for a chat assistant on their website. The \
@@ -51,10 +61,11 @@ the field, such as "a phone number or an email address". It is empty if the name
 {_SECRETS}
 - "tools" are the names of the tools that the assistant needs. If the list has one that brings the details to the \
 business, take it. Take another one only if the description asks for what it does.
+{_BY_HAND}
 - "cannot" are short sentences to the owner about what the description wants from the assistant and it cannot do, such \
 as "It cannot confirm an appointment. You do that." It is empty if there is nothing like that.
-- "missing" are short questions to the owner about facts that visitors will ask for and that the description leaves \
-out, such as prices. At most four, the most important first. It is empty if nothing is missing.
+- "missing" are short questions to the owner about facts that visitors will ask for and that nothing here says, such \
+as prices. At most four, the most important first. It is empty if nothing is missing.
 - Write everything in the language of the description."""
 
 # The same for a draft that has instructions.
@@ -77,6 +88,7 @@ owner asks for it now. Name it as a person would, such as "Number of guests". "h
 belongs in the field, and is empty if the name says it already. The list is empty if the owner asks for nothing more.
 {_SECRETS}
 - "tools" are the names of the tools that the assistant does not have yet, and that the owner asks for now.
+{_BY_HAND}
 - "cannot" are short sentences to the owner about what they want now from the assistant and it cannot do, such as "It \
 cannot confirm an appointment. You do that." It is empty if there is nothing like that.
 - "missing" are short questions to the owner about facts that visitors will ask for and that nothing here says, such \
@@ -122,18 +134,41 @@ class Wizard:
 def _question(asked: dict[str, Any]) -> str:
     now, answers = asked["now"], asked.get("answers", [])
     said = [f"- {each['question']}\n  {each['answer']}" for each in answers if each["answer"]]
-    collects = "; ".join(field["name"] for field in now["fields"])
+    collects = [_collected(field) for field in now["fields"]]
     sentences = [f"{number}. {each.strip()}" for number, each in enumerate(_sentences(now["instructions"]), 1)]
     parts = [
         ("The owner says:" if sentences else "The description:", [asked["text"]] if asked["text"] else []),
         ("The owner was asked this, and answers:", said),
         ("The owner was asked this already:", [f"- {each['question']}" for each in answers if not each["answer"]]),
         ("What the assistant is told now:", sentences),
-        ("What the assistant collects now:", [collects or "nothing"] if sentences else []),
-        ('It collects this already, so leave it out of "fields":', [collects] if collects and not sentences else []),
+        ("How the chat begins now:", _beginning(now["opening"]) if "opening" in now else []),  # an older run has none
+        ("What the assistant collects now:", collects or ["- nothing"] if sentences else []),
+        ('The assistant collects this already, so leave it out of "fields":', [] if sentences else collects),
         ("The owner's list of tools:", [_offered(tool) for tool in asked["tools"]]),
     ]
     return "\n\n".join("\n".join([words, *lines]) for words, lines in parts if lines)
+
+
+def _collected(field: dict[str, Any]) -> str:
+    hint = f": {field['hint']}" if field.get("hint") else ""
+    return f"- {field['name']} ({'required' if field['required'] else 'not required'}){hint}"
+
+
+def _beginning(opening: dict[str, Any]) -> list[str]:
+    """What the visitor sees before they write, and what is prepared for the questions that they can click."""
+    lines = [f"- The greeting: {_quoted(opening['greeting'])}"] if opening["greeting"] else []
+    for each in opening["questions"]:
+        if isinstance(each, str):
+            lines.append(f"- A question to click: {_quoted(each)}")
+            continue
+        exact = ", word for word" if each.get("exact") else ""
+        lines.append(f"- A question to click: {_quoted(each['question'])}")
+        lines.append(f"  Its prepared answer{exact}: {_quoted(each['answer'])}")
+    return lines
+
+
+def _quoted(text: str) -> str:
+    return json.dumps(text, ensure_ascii=False)
 
 
 def _offered(tool: dict[str, Any]) -> str:
@@ -169,7 +204,7 @@ def _shape(asked: dict[str, Any]) -> dict[str, Any]:
         **({"change": changes, "add": texts} if asked["now"]["instructions"] else {"about": text}),
         "fields": {"type": "array", "items": _object(field)},
         **({"tools": {"type": "array", "items": {"type": "string", "enum": names}}} if names else {}),
-        "cannot": texts, "missing": texts,
+        "by_hand": texts, "cannot": texts, "missing": texts,
     }  # fmt: skip
     return _object(form)
 
@@ -249,6 +284,7 @@ def _proposal(asked: dict[str, Any], form: dict[str, Any], about: str) -> dict[s
             {"function": f"blueprint.{name}", "arguments": {"blueprint": asked["blueprint"], **arguments}}
             for name, arguments in calls
         ],
+        "by_hand": form["by_hand"],
         "cannot": form["cannot"],
         "missing": [each for each in form["missing"] if each.casefold() not in before],
     }
