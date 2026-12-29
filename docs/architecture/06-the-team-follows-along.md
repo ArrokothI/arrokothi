@@ -21,7 +21,7 @@ A **cursor** is a position in one Execution's output. The observer keeps it, so 
 1. **Monday, 09:00.** The Kernel accepts A1's Outcome. In that decision, draft 1 becomes an Emission with its output obligation. Nothing is sent anywhere.
 2. **The dashboard subscribes.** It asks for week 37's output from the start. The Kernel checks that the dashboard may read week 37's output, then returns draft 1. The dashboard's cursor now sits after draft 1.
 3. **Tuesday.** The Kernel accepts A2's Outcome at 10:00 and A3's at 15:00. Each acceptance makes a new draft readable. The dashboard reads on from its cursor and shows draft 2, then draft 3.
-4. **Wednesday morning.** Before the editor approves, the finance lead opens the dashboard for the first time. The Kernel checks that the finance lead may read week 37's output. The finance lead's view starts at the beginning and replays drafts 1, 2 and 3 in order, because the deployment still keeps all three.
+4. **Wednesday morning.** Before the editor approves, the finance lead opens the dashboard for the first time. The Kernel checks that the finance lead may read week 37's output. The finance lead starts at the beginning and gets drafts 1, 2 and 3 in order, because the deployment still keeps all three.
 5. **Wednesday, 09:00.** Week 37 completes ([chapter 8](08-finishing.md)). The Kernel records its result with an output obligation. The dashboard shows the page's address. Observers can still read any draft they missed.
 
 ### Reading changes nothing in week 37
