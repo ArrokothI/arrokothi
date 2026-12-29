@@ -344,7 +344,7 @@ The rules that follow from it:
 
 - Retrying a local computation is free. Retrying an action may do an external thing twice, and no Kernel bookkeeping can undo the second one.
 - For "reserve, then charge, then publish", the Runtime proposes the charge only after the reservation's result, and the publication only after the charge's result.
-- The failure of a second action cannot roll back the first. Recovering from it is compensation, and nothing here performs one on its own.
+- The failure of a second action cannot roll back the first. Recovering from it is compensation, and nothing here performs one on its own. Where one service can do both things together, [one tool for both](runtime-patterns.md#good-practice-for-actions-that-belong-together) avoids the problem.
 
 **Cases.**
 

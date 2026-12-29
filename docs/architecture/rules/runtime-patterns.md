@@ -141,6 +141,16 @@ Usually an action passes the fields on, such as an email to the business or a ne
 - Owning an Execution's progress does not serialize another Execution's writes to the same state.
 - One revision number for a whole store can show that a hidden field changed. A model limited to some fields is not shown that number. It gets a version for its own fields, or trusted code keeps the number and uses it for the write.
 
+## Good practice for actions that belong together
+
+Sometimes two things must both happen, or neither of them: a room is booked, and its invoice is made. As two tools, they are two independent actions, and the second can fail after the first has happened. ArrokothI has no transaction over several actions, because it cannot take back what another service has already done.
+
+If one service can do both things in a transaction of its own, make them one tool, such as `book_room_with_invoice`. ArrokothI does not enforce this. The developer of the tool decides it.
+
+- For the Kernel, it is then one action, with one result, and with one approval if it needs any. The service does both things or none.
+- The tool's arguments name everything that it does, so that whoever approves the action sees the invoice as well as the room.
+- A tool that calls two services one after the other is not a transaction. The first call can succeed and the second fail, and the one result cannot say that clearly. Keep those as two tools, so that each action has its own approval and its own result.
+
 ## At a glance
 
 | Situation | Answer |
@@ -168,3 +178,4 @@ Usually an action passes the fields on, such as an email to the business or a ne
 | A claim is corrected | The old one stays explainable; facts that rested on it are flagged for review |
 | A saved conversation is shortened | Calls without a result stay |
 | A conditional write that finds a newer revision | A conflict; nothing changes |
+| Two things must both happen, or neither | One tool, if one service can do both in its own transaction. Two tools are two independent actions |
