@@ -36,7 +36,9 @@ async def from_description(
 
     For a draft without instructions, `text` describes the agent. Otherwise it says what should be different, and may be
     empty if there are answers. The instructions then stay as they are, except for the sentences that the result names
-    as `added` and `removed`. A repeat returns the same run, also if the draft has changed since.
+    as `added` and `removed`. Details and tools of the draft stay in any case: a run only proposes more of them.
+
+    A repeat returns the same run, also if the draft has changed since.
     """
     text = text.strip()
     given = [{name: each.get(name, "").strip() for name in ("question", "answer")} for each in answers]

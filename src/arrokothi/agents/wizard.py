@@ -6,7 +6,7 @@ result has the calls, and a person decides which of them are made (docs/architec
 
 For a draft without instructions, the model writes a first version. If there are some, a person may have written a part
 of them. So the model only says which sentences to change and what to add, and this module does it. No other word of
-them changes, and the result names what is new and what is gone.
+them changes, and the result names what is new and what is gone. Details and tools that the draft has always stay.
 """
 
 from __future__ import annotations
@@ -122,14 +122,15 @@ class Wizard:
 def _question(asked: dict[str, Any]) -> str:
     now, answers = asked["now"], asked.get("answers", [])
     said = [f"- {each['question']}\n  {each['answer']}" for each in answers if each["answer"]]
-    collects = "; ".join(field["name"] for field in now["fields"]) or "nothing"
+    collects = "; ".join(field["name"] for field in now["fields"])
     sentences = [f"{number}. {each.strip()}" for number, each in enumerate(_sentences(now["instructions"]), 1)]
     parts = [
         ("The owner says:" if sentences else "The description:", [asked["text"]] if asked["text"] else []),
         ("The owner was asked this, and answers:", said),
         ("The owner was asked this already:", [f"- {each['question']}" for each in answers if not each["answer"]]),
         ("What the assistant is told now:", sentences),
-        ("What it collects now:", [collects] if sentences else []),
+        ("What the assistant collects now:", [collects or "nothing"] if sentences else []),
+        ('It collects this already, so leave it out of "fields":', [collects] if collects and not sentences else []),
         ("The owner's list of tools:", [_offered(tool) for tool in asked["tools"]]),
     ]
     return "\n\n".join("\n".join([words, *lines]) for words, lines in parts if lines)
@@ -195,7 +196,7 @@ def _tidy(value: Any) -> Any:
 
 
 def _first(asked: dict[str, Any], form: dict[str, Any]) -> dict[str, Any]:
-    return _proposal(asked, form, form.get("about", ""), form["fields"])
+    return _proposal(asked, form, form.get("about", ""))
 
 
 def _improved(asked: dict[str, Any], form: dict[str, Any]) -> dict[str, Any]:
@@ -220,22 +221,22 @@ def _improved(asked: dict[str, Any], form: dict[str, Any]) -> dict[str, Any]:
         elif "\n" in space and not text.endswith("\n"):  # the next one still begins a line
             text = text.rstrip() + space
     more = [each for each in form["add"] if each not in text]
-    known = {field["name"].casefold() for field in now["fields"]}
-    details = [field for field in form["fields"] if field.get("name", "").casefold() not in known]
     text = "\n".join(filter(None, [text.strip(), *more]))
-    news = {"added": [*added, *more], "removed": removed}
-    return _proposal(asked, form, text, [*now["fields"], *details]) | news
+    return _proposal(asked, form, text) | {"added": [*added, *more], "removed": removed}
 
 
-def _proposal(asked: dict[str, Any], form: dict[str, Any], about: str, details: list[Any]) -> dict[str, Any]:
+def _proposal(asked: dict[str, Any], form: dict[str, Any], about: str) -> dict[str, Any]:
     """The calls that change the draft like this. Each names what stood there when somebody asked for this. Refused if
     the draft could not have it."""
     if not about:
         raise Refused("invalid", "it says nothing about the business")
     if len(about) > MAX_TEXT:
         raise Refused("invalid", f"what the assistant is told has at most {MAX_TEXT} characters")
-    fields.check(details)
     now, calls, before = asked["now"], [], {each["question"].casefold() for each in asked.get("answers", [])}
+    known = {field["name"].casefold() for field in now["fields"]}
+    more = [field for field in form["fields"] if field.get("name", "").casefold() not in known]
+    details = [*now["fields"], *more]
+    fields.check(details)
     if about != now["instructions"]:
         calls.append(("set_instructions", {"text": about, "replaces": now["instructions"]}))
     if details != now["fields"]:

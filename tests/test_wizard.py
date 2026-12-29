@@ -147,6 +147,21 @@ async def test_a_proposal_names_what_stood_in_the_draft(b: Bench):
     assert no.value.more["now"] == "Somebody wrote this meanwhile."
 
 
+@case
+async def test_a_first_version_keeps_what_somebody_has_filled_in(b: Bench):
+    ready(b)
+    f = factory(b)
+    made = (await f.create("k", "Bicycle shop"))["blueprint"]
+    mine = {"name": "name", "type": "text", "required": False, "hint": "or a nickname"}
+    await f.set_fields(made, [mine, PHONE])
+    run = await wizard.from_description(f, "w", made, TEXT)
+    [asked] = (await works(b, form())).asked
+    assert 'It collects this already, so leave it out of \\"fields\\":\\nname; Phone number' in json.dumps(asked)
+    calls = (await b.record(run["execution_id"]))["result"]["calls"]
+    [details] = [call["arguments"] for call in calls if call["function"] == "blueprint.set_fields"]
+    assert (details["fields"], details["replaces"]) == ([mine, PHONE, REACH], [mine, PHONE])
+
+
 MINE = """We repair bicycles, e.g. old ones.
 
 Be kind. A check-up costs 45 euros.
@@ -207,7 +222,7 @@ You are open from 10 to 18."""
         "The owner was asked this already:\n- Where are you?",
         "What the assistant is told now:\n1. We repair bicycles, e.g. old ones.\n2. Be kind.\n3. A check-up costs",
         "4. Closed on Mondays.\n5. 週一公休。\n6. 請有禮貌。\n7. - Never talk about racing",
-        "What it collects now:\nPhone number",
+        "What the assistant collects now:\nPhone number",
         "The assistant has it already. Before each use, somebody from the business sees exactly",
     ]:
         assert part in words, words

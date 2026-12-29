@@ -4,7 +4,7 @@ For the docs planner and the owner to decide. Until then the code follows the re
 
 ## 29. Answers that the builder prepares
 
-In the owner's first trial (2026-12-29), they asked for a choice for each question that a visitor can click: the agent answers it, or the builder writes the answer, or the builder writes it and the agent makes it fit the conversation. The [catalog](../../docs/architecture/rules/catalog.md) has only the questions: `blueprint.set_opening` "sets what a chat shows before the visitor writes: a greeting, and a few questions to choose from".
+In the owner's first trial (2026-12-29), they asked for a choice for each question that a visitor can click: the agent answers it, or the builder writes the answer, or the builder writes it and the agent makes it fit the conversation. The catalog names such a prepared answer as [an example of a new function](../../docs/architecture/rules/catalog.md#starting-points). But the row of `blueprint.set_opening` still has only "a few questions to choose from".
 
 What the code does now:
 
@@ -16,19 +16,19 @@ What the code does now:
 
 ## 30. The wizard's later rounds
 
-In the same trial, the owner missed a follow-up: the wizard asked what the description left out, and there was no place to answer. A changed description made a new first version, which replaced everything. They want a conversation in several rounds.
+In the same trial, the owner missed a follow-up: the wizard asked what the description left out, and there was no place to answer. They want a conversation in several rounds.
 
-The row of `wizard.from_description` in the [catalog](../../docs/architecture/rules/catalog.md#recipes) describes only the first round. What the code does now when the draft has instructions:
+The [catalog](../../docs/architecture/rules/catalog.md#recipes) now says that the model reads the draft too, and [rule 11](../../docs/architecture/rules/catalog.md#rules) that the person sees what a proposal would take out. The code does both. It also does this, which no rule says yet:
 
-1. **It reads what is new, and the draft.** That is what the builder says now, their answers to the wizard's questions, the instructions of the draft in numbered sentences, its details and its tools. It does not read the first description again: that would undo what the builder has corrected by hand since.
-2. **It names sentences, and does not write the text again.** The model says which sentences to change and which to add. The program does that, so every other word stays. The result has the old and the new sentences, and the builder sees them before they agree.
-3. **It only adds details and tools.** To change or remove one, the builder uses the form.
-4. **It does not ask the same question twice.** Each run gets the earlier questions, also those without an answer.
+1. **It names sentences, and does not write the text again.** If the draft has instructions, the model says which of their sentences to change and which to add. The program does that, so every other word stays, also what the builder wrote by hand. The result has the old and the new sentences.
+2. **It only adds details and tools.** To change or remove one, the builder uses the form.
+3. **The builder's answers to its questions belong to the next run.** It reads the earlier questions as well, and does not ask them again.
+4. **It does not read the first description again.** That would undo what the builder has corrected since.
 
 Each round is a run of its own, with a request key and a cap of its own. Nothing is kept between them but the draft. The page holds the questions and answers until they are used.
 
 This is not yet the loop of the [roadmap](../../docs/plan/roadmap.md), in which the builder tries the agent and says what it should have done instead. But it is the part of that loop which changes the draft.
 
-**Recommendation:** accept all four, and add to the row: "If the draft has instructions, the model reads them with what the builder says now, and names the sentences to change and to add. All others stay as they are."
+**Recommendation:** accept all four, and add to the row: "If the draft has instructions, the model names the sentences to change and to add, and all others stay as they are. It also reads the builder's answers to what earlier runs asked."
 
 The next question gets number 31.
