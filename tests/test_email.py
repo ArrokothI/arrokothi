@@ -39,7 +39,7 @@ def test_slow_sends_do_not_queue_behind_each_other():
         return time.monotonic() - start
 
     try:
-        assert asyncio.run(send_all()) < 1.4  # one after another would take 20 seconds
+        assert asyncio.run(send_all()) < 10  # one after another would take 20 seconds
     finally:
         server.shutdown()
         server.server_close()

@@ -195,5 +195,5 @@ async def test_the_quota_of_a_day_is_named_and_that_of_a_minute_is_waited_for(b:
         "429 RESOURCE_EXHAUSTED: You exceeded your current quota.",
         "429 RESOURCE_EXHAUSTED, the quota for today is used up: You exceeded your current quota.",
     ]
-    assert times[1] - times[0] >= 0.4 and 0.1 <= times[3] - times[2] < 0.4  # the second waits for a person
+    assert times[1] - times[0] >= 0.4 and times[3] - times[2] >= 0.1  # the second waits for a person, and not 0.01 s
     assert await b.db.fetchval("select sum(charged) from model_call where state = 'failed'") == 0

@@ -87,7 +87,10 @@ def snippet(address: str, key: str) -> str:
 
 
 def new_key() -> str:
-    return secrets.token_urlsafe(16)
+    """A name for a website that nobody guesses. The command line would take one that begins with "-" for an option."""
+    while (key := secrets.token_urlsafe(16)).startswith("-"):
+        pass
+    return key
 
 
 def _checked(website: Website) -> Website:

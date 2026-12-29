@@ -274,6 +274,7 @@ def test_the_sentences_of_a_text_are_the_text():
     for text, count in [
         ("", 0), ("One", 1), ("One. Two! \n Three?", 3), ("a\n\n\nb\n- c d.\n", 3), ("  x. ", 1),
         ("1. Ask for the name.\n2. Be kind, z.B. so, i.e. always. Good.", 3), ("Um 17.30 Uhr. Für 1.500 Euro.", 2),
+        ("- a\n  - b\n  \n  - c", 3),
         ("Am 3. Mai geschlossen. Ab 18? Ja! Gut.", 4),
         ("第一句。第二句！「第三句。」第四句", 4),
     ]:  # fmt: skip
@@ -289,6 +290,14 @@ def test_a_sentence_that_goes_leaves_the_other_lines_as_they_were():
         form = {"change": [{"number": number}], "add": [], "fields": [], "cannot": [], "missing": []}
         [call] = agent._improved(asked, form)["calls"]
         assert call["arguments"]["text"] == text.replace(gone, "")
+
+
+def test_a_line_that_changes_stays_as_far_to_the_right_as_it_was():
+    asked = {"blueprint": "b", "now": {"instructions": "- Repairs:\n  - Brakes\n  - Lights", "fields": []}, "tools": []}
+    changes = [{"number": 2, "to": "- Brakes, 30 euros"}, {"number": 3, "to": "- Lights, 20 euros"}]
+    form = {"change": changes, "add": [], "fields": [], "cannot": [], "missing": []}
+    [call] = agent._improved(asked, form)["calls"]
+    assert call["arguments"]["text"] == "- Repairs:\n  - Brakes, 30 euros\n  - Lights, 20 euros"
 
 
 @case

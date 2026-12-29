@@ -6,6 +6,7 @@ Rules: docs/architecture/rules/requests.md, "Accepting a request through a websi
 import asyncio
 import html
 import json
+import secrets
 import uuid
 from contextlib import asynccontextmanager
 from typing import Any
@@ -580,6 +581,12 @@ def test_a_new_agent_changes_neither_the_yes_nor_the_money(
     assert "The visitor says yes" in said("deploy", key, "--yes", "visitor", "--a-conversation", "0.30")
     assert now() == ("claude-haiku-5-5", consent.VISITOR, "0.3")
     assert lab.main(["website", "deploy", "unknown"]) == 2 and "no website uses the key" in capsys.readouterr().out
+
+
+def test_the_command_line_takes_every_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    drawn = iter(["-first", "-", "sec-ond"])
+    monkeypatch.setattr(secrets, "token_urlsafe", lambda length: next(drawn))
+    assert websites.new_key() == "sec-ond"
 
 
 def test_the_address_of_a_website() -> None:

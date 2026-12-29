@@ -84,9 +84,9 @@ as prices. At most four, the most important first. Never ask again what the owne
 nothing is missing.
 - Write everything in the language of the numbered sentences."""
 
-# Where a sentence ends, with the space after it. Chinese and Japanese have none. After a number, a dot can also mean
-# "third" or begin an item, so there the text goes on.
-_END = re.compile(r"(?:(?<=\D\.)|(?<=[!?]))\s+|(?<=[。！？])[」』”’）]*\s*|\n+")
+# Where a sentence ends, with the space after it, which can also indent the next line. Chinese and Japanese have none.
+# After a number, a dot can also mean "third" or begin an item, so there the text goes on.
+_END = re.compile(r"(?:(?<=\D\.)|(?<=[!?]))\s+|(?<=[。！？])[」』”’）]*\s*|\n\s*")
 
 
 class Wizard:
