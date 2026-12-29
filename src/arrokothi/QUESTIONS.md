@@ -9,7 +9,7 @@ In the owner's first trial (2026-12-29), they asked for a choice for each questi
 What the code does now:
 
 1. **A question can bring an answer.** It is a part of the version, and the agent is told all of them. If a visitor asks the same in other words, the agent gives this answer, in words that fit.
-2. **An answer can be exact.** If such a question is the first message of a conversation, the answer goes out word for word, and no model is called. In every other case, the model is told to give it word for word. Only the first of these is a guarantee.
+2. **An answer can be exact.** If such a question is the first message of a conversation, the answer goes out word for word, and no model is called. The program gives it in an ordinary Outcome, so it is on the record like any other message, and the next model call reads it as a part of the conversation. In every other case, the model is told to give it word for word. Only the first of these is a guarantee.
 3. **The visitor's page gets the questions, and not the answers.** An answer is an output of the agent like any other.
 
 **Recommendation:** accept all three. The row could say: "The builder can prepare the answer to a question. The agent gives it in words that fit, or word for word. A visitor who begins with a question that has an exact answer gets it without a model call." The default stays: no answer, so the agent writes it.
