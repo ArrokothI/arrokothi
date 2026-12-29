@@ -200,7 +200,7 @@ async def executions(
     `before` goes on after an earlier list. `unknown` keeps those with an action whose result a person may have to
     find out, `held` those that go no further. `undelivered` keeps those whose newest fields still need somebody:
     no action is known to have passed them on, and no person has set them aside
-    (docs/architecture/rules/runtime-patterns.md#rules-for-the-fields-an-agent-collects). Previews are left out,
+    (docs/architecture/rules/runtime-patterns.md#when-somebody-follows-up). Previews are left out,
     because nobody has to look after them.
     """
     # Only in the question when it is asked, or Postgres looks through all rows for it. What comes after any fields
