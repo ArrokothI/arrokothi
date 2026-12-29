@@ -112,7 +112,9 @@ h3 { font-size: 0.95rem; margin: 0.9rem 0 0.4rem; }
 #wizard .buttons { margin-top: 0.6rem; }
 .says .buttons { margin-bottom: 0.9rem; }
 .says > :first-child { margin-top: 0.8rem; }
-.says ul { margin: 0 0 0.7rem; padding-left: 1.2rem; }
+.says ul, .choice ul { margin: 0 0 0.7rem; padding-left: 1.2rem; }
+.says details, .choice details { margin-bottom: 0.8rem; }
+.says .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .stored { margin-bottom: 0.7rem; }
 .stored button { display: none; }
 .warning { color: var(--waits); }
@@ -120,6 +122,8 @@ h3 { font-size: 0.95rem; margin: 0.9rem 0 0.4rem; }
 .row { display: grid; grid-template-columns: 2fr 1fr; gap: 0 0.8rem; margin-bottom: 0.8rem; padding-bottom: 0.8rem; border-bottom: 1px solid var(--line); }
 .row label:nth-of-type(3) { grid-column: 1 / -1; }
 .row button { justify-self: end; }
+.row:where(:has(textarea)) { grid-template-columns: 3fr 2fr; } /* a question, and who answers it */
+.row button { grid-column: -2; }
 .argument { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 0 0.8rem; align-items: end; margin-bottom: 0.5rem; }
 .argument label { margin: 0; }
 .argument .who { grid-column: 1 / -1; }

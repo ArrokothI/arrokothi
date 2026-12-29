@@ -5,7 +5,7 @@
  * the screen, so nobody publishes anything else than what they looked at.
  */
 import { type Answer, type Body, Refusal, act, ask, attempt as tryTo, insist, notice, refreshing } from "./ask.js";
-import { type Blueprint, Part, type Workspace, choice, label, lines, name, partsOf, same } from "./form.js";
+import { ABOUT, type Blueprint, DETAILS, Part, type Workspace, asked, choice, label, lines, name, partsOf, same } from "./form.js";
 import { $, button, h, resting, show, small, time } from "./parts.js";
 import { Talk, cost, drawEntry, isLive, sends, sure } from "./talk.js";
 import { Wizard, needsKey } from "./wizard.js";
@@ -97,12 +97,16 @@ export function builder(): Builder {
     const form: Form = {
       agent, card, checked, websites: [], touched: 0, seen: 0, name: new Part(name, agent, changed), parts,
       wizard: new Wizard(blueprint, draft.instructions === "", parts, {
-        begin: async (text) => {
-          await stored(form); // what was just typed is part of what the proposal replaces
+        begin: async (text, answers) => {
+          await stored(form, [ABOUT, DETAILS]); // what was just typed is part of what the proposal replaces
           if (form === here()) draw(form); // from now on it keeps still
-          return (await act("wizard.from_description", { blueprint, text })).execution_id;
+          return (await act("wizard.from_description", { blueprint, text, answers })).execution_id;
         },
         stop: (run) => act("execution.cancel", { execution_id: run }), attempt,
+        byHand: () => {
+          draw(form);
+          parts[0]!.node.querySelector("textarea")!.focus();
+        },
       }),
       offer: h("details", { open: true }, h("summary", {}), terms(null, "Make the line for its pages", (chosen) => (
         embed(form, { version: form.agent.published!.number, ...chosen })
@@ -122,6 +126,8 @@ export function builder(): Builder {
       $("parts").replaceChildren(...form.parts.map((part) => part.node));
     }
     $("parts").inert = form.wizard.busy; // or else somebody types where a proposal will appear
+    for (const id of ["parts", "card", "websites", "try-it"]) $(id).hidden = form.wizard.alone;
+    $("try-later").hidden = !form.wizard.alone;
     $("draft").hidden = false;
     drawCard(form);
     drawWebsites(form);
@@ -146,10 +152,10 @@ export function builder(): Builder {
   }
 
   /** Wait until everything is stored that was just typed. If the program then has something else than the form, this
-   * refuses to go on. */
-  async function stored(form: Form): Promise<void> {
+   * refuses to go on. `titles` are the parts that count, if not all of them do. */
+  async function stored(form: Form, titles?: string[]): Promise<void> {
     for (let last: unknown = null; last !== storing; await storing) last = storing;
-    for (const part of [form.name, ...form.parts]) {
+    for (const part of [form.name, ...form.parts].filter((each) => titles?.includes(each.title) ?? true)) {
       if (part.waiting) throw new Refusal(`this is not stored yet: ${part.title}`);
       if (!part.hasSeen(form.agent)) throw new Refusal(`somebody has changed this. Look at it again: ${part.title}`);
     }
@@ -185,8 +191,7 @@ export function builder(): Builder {
     sessionStorage.setItem("agent", id ?? "");
     trial = JSON.parse(sessionStorage.getItem(`try ${id}`) ?? "null") as Trial | null;
     $("name-it").hidden = $("try-later").hidden = id !== null;
-    $("try-it").hidden = id === null;
-    $("draft").hidden = true; // until it is drawn
+    $("draft").hidden = $("try-it").hidden = true; // until they are drawn
     for (const place of ["called", "wizard", "parts", "card", "sites", "offer"]) $(place).replaceChildren();
     const form = here();
     if (form) form.touched++; // what stands there cost something since
@@ -416,7 +421,7 @@ export function builder(): Builder {
     $("try-again").hidden = id === null;
     $("try-stale").hidden = id === null || form === undefined || trial?.hash === form.agent.hash;
     $("try-form").hidden = record !== null && (!isLive(record) || Boolean(record.held));
-    const questions = fresh ? form?.agent.draft.opening.questions ?? [] : [];
+    const questions = fresh ? form?.agent.draft.opening.questions.map(asked) ?? [] : [];
     show($("try-questions"), questions, (each) => each, (each) => button(each, () => talk.send(each)));
   }
 

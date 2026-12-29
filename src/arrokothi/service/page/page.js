@@ -86,7 +86,8 @@ function drawList(summaries) {
 function drawAround() {
     const { id, record, unconfirmed } = chat;
     const live = record === null || isLive(record);
-    const first = id === null && !unconfirmed ? "Write the first message, as a visitor of the website would." : "";
+    const first = id === null && !unconfirmed
+        ? "Write the first message, as a visitor of the website would. The built-in example answers here. You try your own agents under “Agents”." : "";
     $("standing").textContent = record === null ? first : standing(record);
     $("cost").textContent = cost(record);
     $("end").hidden = record === null || !live;
@@ -242,6 +243,7 @@ let building = false; // whether the screen shows the agents, and not the conver
 /** Show the conversations and the inbox, or the agents. Only what is on the screen follows a stream. */
 function turnTo(theAgents) {
     building = theAgents;
+    localStorage.setItem("view", building ? "agents" : "conversations"); // with which this browser begins the next time
     for (const id of ["chats", "chat", "inbox"])
         $(id).hidden = building;
     for (const id of ["agents", "agent", "try"])
@@ -280,10 +282,11 @@ async function start() {
         return;
     }
     blueprint = about.blueprint;
-    $("lab").textContent = about.model ? `New ones use ${about.model}.` : "New ones use the agent that follows a script.";
+    $("lab").textContent = `With the built-in example, which ${about.model ? `uses ${about.model}` : "follows a script"}`;
     $("emails").hidden = !about.test_emails;
     $("app").hidden = false;
     go(chat.id);
+    turnTo(localStorage.getItem("view") !== "conversations");
 }
 $("new").onclick = () => go(null);
 $("to-chats").onclick = () => turnTo(false);

@@ -8,6 +8,10 @@ import { button, h, resting, small } from "./parts.js";
 import { named } from "./talk.js";
 const NOBODY = "nobody"; // the factory's word for: the agent may do it without a yes
 const VISITOR = "visitor";
+const MOST_QUESTIONS = 4;
+export const [ABOUT, DETAILS] = ["What is it for?", "What should it find out?"]; // the parts that a model can write
+/** Whether nobody has said yet what the agent is for, or anything else about what it does. */
+export const isBlank = ({ draft: { instructions, opening, fields, tools } }) => same([instructions, opening.greeting, opening.questions, fields, tools], ["", "", [], [], []]);
 export const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 const empty = (value) => value === null || value === "" || (Array.isArray(value) && value.length === 0);
 export class Part {
@@ -17,12 +21,14 @@ export class Part {
     node;
     title;
     waiting = false; // whether something here is not stored, and will not be by itself
+    taken = false; // whether the person has used the last proposal
     kind;
     said = h("p", { className: "trouble", hidden: true });
     choice = h("div", { className: "choice", hidden: true }); // where the person decides between two contents
     rest = resting(this.choice);
     beside = null; // whose content stands in there
     before = null; // if the form holds a proposal: the agent as it was when that was made
+    news = []; // and what there is to say about it
     turn = 0;
     sending = 0; // how many contents of this part are on their way
     /** `seen` is the agent whose content the person saw here last. */
@@ -99,13 +105,13 @@ export class Part {
     }
     /**
      * Put a proposal into the form, if it differs from what is stored. The person can change it, and it is stored once
-     * they say so. `before` is the agent as it was when the proposal was made.
+     * they say so. `before` is the agent as it was when the proposal was made, and `news` says what is new in it.
      */
-    propose(agent, proposed, before) {
+    propose(agent, proposed, before, news) {
         if (same(this.kind.stored(proposed), this.kind.stored(agent)))
             return;
         this.replace(proposed);
-        [this.before, this.waiting] = [before, true];
+        [this.before, this.news, this.waiting] = [before, news, true];
         this.compare(agent);
     }
     /** Use the proposal, or not. */
@@ -118,14 +124,19 @@ export class Part {
         this.beside = agent;
         const [proposed, changed] = [this.proposed, !this.proposed || this.overtaken];
         const shown = changed || !empty(this.kind.stored(agent));
-        const [mine, other] = proposed ? ["Use the proposal", shown ? "Keep this" : "No"] : ["Store mine", "Take this"];
+        const news = proposed ? this.news : [];
+        const folded = shown && news.length > 0 && !changed; // the news says what is different, so nobody has to compare
+        const [mine, other] = proposed
+            ? ["Use the proposal", folded ? "Keep it as it is" : shown ? "Keep this" : "No"] : ["Store mine", "Take this"];
         const words = [
             ...(proposed ? ["This is a proposal, and not stored yet. You can change it before you use it."] : []),
             ...(changed ? [`Somebody has changed this since ${proposed ? "it was proposed" : "you looked at it"}.`] : []),
-            ...(shown ? ["Now it says:"] : []),
         ];
+        const old = !shown ? [] : folded
+            ? [h("details", {}, h("summary", { textContent: "What it says now" }), this.twin(agent))]
+            : [h("p", { textContent: "Now it says:" }), this.twin(agent)];
         this.choice.hidden = false;
-        this.choice.replaceChildren(h("p", { textContent: words.join(" ") }), ...(shown ? [this.twin(agent)] : []), h("div", { className: "buttons" }, button(mine, () => this.decide(agent, true)), button(other, () => this.decide(agent, false))));
+        this.choice.replaceChildren(h("p", { textContent: words.join(" ") }), ...news, ...old, h("div", { className: "buttons" }, button(mine, () => this.decide(agent, true)), button(other, () => this.decide(agent, false))));
         this.rest(); // a click was meant for what stood there before
     }
     /** The same controls once more, only to look at. */
@@ -142,6 +153,7 @@ export class Part {
     decide(agent, mine) {
         if (!mine)
             this.replace(agent);
+        this.taken = mine && this.proposed;
         [this.seen, this.beside, this.before] = [agent, null, null];
         this.choice.hidden = true;
         this.choice.replaceChildren();
@@ -175,6 +187,41 @@ export function choice(options, value = "") {
     return self;
 }
 export const lines = (words) => words.split("\n").map((line) => line.trim()).filter(Boolean);
+/** Rows that a person adds and removes, at most so many. `make` makes the inputs of one, for a new one without its item. */
+function rows(words, most, changed, make) {
+    let all = [];
+    const place = h("div", {});
+    const keep = (some) => {
+        all = some;
+        add.hidden = all.length >= most;
+    };
+    const row = (item) => {
+        const made = make(item);
+        const remove = button("Remove", () => {
+            keep(all.filter((each) => each !== self));
+            self.node.remove();
+            changed();
+        });
+        const self = { ...made, node: h("div", { className: "row" }, ...made.holds, remove) };
+        return self;
+    };
+    const add = button(words, () => {
+        const made = row();
+        keep([...all, made]);
+        place.append(made.node);
+        made.inputs[0].focus();
+    });
+    return {
+        holds: [place, add],
+        read: () => all.map((each) => each.read()),
+        fill: (items) => {
+            if (all.some((each) => each.inputs.some((input) => input === document.activeElement)))
+                return;
+            keep(items.map((item) => row(item)));
+            place.replaceChildren(...all.map((each) => each.node));
+        },
+    };
+}
 // ------------------------------------------------------------------------------- the parts
 export function name() {
     const name = h("input", { type: "text", maxLength: 100, autocomplete: "off", ariaLabel: "Name" });
@@ -198,14 +245,14 @@ export function partsOf(there, agent, changed) {
 }
 function about() {
     const text = h("textarea", {
-        rows: 10, ariaLabel: "What is it for?",
+        rows: 10, ariaLabel: ABOUT,
         placeholder: "For example: You answer the visitors of our bicycle shop. We repair all makes, Monday to Friday from 9 to 17. "
             + "A normal service costs 60 euros. Ask what is wrong with the bicycle, and how we can reach them.",
     });
     return {
-        title: "What is it for?",
-        help: "Write it as you would explain the job to a new colleague, with what they have to know, such as prices and opening hours. "
-            + "What does not stand here, the agent cannot know.",
+        title: ABOUT,
+        help: "The agent reads this before each answer. Write it as you would explain the job to a new colleague, with what they "
+            + "have to know, such as prices and opening hours. What does not stand in this form, the agent cannot know.",
         holds: [text],
         read: () => text.value.trim(),
         stored: (agent) => agent.draft.instructions,
@@ -213,62 +260,79 @@ function about() {
         save: (value, { blueprint, draft }) => insist("blueprint.set_instructions", { blueprint, text: value, replaces: draft.instructions }),
     };
 }
-function opening() {
+/** The words of a question that a visitor can click. */
+export const asked = (each) => (typeof each === "string" ? each : each.question);
+function opening(changed) {
     const greeting = h("textarea", { rows: 2, placeholder: "Hello! How can we help you?" });
-    const questions = h("textarea", { rows: 4, placeholder: "How much is a repair?\nWhen are you open?" });
+    const questions = rows("Add a question", MOST_QUESTIONS, changed, (item) => {
+        const question = h("input", { type: "text", maxLength: 100, value: item?.question ?? "", placeholder: "When are you open?", autocomplete: "off" });
+        const who = choice([["agent", "The agent"], ["fit", "You, and the agent makes it fit"], ["exact", "You, word for word"]], item?.answer ? (item.exact ? "exact" : "fit") : "agent");
+        const answer = h("textarea", { rows: 3, maxLength: 2000, value: item?.answer ?? "" });
+        const place = label("Your answer", answer);
+        const drawn = () => { place.hidden = who.value === "agent"; };
+        who.addEventListener("change", drawn);
+        drawn();
+        return {
+            inputs: [question, who, answer], holds: [label("The question", question), label("Who writes the answer?", who), place],
+            read: () => {
+                const mine = who.value !== "agent";
+                return { question: question.value.trim(), answer: mine ? answer.value.trim() : "", exact: who.value === "exact", mine };
+            },
+        };
+    });
+    const all = ({ draft }) => draft.opening.questions.map((each) => (typeof each === "string" ? { question: each, answer: "", exact: false } : { question: each.question, answer: each.answer, exact: each.exact ?? false }));
     return {
         title: "How does the chat begin?",
-        help: "The visitor sees this before they write. You can leave both empty.",
-        holds: [label("Greeting", greeting), label("Up to four questions that a visitor can click, one on each line", questions)],
-        read: () => ({ greeting: greeting.value.trim(), questions: lines(questions.value) }),
-        stored: ({ draft }) => ({ greeting: draft.opening.greeting, questions: draft.opening.questions }),
-        fill: ({ draft }) => {
-            put(greeting, draft.opening.greeting);
-            put(questions, draft.opening.questions.join("\n"));
+        help: "The visitor sees the greeting and the questions before they write. You can leave out both.",
+        holds: [
+            label("Greeting", greeting), h("h3", { textContent: "Questions that a visitor can click" }), ...questions.holds,
+            small(`At most ${MOST_QUESTIONS}. If you write the answer, the agent also gives it when a visitor asks in other words. Word for word, `
+                + "a click brings it at once and costs nothing."),
+        ],
+        read: () => ({
+            greeting: greeting.value.trim(),
+            questions: questions.read().filter((each) => each.question).map(({ mine, ...each }) => each),
+        }),
+        stored: (agent) => ({ greeting: agent.draft.opening.greeting, questions: all(agent) }),
+        fill: (agent) => {
+            put(greeting, agent.draft.opening.greeting);
+            questions.fill(all(agent).map((each) => ({ ...each, mine: each.answer !== "" })));
         },
-        save: (value, { blueprint, draft }) => insist("blueprint.set_opening", { blueprint, ...value, replaces: draft.opening }),
+        missing: () => {
+            const open = questions.read().find((each) => (each.question ? each.mine && !each.answer : each.answer));
+            if (open === undefined)
+                return "";
+            return open.question ? `write your answer to "${open.question}", or let the agent write it.` : "write the question, or remove the row.";
+        },
+        save: ({ greeting, questions }, { blueprint, draft }) => insist("blueprint.set_opening", {
+            blueprint, greeting, questions: questions.map((each) => (each.answer ? each : each.question)), replaces: draft.opening,
+        }),
     };
 }
 function details(changed) {
-    let rows = [];
-    const place = h("div", {});
-    const row = (detail) => {
+    const all = rows("Add a detail", Infinity, changed, (detail) => {
         const name = h("input", { type: "text", value: detail?.name ?? "", placeholder: "Phone number", autocomplete: "off" });
         const type = choice([["text", "a text"], ["number", "a number"], ["yes_no", "yes or no"]], detail?.type ?? "text");
         const required = h("input", { type: "checkbox", checked: detail?.required ?? true });
         const hint = h("input", { type: "text", value: detail?.hint ?? "", placeholder: detail ? "" : "With the area code", autocomplete: "off" });
-        const self = {
-            node: h("div", { className: "row" }), inputs: [name, type, required, hint],
+        return {
+            inputs: [name, type, required, hint],
+            holds: [
+                label("What", name), label("It is", type), label("A hint for the agent, if the name alone is not clear", hint),
+                tick("The agent has to ask for it", required),
+            ],
             read: () => ({ name: name.value.trim(), type: type.value, required: required.checked, hint: hint.value.trim() }),
         };
-        const remove = button("Remove", () => {
-            rows = rows.filter((each) => each !== self);
-            self.node.remove();
-            changed();
-        });
-        self.node.append(label("What", name), label("It is", type), label("What exactly, if the name does not say it", hint), tick("The agent has to ask for it", required), remove);
-        return self;
-    };
-    const add = button("Add a detail", () => {
-        const made = row();
-        rows.push(made);
-        place.append(made.node);
-        made.inputs[0].focus();
     });
     return {
-        title: "What should it find out?",
+        title: DETAILS,
         help: "The agent asks for these details, and notes the others when they come up. They are saved as the visitor names them, "
             + "and you find them in your inbox if nothing else has passed them on.",
-        holds: [place, add],
-        read: () => rows.map((each) => each.read()).filter((each) => each.name),
+        holds: all.holds,
+        read: () => all.read().filter((each) => each.name),
         stored: ({ draft }) => draft.fields.map(({ name, type, required, hint }) => ({ name, type, required, hint: hint ?? "" })),
-        fill: ({ draft }) => {
-            if (rows.some((each) => each.inputs.some((input) => input === document.activeElement)))
-                return;
-            rows = draft.fields.map((field) => row({ ...field, hint: field.hint ?? "" }));
-            place.replaceChildren(...rows.map((each) => each.node));
-        },
-        missing: () => (rows.some((each) => !each.read().name && each.read().hint) ? "say what it should find out, or remove the row." : ""),
+        fill: ({ draft }) => all.fill(draft.fields.map((field) => ({ ...field, hint: field.hint ?? "" }))),
+        missing: () => (all.read().some((each) => !each.name && each.hint) ? "say what it should find out, or remove the row." : ""),
         save: (value, { blueprint, draft }) => insist("blueprint.set_fields", { blueprint, fields: value, replaces: draft.fields }),
     };
 }
@@ -327,7 +391,7 @@ function use(tool, there) {
     // No number field: of "2-", a browser would tell the page only that nothing stands there, and that means no limit.
     const most = h("input", { type: "text", inputMode: "numeric", placeholder: "no limit", value: first.most, autocomplete: "off" });
     const heading = h("input", { type: "text", maxLength: 100, value: there.defaults.label, autocomplete: "off" });
-    const settings = h("div", { className: "settings" }, h("h3", { textContent: "What goes into it" }), ...takes.map((each) => each.node), ...(outside && takes.length > 0 ? [small("Say yourself where it goes, such as an address. A model can get it wrong.")] : []), h("h3", { textContent: "How it is used" }), label("Whose yes does it need each time?", approver), label("How often in one conversation, at most?", most), label("Under which heading does the visitor see it? Without one, they do not see it.", heading));
+    const settings = h("div", { className: "settings" }, h("h3", { textContent: "What goes into it" }), ...takes.map((each) => each.node), ...(outside && takes.length > 0 ? [small("Say yourself where it goes, such as an address. A model can get it wrong.")] : []), h("h3", { textContent: "How it is used" }), label("Whose yes does it need each time?", approver), label("How often in one conversation, at most?", most), label("The title over it in the visitor's chat", heading), small("Under this title, the visitor reads whether it was done, or says yes to it. Without one, they see nothing of it."));
     let version = tool.version;
     const found = (draft) => draft.tools.find((each) => each.name === tool.name);
     const drawn = () => { settings.hidden = !has.checked; };
@@ -370,7 +434,7 @@ function use(tool, there) {
                 return `type what "${open[0]}" always is, or let the agent write it.`;
             if (!/^([1-9]\d*)?$/.test(most.value.trim()))
                 return "say how often, from 1, or leave it empty for no limit.";
-            return approver.value === VISITOR && !heading.value.trim() ? "write the heading under which the visitor is asked." : "";
+            return approver.value === VISITOR && !heading.value.trim() ? "write the title under which the visitor is asked." : "";
         },
         save: (value, { blueprint, draft }) => {
             const which = { blueprint, tool: tool.name, replaces: found(draft) ?? null };

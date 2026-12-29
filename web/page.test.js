@@ -287,3 +287,20 @@ test("the conversation shows what the agent has understood, and only the newest 
   assert.equal(shown.length, 3);
   assert.match(shown[2], /^What the agent has understood so farNameZo⟨U\+200B⟩eUrgentno$/);
 });
+
+test("the page begins with the agents, and from then on with what the person looked at last", async (t) => {
+  const [browser, there] = [new Map(), { "/v1/workspace.inspect": { models: [], tools: [], approvers: [], defaults: {} } }];
+  const begins = async () => {
+    t.mock.timers.reset();
+    const page = await load(t, there, new Map(), browser);
+    assert.equal(page.ids["notice"].hidden, true);
+    return [page, ["chats", "chat", "inbox", "agents", "agent", "try"].filter((id) => !page.ids[id].hidden)];
+  };
+  const [first, shown] = await begins();
+  assert.deepEqual(shown, ["agents", "agent", "try"]);
+  first.ids["to-chats"].onclick();
+  const [second, then] = await begins();
+  assert.deepEqual(then, ["chats", "chat", "inbox"]);
+  second.ids["to-agents"].onclick();
+  assert.deepEqual((await begins())[1], shown);
+});

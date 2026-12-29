@@ -124,9 +124,9 @@ let loaded = 0;
 
 /**
  * The owner's page with these answers. An answer may be a function, and a `Response` or an error in it is one. `kept` is
- * what the browser's tab remembers.
+ * what the browser's tab remembers, and `browser` what the browser does.
  */
-export async function ownersPage(t, answers, kept = new Map()) {
+export async function ownersPage(t, answers, kept = new Map(), browser = new Map([["view", "conversations"]])) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   const ids = elements("index.html");
   ids["inbox"].append(ids["waiting"], ids["emails"]);
@@ -142,9 +142,10 @@ export async function ownersPage(t, answers, kept = new Map()) {
     const answer = await (typeof all[path] === "function" ? all[path](JSON.parse(body)) : all[path]);
     return answer instanceof Response ? answer : { ok: true, status: 200, json: async () => answer };
   };
+  const storage = (map) => ({ getItem: (name) => map.get(name) ?? null, setItem: (name, value) => map.set(name, value) });
   const globals = {
     fetch, window: {}, navigator: {}, location: { hash: `#${"k".repeat(43)}` }, history: { replaceState() {} },
-    sessionStorage: { getItem: (name) => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value) },
+    sessionStorage: storage(kept), localStorage: storage(browser),
     document: {
       hidden: false, title: "", getElementById: (id) => ids[id], createElement: (tag) => new Stand(tag),
     },
@@ -153,7 +154,7 @@ export async function ownersPage(t, answers, kept = new Map()) {
   await import(new URL(`page.js?${++loaded}`, PAGE));
   await settled();
   return {
-    ids, all, kept,
+    ids, all, kept, browser,
     asked: (path) => asked.filter(([each]) => each === path).map(([, body]) => body),
     cards: () => ids["waiting"].children,
     pass: async (ms) => { t.mock.timers.tick(ms); await settled(); },

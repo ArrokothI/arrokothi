@@ -92,20 +92,22 @@ async function open(t, more = {}, kept = undefined, begin = () => {}) {
       trials.set(id, { id, principal: "business-owner", preview: true, state: "RUNNING", held: null, model: null, events: [said], emissions: [], actions: [] });
       return { execution_id: id };
     },
-    "/v1/wizard.from_description": ({ blueprint, text }) => {
-      if (!text.trim()) return refused("describe what the agent should do");
+    "/v1/wizard.from_description": ({ blueprint, text, answers }) => {
       const { instructions, fields, tools } = structuredClone(agents.get(blueprint).draft);
+      if (!text.trim() && !(instructions && answers.some((each) => each.answer))) return refused("say what the agent should do");
       const call = (name, more) => ({ function: `blueprint.${name}`, arguments: { blueprint, ...more } });
       const email = call("add_tool", { tool: "send_email", version: "2", at_most: 2, label: "Your request", replaces: null });
+      const about = instructions === JOB ? `${JOB} ${text}` : JOB;
       const proposal = {
         calls: [
-          call("set_instructions", { text: JOB, replaces: instructions }), call("set_fields", { fields: [NAME], replaces: fields }),
+          call("set_instructions", { text: about, replaces: instructions }), call("set_fields", { fields: [NAME], replaces: fields }),
           ...(tools.length === 0 ? [email] : []),
         ],
-        cannot: ["It cannot book a repair."], missing: ["When are you open?"],
+        cannot: ["It cannot book a repair."], missing: [answers.length === 0 ? "When are you open?" : `Question ${trials.size + 1}?`],
+        ...(instructions && { added: [about], removed: [instructions] }),
       };
       const id = `run-${trials.size + 1}`;
-      trials.set(id, { id, state: "RUNNING", held: null, model: null, proposal });
+      trials.set(id, { id, state: "RUNNING", held: null, model: null, events: [{ payload: { text: text.trim() } }], proposal });
       return { execution_id: id };
     },
     "/v1/execution.cancel": ({ execution_id: id }) => Object.assign(trials.get(id), { state: "CANCELLED" }),
@@ -142,19 +144,30 @@ const choose = async (page, name) => {
 
 test("an agent begins with its name, and each part of its form stores itself", async (t) => {
   const page = await open(t);
-  assert.deepEqual([page.ids["name-it"].hidden, page.ids["draft"].hidden, page.ids["try-it"].hidden], [false, true, true]);
+  const hidden = () => ["name-it", "draft", "parts", "card", "websites", "try-it", "try-later"].filter((id) => page.ids[id].hidden);
+  assert.deepEqual(hidden(), ["draft", "try-it"]);
   page.ids["name"].value = "Bicycle shop";
   page.ids["name-it"].onsubmit({ preventDefault() {} });
   await page.pass(0);
-  assert.deepEqual([page.ids["name-it"].hidden, page.ids["draft"].hidden, page.ids["try-it"].hidden], [true, false, false]);
-  assert.equal(document.activeElement, page.ids["wizard"].querySelector("textarea"));
+  const { wizard } = page.ids;
+  assert.deepEqual(hidden(), ["name-it", "parts", "card", "websites", "try-it"]); // there is nothing to see in them yet
+  assert.equal(document.activeElement, wizard.querySelector("textarea"));
+  await page.pass(REST);
+  await press(wizard, "Fill in the form yourself");
+  assert.deepEqual([hidden(), wizard.querySelector("details").open], [["name-it", "try-later"], false]);
+  assert.equal(document.activeElement, page.part("What is it for?").querySelector("textarea"));
+  await page.pass(LOOK_AGAIN);
+  assert.deepEqual([hidden(), buttons(wizard)], [["name-it", "try-later"], ["Make a proposal"]]);
   assert.match(page.card().textContent, /It can only talk\..*This stops it from running:it has no instructions/);
   assert.equal(page.publish().disabled, true);
   await page.enter(page.part("Name").querySelector("input"), "Bicycles");
   await page.enter(page.part("What is it for?").querySelector("textarea"), " Answer the visitors. ");
-  const [greeting, questions] = page.part("How does the chat begin?").querySelectorAll("textarea");
-  await page.enter(greeting, "Hello!");
-  await page.enter(questions, "How much?\n\n When? ");
+  const opening = page.part("How does the chat begin?");
+  await page.enter(opening.querySelector("textarea"), "Hello!");
+  for (const words of ["How much?", " ", " When? "]) {
+    await press(opening, "Add a question");
+    await page.enter(opening.querySelectorAll("input").at(-1), words);
+  }
   const details = page.part("What should it find out?");
   await press(details, "Add a detail");
   const [name, hint] = details.querySelectorAll("input").filter((each) => each.type === "text");
@@ -169,6 +182,42 @@ test("an agent begins with its name, and each part of its form stores itself", a
   assert.match(page.ids["agent-list"].textContent, /BicyclesNot published yet/);
   await press(details, "Remove");
   assert.deepEqual(page.draft().fields, []);
+});
+
+test("a person can prepare the answer to a question, and say who chooses its words", async (t) => {
+  const page = await open(t, {}, undefined, ready);
+  await choose(page, "Bicycle shop");
+  const opening = page.part("How does the chat begin?");
+  await press(opening, "Add a question");
+  const [question, who, answer] = [opening.querySelector("input"), opening.querySelector("select"), opening.querySelectorAll("textarea").at(-1)];
+  assert.deepEqual([who.value, answer.parentElement.hidden], ["agent", true]);
+  const [WHEN, TIMES] = ["When are you open?", "From 10 to 18."];
+  await page.enter(question, WHEN);
+  await page.enter(who, "exact");
+  assert.equal(answer.parentElement.hidden, false);
+  assert.match(opening.textContent, /Still to do: write your answer to "When are you open\?", or let the agent write it\./);
+  assert.deepEqual([page.draft().opening.questions, page.publish().disabled], [[WHEN], true]);
+  await page.enter(answer, ` ${TIMES} `);
+  assert.deepEqual([page.draft().opening.questions, page.publish().disabled], [[{ question: WHEN, answer: TIMES, exact: true }], false]);
+  await page.enter(who, "fit");
+  assert.deepEqual(page.draft().opening.questions, [{ question: WHEN, answer: TIMES, exact: false }]);
+  await page.enter(question, "");
+  assert.match(opening.textContent, /Still to do: write the question, or remove the row\./);
+  await page.enter(question, WHEN);
+  assert.doesNotMatch(opening.textContent, /Still to do/);
+  assert.deepEqual(page.ids["try-questions"].children.map((each) => each.textContent), [WHEN]); // the visitor sees no answer yet
+  await page.enter(who, "agent");
+  assert.deepEqual(page.draft().opening.questions, [WHEN]);
+
+  for (const words of ["Two?", "Three?", "Four?"]) {
+    assert.ok(buttons(opening).includes("Add a question"));
+    await press(opening, "Add a question");
+    await page.enter(opening.querySelectorAll("input").at(-1), words);
+  }
+  assert.ok(!buttons(opening).includes("Add a question")); // the program takes four
+  await press(opening, "Remove");
+  assert.ok(buttons(opening).includes("Add a question"));
+  assert.deepEqual(page.draft().opening.questions, ["Two?", "Three?", "Four?"]);
 });
 
 test("a tool is stored once everything that a person has to say is there, with the defaults that the program names", async (t) => {
@@ -468,8 +517,9 @@ test("each part of the form can show what somebody else has stored in it", async
   const fields = (place) => place.querySelectorAll("input, textarea, select").map((each) => (each.type === "checkbox" ? each.checked : each.value));
   for (const [title, theirs, enter, shows, result] of [
     ["Name", (agent) => (agent.name = "Theirs"), (page, part) => page.enter(part.querySelector("input"), "Mine"), ["Theirs"], (agent) => agent.name],
-    ["How does the chat begin?", ({ draft }) => (draft.opening = { greeting: "Theirs", questions: ["Why?", "When?"] }),
-      (page, part) => page.enter(part.querySelector("textarea"), "Mine"), ["Theirs", "Why?\nWhen?"], ({ draft }) => draft.opening.greeting],
+    ["How does the chat begin?", ({ draft }) => (draft.opening = { greeting: "Theirs", questions: ["Why?", { question: "When?", answer: "Now.", exact: true }] }),
+      (page, part) => page.enter(part.querySelector("textarea"), "Mine"), ["Theirs", "Why?", "agent", "When?", "exact", "Now."],
+      ({ draft }) => draft.opening.greeting],
     ["What should it find out?", ({ draft }) => (draft.fields = [field]), async (page, part) => {
       await press(part, "Add a detail");
       await page.enter(part.querySelector("input"), "Mine");
@@ -648,18 +698,21 @@ test("a change of a website names only what the person changed, and brings nothi
 });
 
 /** Describe an agent to the wizard. `arrives` is its answer, for which the page looks again. */
+const type = (place, words) => { place.value = words; place.oninput(); };
+const box = (page) => page.ids["wizard"].querySelectorAll("textarea").at(-1);
+const go = (page) => page.ids["wizard"].querySelectorAll("button").find((each) => ["Make a proposal", "Propose changes"].includes(each.textContent));
 const describe = async (page, words = "We repair bicycles.") => {
-  const text = page.ids["wizard"].querySelector("textarea");
-  text.value = words;
-  text.oninput();
-  await press(page.ids["wizard"], "Make a proposal");
+  type(box(page), words);
+  await page.pass(REST); // the block may just have moved, and then a click does not count
+  go(page).click();
+  await settled();
 };
 const arrives = async (page, id = "run-1", more = { state: "COMPLETED", result: page.trials.get(id).proposal }) => {
   Object.assign(page.trials.get(id), more);
   await page.pass(LOOK_AGAIN);
   await page.pass(REST);
 };
-const buttons = (place) => place.querySelectorAll("button").map((each) => each.textContent);
+const buttons = (place) => place.querySelectorAll("button").filter((each) => !each.hidden).map((each) => each.textContent);
 const ABOUT = "What is it for?";
 const [DETAILS, EMPTY] = ["What should it find out?", { instructions: "", fields: [], tools: [] }];
 const content = ({ instructions, fields, tools }) => ({ instructions, fields: fields.map((each) => each.name), tools: tools.map((each) => each.name) });
@@ -670,13 +723,17 @@ test("a description becomes a proposal in the form, and only what the person use
   const { wizard, parts } = page.ids;
   await describe(page);
   const [{ request_key, ...asked }] = page.requests("wizard.from_description");
-  assert.deepEqual([asked, request_key.length > 30], [{ blueprint: "agent-1", text: "We repair bicycles." }, true]);
-  assert.match(wizard.textContent, /It is writing a proposal/);
+  assert.deepEqual([asked, request_key.length > 30], [{ blueprint: "agent-1", text: "We repair bicycles.", answers: [] }, true]);
+  assert.match(wizard.textContent, /^Describe it, and get a first version.*It is writing a proposal/);
+  assert.deepEqual([parts.hidden, page.ids["try-it"].hidden], [true, true]);
   await arrives(page);
+  assert.deepEqual([parts.hidden, page.ids["try-it"].hidden], [false, false]);
   const [about, details, tool] = [ABOUT, DETAILS, "send email"].map(page.part);
   assert.deepEqual([about.querySelector("textarea").value, details.querySelector("input").value, tool.querySelector("input").checked], [JOB, "Name", true]);
   assert.match(about.textContent, /This is a proposal, and not stored yet\./);
-  assert.match(wizard.textContent, /What the agent will not do:It cannot book a repair\..*does not say it:When are you open\?/);
+  assert.match(wizard.textContent, /What the agent will not do:It cannot book a repair\..*nothing says it yet\..*When are you open\?/);
+  const first = wizard.querySelectorAll("p").find((each) => each.textContent.startsWith("First decide about the proposals"));
+  assert.deepEqual([go(page).disabled, first.hidden], [true, false]);
   assert.deepEqual([content(page.draft()), page.publish().disabled], [{ ...EMPTY, fields: [], tools: [] }, true]);
   assert.match(page.card().textContent, /Not stored yet: What is it for\?/);
 
@@ -687,7 +744,9 @@ test("a description becomes a proposal in the form, and only what the person use
   await press(tool, "Use the proposal");
   assert.match(tool.textContent, /Still to do: type what "to" always is/); // no model says where an email goes
   assert.match(wizard.textContent, /Look at this in the form below:May it use this: send email\? Still to do: type what "to"/);
-  assert.deepEqual([content(page.draft()).tools, buttons(wizard)], [[], ["Make a proposal"]]);
+  assert.deepEqual([content(page.draft()).tools, buttons(wizard)], [[], ["Propose changes"]]);
+  assert.match(wizard.textContent, /^Say what should be different/);
+  assert.deepEqual([go(page).disabled, first.hidden, box(page).value], [false, true, "We repair bicycles."]); // after a "no", they may say it again
   await page.enter(tool.querySelectorAll("input").find((each) => each.ariaLabel === "What to always is"), "shop@example.test");
   assert.deepEqual(page.draft().tools, [{
     name: "send_email", version: "2", fixed: { to: "shop@example.test" }, approver: "business-owner", at_most: 2, label: "Your request",
@@ -703,11 +762,14 @@ test("a person can change a proposal and then use all of them, or none", async (
   await arrives(page);
   const about = page.part(ABOUT);
   const texts = () => about.querySelectorAll("textarea").map((each) => each.value);
-  assert.deepEqual([texts(), buttons(about)], [[JOB, "Answer."], ["Use the proposal", "Keep this"]]); // both are there
+  assert.match(about.textContent, /This is new:You answer for a bicycle shop\. A check-up costs 45 euros\.This is taken out:Answer\./);
+  assert.deepEqual([texts(), buttons(about)], [[JOB, "Answer."], ["Use the proposal", "Keep it as it is"]]); // both are there
+  assert.equal(about.querySelector("details").contains(about.querySelector(".stored")), true); // but nobody has to compare
   about.querySelector("textarea").focus(); // in Safari, a click on a button leaves the cursor in the text
   await press(page.ids["wizard"], "Use none of them");
   assert.deepEqual([texts(), content(page.draft())], [["Answer."], { ...EMPTY, instructions: "Answer." }]);
   assert.deepEqual([page.part("send email").querySelector("input").checked, page.publish().disabled], [false, false]);
+  assert.deepEqual([box(page).value, /What you wrote last/.test(page.ids["wizard"].textContent)], ["We repair bicycles.", false]);
 
   await describe(page);
   await arrives(page, "run-2");
@@ -716,6 +778,48 @@ test("a person can change a proposal and then use all of them, or none", async (
   await press(page.ids["wizard"], "Use all proposals");
   assert.deepEqual(content(page.draft()), { ...EMPTY, instructions: `${JOB} We are closed on Mondays.`, fields: ["Name"] });
   assert.deepEqual(page.requests("blueprint.set_instructions").map((each) => each.replaces), ["Answer."]);
+  assert.equal(box(page).value, ""); // the form has it now
+  assert.match(page.ids["wizard"].textContent, /What you wrote lastWe repair bicycles\./);
+});
+
+test("the next round reads the answers to the wizard's questions, and nothing is asked twice", async (t) => {
+  const page = await open(t, {}, undefined, withEmail());
+  await choose(page, "Bicycle shop");
+  const { wizard } = page.ids;
+  /** The questions on the screen, with what stands in their fields. */
+  const asked = () => wizard.querySelectorAll("label").slice(0, -1).map((each) => [each.textContent, each.querySelector("textarea").value]);
+  const answers = () => page.requests("wizard.from_description").at(-1).answers.map((each) => [each.question, each.answer]);
+  const [FIRST, SECOND, TIMES] = ["When are you open?", "Question 2?", "From 10 to 18"];
+  await describe(page);
+  await arrives(page);
+  assert.deepEqual(asked(), [[FIRST, ""]]);
+  type(wizard.querySelector("textarea"), TIMES); // before they decide about the proposals
+  await press(wizard, "Use all proposals");
+  assert.deepEqual([asked(), box(page).value], [[[FIRST, TIMES]], ""]);
+
+  await describe(page, ""); // now the answer is enough
+  assert.deepEqual([answers(), asked(), box(page).parentElement.parentElement.inert], [[[FIRST, TIMES]], [], true]);
+  await arrives(page, "run-2", { state: "FAILED", result: { reason: "its form is wrong" } });
+  assert.deepEqual(asked(), [[FIRST, TIMES]]);
+  page.trials.delete("run-2");
+  await describe(page, "Be kind.");
+  await arrives(page, "run-2");
+  assert.deepEqual(asked(), [[SECOND, ""]]); // the first one has been answered
+  await press(wizard, "Use none of them");
+  assert.deepEqual([asked(), box(page).value], [[[FIRST, TIMES], [SECOND, ""]], "Be kind."]); // unless they want to say it again
+  type(wizard.querySelector("textarea"), "From 9 to 17");
+
+  await describe(page, "Be kind.");
+  assert.deepEqual(answers(), [[FIRST, "From 9 to 17"], [SECOND, ""]]);
+  await arrives(page, "run-3");
+  type(box(page), "Something new");
+  await press(wizard, "Use all proposals");
+  assert.deepEqual([asked(), box(page).value], [[["Question 3?", ""]], "Something new"]);
+  await describe(page, "Be brief.");
+  assert.deepEqual(answers(), [[FIRST, ""], [SECOND, ""], ["Question 3?", ""]]); // what the form has now is not said again
+  await arrives(page, "run-4", { state: "COMPLETED", result: { calls: [], cannot: [], missing: [], added: [], removed: [] } });
+  assert.match(wizard.textContent, /It sees nothing to change in the form\./);
+  assert.deepEqual([asked(), box(page).value, go(page).disabled], [[["Question 3?", ""]], "Be brief.", false]);
 });
 
 test("if somebody was faster than a proposal, the person sees both, and nothing is replaced unseen", async (t) => {
@@ -725,10 +829,11 @@ test("if somebody was faster than a proposal, the person sees both, and nothing 
   page.draft().instructions = "From another tab."; // while the model was writing
   await arrives(page);
   const about = page.part(ABOUT);
-  assert.match(about.textContent, /Somebody has changed this since it was proposed\. Now it says:/);
+  assert.match(about.textContent, /Somebody has changed this since it was proposed\..*This is new:.*Now it says:/);
+  assert.equal(about.querySelector("details"), null); // now they have to compare
   await press(page.ids["wizard"], "Use all proposals");
   assert.deepEqual(content(page.draft()), { ...EMPTY, instructions: "From another tab.", fields: ["Name"] });
-  assert.deepEqual(buttons(page.ids["wizard"]), ["Make a proposal"]); // it has none left that nobody has to compare
+  assert.deepEqual(buttons(page.ids["wizard"]), ["Propose changes"]); // it has none left that nobody has to compare
   page.draft().instructions = "From another tab, again.";
   await page.pass(LOOK_AGAIN);
   assert.deepEqual(about.querySelectorAll("textarea").map((each) => each.value), [JOB, "From another tab, again."]);
@@ -746,9 +851,8 @@ test("while a proposal is on its way, the form keeps still, and the person can s
   await page.pass(LOOK_AGAIN);
   assert.equal(parts.inert, true);
   await arrive();
-  const go = wizard.querySelectorAll("button").find((each) => each.textContent === "Make a proposal");
-  assert.deepEqual([parts.inert, go.disabled], [true, true]);
-  go.onclick(); // the second half of a double click, before the page has drawn that
+  assert.deepEqual([parts.inert, go(page).disabled], [true, true]);
+  go(page).onclick(); // the second half of a double click, before the page has drawn that
   await settled();
   assert.equal(page.requests("wizard.from_description").length, 1);
   await choose(page, "Garden");
@@ -777,8 +881,9 @@ test("a proposal is still there when the page is loaded again, and what was deci
     return next;
   };
   const second = await again(); // while the model is writing
-  assert.deepEqual([second.ids["wizard"].querySelector("textarea").value, second.ids["parts"].inert], ["We repair bicycles.", true]);
+  assert.deepEqual([box(second).value, second.ids["parts"].inert], ["We repair bicycles.", true]);
   await arrives(second);
+  type(second.ids["wizard"].querySelector("textarea"), "From 10 to 18");
   await press(second.part(ABOUT), "Use the proposal");
   await press(second.part("send email"), "No");
   const third = await again();
@@ -786,8 +891,46 @@ test("a proposal is still there when the page is loaded again, and what was deci
     [], ["Remove", "Add a detail", "Use the proposal", "No"], [],
   ]);
   assert.deepEqual([content(page.draft()), third.ids["parts"].inert], [{ ...EMPTY, instructions: JOB }, false]);
+  assert.equal(third.ids["wizard"].querySelector("textarea").value, "From 10 to 18");
   await press(third.ids["wizard"], "Use all proposals");
   assert.deepEqual(content(page.draft()).fields, ["Name"]);
+  const fourth = await again();
+  const { wizard } = fourth.ids;
+  assert.deepEqual([wizard.querySelector("textarea").value, box(fourth).value, go(fourth).disabled], ["From 10 to 18", "", false]);
+  assert.match(wizard.textContent, /What you wrote lastWe repair bicycles\./);
+});
+
+test("a proposal that the program does not know any more leaves the words to the next one", async (t) => {
+  const kept = new Map();
+  const page = await open(t, {}, kept, ready);
+  await choose(page, "Bicycle shop");
+  await describe(page);
+  await arrives(page);
+  await press(page.ids["wizard"], "Use none of them");
+  type(page.ids["wizard"].querySelector("textarea"), "From 10 to 18");
+  await describe(page);
+  await arrives(page, "run-2");
+  t.mock.timers.reset();
+  const again = await open(t, {}, kept, ready); // the runs are gone
+  assert.deepEqual([box(again).value, go(again).disabled, buttons(again.part(ABOUT))], ["We repair bicycles.", false, []]);
+  await describe(again);
+  assert.deepEqual(again.requests("wizard.from_description")[0].answers, [
+    { question: "When are you open?", answer: "From 10 to 18" }, { question: "Question 2?", answer: "" },
+  ]);
+});
+
+test("what a tab remembers from an older version of this page still counts", async (t) => {
+  const kept = new Map([["wizard agent-1", JSON.stringify({ text: "We repair bicycles.", run: "run-1", open: [] })]]);
+  const page = await open(t, {}, kept, (program) => {
+    ready(program);
+    const events = [{ payload: { text: "We repair bicycles." } }];
+    const result = { calls: [{ function: "blueprint.set_instructions", arguments: { text: "Answer.", replaces: "" } }], cannot: [], missing: ["Where?"] };
+    program.trials.set("run-1", { id: "run-1", state: "COMPLETED", held: null, model: null, events, result });
+  });
+  await choose(page, "Bicycle shop");
+  await page.pass(REST);
+  assert.deepEqual([box(page).value, buttons(page.ids["wizard"]), buttons(page.part(ABOUT))], ["", ["Propose changes"], []]);
+  assert.match(page.ids["wizard"].textContent, /What you wrote lastWe repair bicycles\..*Where\?/);
 });
 
 test("the page says why there is no proposal", async (t) => {
@@ -795,7 +938,7 @@ test("the page says why there is no proposal", async (t) => {
   await choose(page, "Bicycle shop");
   const { wizard, parts } = page.ids;
   await describe(page, " ");
-  assert.match(page.ids["notice"].textContent, /describe what the agent should do/);
+  assert.match(page.ids["notice"].textContent, /say what the agent should do/);
   assert.equal(parts.inert, false);
   const model = { name: "small-model", calls: 3, charged: "$0.01" };
   for (const [id, more, words, still] of [
@@ -810,7 +953,7 @@ test("the page says why there is no proposal", async (t) => {
   }
   page.trials.delete("run-2"); // somebody has emptied the database
   await page.pass(LOOK_AGAIN);
-  assert.deepEqual([parts.inert, buttons(wizard)], [false, ["Make a proposal"]]);
+  assert.deepEqual([parts.inert, buttons(wizard)], [false, ["Propose changes"]]);
 });
 
 test("what was typed just before is stored first, and what is not stored keeps a proposal away", async (t) => {
@@ -825,12 +968,22 @@ test("what was typed just before is stored first, and what is not stored keeps a
   assert.equal(page.trials.get("run-1").proposal.calls[0].arguments.replaces, "Something new.");
   await arrives(page);
   await describe(page); // nobody has decided about the first one yet
-  assert.equal(page.ids["wizard"].querySelector("button").disabled, true);
+  assert.equal(go(page).disabled, true);
   await press(page.ids["wizard"], "Use all proposals");
   await arrive();
-  await describe(page); // and nobody has said where the emails go
-  assert.match(page.ids["notice"].textContent, /this is not stored yet: May it use this: send email\?/);
+  const [details, tool] = [DETAILS, "send email"].map(page.part);
+  await press(details, "Add a detail");
+  const hint = details.querySelectorAll("input").filter((each) => each.type === "text").at(-1);
+  await page.enter(hint, "With the area code"); // but of what?
+  await describe(page);
+  assert.match(page.ids["notice"].textContent, /this is not stored yet: What should it find out\?/);
   assert.equal(page.requests("wizard.from_description").length, 1);
+
+  await page.enter(hint, "");
+  await describe(page); // nobody has said yet where the emails go, but a proposal never does that
+  await arrives(page, "run-2");
+  assert.match(tool.textContent, /Still to do: type what "to" always is/);
+  assert.doesNotMatch(tool.textContent, /This is a proposal/);
 });
 
 test("without a key for the model there is no proposal, and the page says how to store one", async (t) => {
