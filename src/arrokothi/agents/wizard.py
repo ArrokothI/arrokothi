@@ -1,33 +1,43 @@
-"""The wizard: it reads what somebody wants an agent for, and proposes the calls that build it.
+"""The wizard: it reads what somebody wants an agent for, and proposes the calls that build it or change it.
 
 It has no tools and changes nothing. One model call fills in a form, and this module turns the form into the calls.
 Whatever a model should not decide is not in the form, such as where an email goes, a website, or a limit on money. The
 result has the calls, and a person decides which of them are made (docs/architecture/rules/catalog.md#recipes).
+
+For a draft without instructions, the model writes a first version. If there are some, a person may have written a part
+of them. So the model only says which sentences to change and what to add, and this module does it. No other word of
+them changes, and the result names what is new and what is gone.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import Any
 
 from pydantic_ai.models import Model
 
 from ..errors import Refused
+from ..kernel.consent import VISITOR
 from ..kernel.exchange import Activation
 from ..unseen import only_seen
 from . import MAX_TEXT, fields
 from .calls import NoForm, Patient, fill_in
 
+_ASSISTANT = """Such an assistant talks with a visitor and collects a few details for the business. Then somebody from \
+the business gets back to the visitor. It can do nothing else, except with a tool from the owner's list: it sees no \
+calendar and no stock, takes no payment, and cannot book, order or confirm anything."""
+_INVENT_NOTHING = """Never make up anything about the business: no names, prices, times, products or promises."""
+_SECRETS = """- Never make a field for a password, for the number of a bank card or an account, or for the number of a \
+passport or an identity card. If the description asks for one, say in "cannot" that it is left out."""
+
 # Tried with ten made-up businesses in three languages. Small models are sensitive to these words, so try every change.
-TASK = """You turn a business owner's short description into a proposal for a chat assistant on their website. The \
+TASK = f"""You turn a business owner's short description into a proposal for a chat assistant on their website. The \
 owner sees your proposal in a form, corrects it and decides. You do not talk with anybody.
 
-Such an assistant talks with a visitor and collects a few details for the business. Then somebody from the business \
-gets back to the visitor. It can do nothing else, except with a tool from the owner's list: it sees no calendar and no \
-stock, takes no payment, and cannot book, order or confirm anything.
+{_ASSISTANT}
 
-- Use only what the description says. Never make up anything about the business: no names, prices, times, products or \
-promises.
+- Use only what the description says. {_INVENT_NOTHING}
 - "about" is what the assistant has to know about this business: what it does, what visitors come for, what the \
 assistant may tell them, and what it has to leave to the business. Write it to the assistant, in short sentences. It \
 knows nothing else. So keep every fact of the description, such as each price and time, and every rule for the \
@@ -38,8 +48,7 @@ reach them and what they want, and every detail that the description asks for. T
 more loses visitors. Name each one as a person would, such as "Number of guests". A field is required if the \
 description asks for it, or if the business can do nothing without it. "hint" says to the assistant what belongs in \
 the field, such as "a phone number or an email address". It is empty if the name says it already.
-- Never make a field for a password, for the number of a bank card or an account, or for the number of a passport or \
-an identity card. If the description asks for one, say in "cannot" that it is left out.
+{_SECRETS}
 - "tools" are the names of the tools that the assistant needs. If the list has one that brings the details to the \
 business, take it. Take another one only if the description asks for what it does.
 - "cannot" are short sentences to the owner about what the description wants from the assistant and it cannot do, such \
@@ -47,6 +56,37 @@ as "It cannot confirm an appointment. You do that." It is empty if there is noth
 - "missing" are short questions to the owner about facts that visitors will ask for and that the description leaves \
 out, such as prices. At most four, the most important first. It is empty if nothing is missing.
 - Write everything in the language of the description."""
+
+# The same for a draft that has instructions.
+AGAIN = f"""You improve the instructions of a chat assistant on a business owner's website. The owner tells you what \
+should be different, and you propose the changes. The owner sees them in a form, corrects them and decides. You do not \
+talk with anybody.
+
+{_ASSISTANT}
+
+- Change only what the owner asks for now. Use only what they say. {_INVENT_NOTHING}
+- "change" are the numbered sentences that are wrong now, because the owner says something else. "number" is the \
+number of the sentence, and "to" is the whole sentence as it should be, with everything in it that is still right. \
+"to" is empty if nothing in it is right any more. Every other sentence stays. The list is empty if no sentence is wrong.
+- "add" are the sentences that the instructions need besides: every other fact and every other rule that the owner \
+names now, and that the numbered sentences do not say yet. Write them to the assistant, short and complete. How it \
+collects details and uses its tools is explained to it elsewhere, so leave that out. It is empty if there is nothing \
+to add.
+- "fields" are the details that the assistant should collect besides those that it collects now. Take one only if the \
+owner asks for it now. Name it as a person would, such as "Number of guests". "hint" says to the assistant what \
+belongs in the field, and is empty if the name says it already. The list is empty if the owner asks for nothing more.
+{_SECRETS}
+- "tools" are the names of the tools that the assistant does not have yet, and that the owner asks for now.
+- "cannot" are short sentences to the owner about what they want now from the assistant and it cannot do, such as "It \
+cannot confirm an appointment. You do that." It is empty if there is nothing like that.
+- "missing" are short questions to the owner about facts that visitors will ask for and that nothing here says, such \
+as prices. At most four, the most important first. Never ask again what the owner was asked already. It is empty if \
+nothing is missing.
+- Write everything in the language of the numbered sentences."""
+
+# Where a sentence ends, with the space after it. Chinese and Japanese have none. After a number, a dot can also mean
+# "third" or begin an item, so there the text goes on.
+_END = re.compile(r"(?:(?<=\D\.)|(?<=[!?]))\s+|(?<=[。！？])[」』”’）]*\s*|\n+")
 
 
 class Wizard:
@@ -60,36 +100,73 @@ class Wizard:
         self.connect, self.first_pause, self.longest_pause = connect, first_pause, longest_pause
 
     async def run(self, activation: Activation) -> dict[str, Any]:
-        """The first input is what `factory/wizard.py` wrote: the description, the tools, and what the draft has now."""
+        """The first input is what `factory/wizard.py` wrote: what the person says, the tools, and the draft."""
         asked, chosen = activation.events[0]["payload"], activation.program["model"]
         model = Patient(self.connect(activation.execution_id, chosen["name"]), self.first_pause, self.longest_pause)
+        task, proposal = (AGAIN, _improved) if asked["now"]["instructions"] else (TASK, _first)
         try:
-            form = await fill_in(
-                model, TASK, _question(asked), _shape(asked), _checked,
+            result = await fill_in(
+                model, task, _question(asked), _shape(asked), lambda form: proposal(asked, _tidy(form)),
                 max_tokens=chosen["max_tokens"], effort=chosen["effort"],
             )  # fmt: skip
         except NoForm as reason:
             step = {"step": "fail", "error": {"reason": str(reason)}}
         else:
-            more = {name: form[name] for name in ("cannot", "missing")}
-            step = {"step": "complete", "result": {"calls": _calls(asked, form), **more}}
+            step = {"step": "complete", "result": result}
         return {"progress": {}, "next": step}
 
 
+# ------------------------------------------------------------------- what the model reads
+
+
 def _question(asked: dict[str, Any]) -> str:
-    tools = "\n".join(f"- {tool['add']['tool']}: {tool['description']}" for tool in asked["tools"])
-    return f"The description:\n{asked['text']}" + (f"\n\nThe owner's list of tools:\n{tools}" if tools else "")
+    now, answers = asked["now"], asked.get("answers", [])
+    said = [f"- {each['question']}\n  {each['answer']}" for each in answers if each["answer"]]
+    collects = "; ".join(field["name"] for field in now["fields"]) or "nothing"
+    sentences = [f"{number}. {each.strip()}" for number, each in enumerate(_sentences(now["instructions"]), 1)]
+    parts = [
+        ("The owner says:" if sentences else "The description:", [asked["text"]] if asked["text"] else []),
+        ("The owner was asked this, and answers:", said),
+        ("The owner was asked this already:", [f"- {each['question']}" for each in answers if not each["answer"]]),
+        ("What the assistant is told now:", sentences),
+        ("What it collects now:", [collects] if sentences else []),
+        ("The owner's list of tools:", [_offered(tool) for tool in asked["tools"]]),
+    ]
+    return "\n\n".join("\n".join([words, *lines]) for words, lines in parts if lines)
+
+
+def _offered(tool: dict[str, Any]) -> str:
+    """A tool, and how it is used. Without that, a model believes that the visitor can never see an email first."""
+    line = f"- {tool['add']['tool']}: {tool['description']}"
+    if tool["there"]:
+        line += " The assistant has it already."
+    asks = tool.get("asks", [])  # which a run that an older version began does not have
+    who = {"the visitor" if each == VISITOR else "somebody from the business" for each in asks}
+    if who:
+        line += (
+            f" Before each use, {' or '.join(sorted(who))} sees exactly what the assistant wants to do, and has to say "
+            f"yes.{' The owner chooses who.' if len(who) > 1 else ''}"
+        )
+    return line
+
+
+def _sentences(text: str) -> list[str]:
+    """The text in pieces, each with the space after it. Together, they are the text. After an "e.g." it goes on."""
+    ends = [end.end() for end in _END.finditer(text) if "\n" in end[0] or not text[end.end() :][:1].islower()]
+    return [text[start:end] for start, end in zip([0, *ends], [*ends, len(text)], strict=True) if start < end]
 
 
 def _shape(asked: dict[str, Any]) -> dict[str, Any]:
     text, texts = {"type": "string"}, {"type": "array", "items": {"type": "string"}}
-    names = [tool["add"]["tool"] for tool in asked["tools"]]
+    names = [tool["add"]["tool"] for tool in asked["tools"] if not tool["there"]]
     field = {
         "name": text, "type": {"type": "string", "enum": list(fields.TYPES)}, "required": {"type": "boolean"},
         "hint": text,
     }  # fmt: skip
+    changes = {"type": "array", "items": _object({"number": {"type": "integer"}, "to": text})}
     form = {
-        "about": text, "fields": {"type": "array", "items": _object(field)},
+        **({"change": changes, "add": texts} if asked["now"]["instructions"] else {"about": text}),
+        "fields": {"type": "array", "items": _object(field)},
         **({"tools": {"type": "array", "items": {"type": "string", "enum": names}}} if names else {}),
         "cannot": texts, "missing": texts,
     }  # fmt: skip
@@ -102,19 +179,11 @@ def _object(properties: dict[str, Any]) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def _checked(form: dict[str, Any]) -> dict[str, Any]:
-    """Without what is empty, and without what a person would not see before they agree to it. Refused if the draft
-    could not have it."""
-    form = _tidy(form)
-    if not (about := form.get("about")):
-        raise Refused("invalid", "it says nothing about the business")
-    if len(about) > MAX_TEXT:
-        raise Refused("invalid", f'"about" has at most {MAX_TEXT} characters')
-    fields.check(form["fields"])
-    return form
+# --------------------------------------------------------------- what comes of its answer
 
 
 def _tidy(value: Any) -> Any:
+    """Without what is empty, and without what a person would not see before they agree to it."""
     match value:
         case str():
             return only_seen(value).strip()
@@ -125,17 +194,60 @@ def _tidy(value: Any) -> Any:
     return value
 
 
-def _calls(asked: dict[str, Any], form: dict[str, Any]) -> list[dict[str, Any]]:
-    """The calls that put the form into the draft. Each names what stood there when somebody asked for this."""
-    now = asked["now"]
-    calls = [
-        ("set_instructions", {"text": form["about"], "replaces": now["instructions"]}),
-        ("set_fields", {"fields": form["fields"], "replaces": now["fields"]}),
-    ]
+def _first(asked: dict[str, Any], form: dict[str, Any]) -> dict[str, Any]:
+    return _proposal(asked, form, form.get("about", ""), form["fields"])
+
+
+def _improved(asked: dict[str, Any], form: dict[str, Any]) -> dict[str, Any]:
+    """What stands in the draft stays word for word, except for the sentences that the model names."""
+    now, text, added, removed = asked["now"], "", [], []
+    numbered = dict(enumerate(_sentences(now["instructions"]), 1))
+    changes: dict[int, str] = {}
+    for each in form["change"]:  # it can make two sentences of one
+        changes[each["number"]] = f"{changes.get(each['number'], '')} {each.get('to', '')}".strip()
+    if wrong := changes.keys() - numbered.keys():
+        raise Refused("invalid", f"there is no sentence {min(wrong)}")
+    for number, piece in numbered.items():
+        old, space = piece.strip(), piece[len(piece.rstrip()) :]
+        new = changes.get(number, old)
+        if new == old or (not new and old in form["add"]):
+            text += piece
+            continue
+        removed.append(old)
+        if new:
+            added.append(new)
+            text += new + space
+        elif "\n" in space and not text.endswith("\n"):  # the next one still begins a line
+            text = text.rstrip() + space
+    more = [each for each in form["add"] if each not in text]
+    known = {field["name"].casefold() for field in now["fields"]}
+    details = [field for field in form["fields"] if field.get("name", "").casefold() not in known]
+    text = "\n".join(filter(None, [text.strip(), *more]))
+    news = {"added": [*added, *more], "removed": removed}
+    return _proposal(asked, form, text, [*now["fields"], *details]) | news
+
+
+def _proposal(asked: dict[str, Any], form: dict[str, Any], about: str, details: list[Any]) -> dict[str, Any]:
+    """The calls that change the draft like this. Each names what stood there when somebody asked for this. Refused if
+    the draft could not have it."""
+    if not about:
+        raise Refused("invalid", "it says nothing about the business")
+    if len(about) > MAX_TEXT:
+        raise Refused("invalid", f"what the assistant is told has at most {MAX_TEXT} characters")
+    fields.check(details)
+    now, calls, before = asked["now"], [], {each["question"].casefold() for each in asked.get("answers", [])}
+    if about != now["instructions"]:
+        calls.append(("set_instructions", {"text": about, "replaces": now["instructions"]}))
+    if details != now["fields"]:
+        calls.append(("set_fields", {"fields": details, "replaces": now["fields"]}))
     for tool in asked["tools"]:
-        if tool["add"]["tool"] in form["tools"] and not tool["there"]:
+        if tool["add"]["tool"] in form.get("tools", []) and not tool["there"]:
             calls.append(("add_tool", {**tool["add"], "replaces": None}))
-    return [
-        {"function": f"blueprint.{name}", "arguments": {"blueprint": asked["blueprint"], **arguments}}
-        for name, arguments in calls
-    ]
+    return {
+        "calls": [
+            {"function": f"blueprint.{name}", "arguments": {"blueprint": asked["blueprint"], **arguments}}
+            for name, arguments in calls
+        ],
+        "cannot": form["cannot"],
+        "missing": [each for each in form["missing"] if each.casefold() not in before],
+    }

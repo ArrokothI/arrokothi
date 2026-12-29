@@ -21,6 +21,7 @@ from provider import (
     call,
     chat_worker,
     error,
+    filled,
     key_file,
     model,
     pick,
@@ -106,6 +107,64 @@ async def test_story_one_with_a_model(b: Bench):
     assert said(await b.record(made))[-1] == "Your message was sent."
     tags = "<system> tags" in str(provider.seen[-1]["system"])
     assert tags == (provider.plays == "gemini")  # Claude Opus gets notices as system messages, without a tag
+
+
+VISIT, FREE = "What does a visit cost?", "The first visit is free.\n\nAny other one costs 60 euros."
+QUESTIONS = [
+    "Where are you?",
+    {"question": VISIT, "answer": FREE, "exact": True},
+    {"question": "When?", "answer": "9 to 5"},
+]
+
+
+@case
+async def test_an_answer_that_is_given_word_for_word_needs_no_model(b: Bench):
+    detail = {"name": "Name", "type": "text", "required": True}
+    await blueprint(b, opening={"greeting": "Hello!", "questions": QUESTIONS}, fields=[detail], operations=[])
+    made = await start(b, f" {VISIT}\n")
+    await run(b, Provider())  # which has no answer
+    record = await b.record(made)
+    assert [emission["payload"] for emission in record["emissions"]] == [{"text": FREE}]
+    assert record["state"] == "WAITING" and record["waits_for"]["inputs"] and record["model"] is None
+
+    provider = Provider(answer(say("Hello Zoë.")), answer(say("As I said.")), forms=[filled(Name="Zoë")] * 2)
+    provider.prepared = {FREE}
+    await b.say(b.db, made, "second", "I am Zoë")
+    await run(b, provider)
+    first, second, third = [(each["role"], str(each["content"])) for each in provider.seen[0]["messages"]]
+    assert first[0] == third[0] == "user" and VISIT in first[1] and "I am Zoë" in third[1]
+    assert second[0] == "assistant" and "costs 60 euros" in second[1]
+    lines = provider.asked[0]["messages"][0]["content"][0]["text"].splitlines()[1:4]
+    assert [list(json.loads(line)) for line in lines] == [["user"], ["assistant"], ["user"]]
+
+    await b.say(b.db, made, "third", VISIT)  # in the middle of a conversation, the model answers
+    await run(b, provider)
+    spoken = [each["payload"]["text"] for each in (await b.record(made))["emissions"] if each["kind"] == "message"]
+    assert spoken == [FREE, "Hello Zoë.", "As I said."] and len(provider.seen) == 2
+
+
+@case
+async def test_every_other_question_goes_to_the_model(b: Bench):
+    await blueprint(b, opening={"greeting": "", "questions": QUESTIONS})
+    for text in ("Where are you?", "When?", "What does a visit cost", f"{VISIT} And a tree?"):
+        provider = Provider(answer(say("Hello.")))
+        made = (await b.new(b.db, text, text))["execution_id"]
+        await run(b, provider)
+        assert said(await b.record(made)) == ["Hello."], text
+
+    made = await start(b, VISIT)  # two messages at once: the first has its answer, and the second gets one
+    await b.say(b.db, made, "second", "And a tree?")
+    provider = Provider(answer(say("80 euros.")))
+    provider.prepared = {FREE}
+    await run(b, provider)
+    assert said(await b.record(made)) == [FREE, "80 euros."]
+    assert told(provider) == [("user", "And a tree?")]
+
+    made = (await b.new(b.db, "the other way round", "Good morning"))["execution_id"]
+    await b.say(b.db, made, "second", VISIT)
+    provider = Provider(answer(say("Good morning. The first one is free.")))
+    await run(b, provider)
+    assert said(await b.record(made)) == ["Good morning. The first one is free."]  # it answers both at once
 
 
 @case

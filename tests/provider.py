@@ -109,6 +109,7 @@ class Provider(httpx2.AsyncBaseTransport):
         self.headers: list[httpx2.Headers] = []
         self.times: list[Any] = []
         self.wrote: dict[str, tuple[Any, str]] = {}  # by conversation: its answer, and the instructions it had
+        self.prepared: set[str] = set()  # texts of the assistant that no model wrote. A provider takes them as well
 
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         body = json.loads(await request.aread())
@@ -158,7 +159,7 @@ class Provider(httpx2.AsyncBaseTransport):
         if form and (form["type"] != "json_schema" or form["schema"].get("additionalProperties") is not False):
             return "additionalProperties has to be false"
         for i, message in enumerate(messages):
-            if message["role"] != "assistant":
+            if message["role"] != "assistant" or self._prepared(message):
                 continue
             if self.wrote.get(canonical(messages[:i]), [None])[0] != message["content"]:
                 return f"message {i} is not what the model wrote after the messages before it"
@@ -175,10 +176,17 @@ class Provider(httpx2.AsyncBaseTransport):
         return [
             f"messages.{i}.content.{j}"
             for i, message in enumerate(messages)
-            if message["role"] == "assistant" and self.wrote[canonical(messages[:i])][1] != _frame(body)
+            if message["role"] == "assistant"
+            and not self._prepared(message)
+            and self.wrote[canonical(messages[:i])][1] != _frame(body)
             for j, block in enumerate(message["content"])
             if block["type"] == "thinking"
         ]
+
+    def _prepared(self, message: dict) -> bool:
+        content = message["content"]
+        texts = [content] if isinstance(content, str) else [block.get("text") for block in content]
+        return len(texts) == 1 and texts[0] in self.prepared
 
     def last(self) -> list[Any]:
         """What the model read in its latest call that it had not read before."""

@@ -36,9 +36,19 @@ def content(draft: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def text_of(question: str | Mapping[str, Any]) -> str:
+    """The words of a question that a visitor can choose, whether an answer is prepared for it or not."""
+    return question if isinstance(question, str) else question["question"]
+
+
 def _told(fields: Sequence[Mapping[str, Any]], required: bool) -> str:
     wanted = [field for field in fields if field["required"] is required]
     return "; ".join(field["name"] + (f" ({field['hint']})" if field.get("hint") else "") for field in wanted)
+
+
+def _prepared(answer: Mapping[str, Any]) -> str:
+    question, words = [json.dumps(answer[name], ensure_ascii=False) for name in ("question", "answer")]
+    return f"- {question} Answer{' word for word' if answer.get('exact') else ''}: {words}"
 
 
 def instructions(draft: Mapping[str, Any]) -> str:
@@ -52,14 +62,22 @@ def instructions(draft: Mapping[str, Any]) -> str:
         "You are the assistant on a company's website. You talk with a visitor.",
         f"What the company tells you:\n{draft['instructions']}",
     ]
+    if answers := [question for question in draft["opening"]["questions"] if not isinstance(question, str)]:
+        parts.append(
+            "The company has prepared answers. When the visitor asks one of these questions, in whatever words, give "
+            'its answer. Where it does not say "word for word", make it fit the conversation, but add no fact and '
+            "leave none out.\n" + "\n".join(map(_prepared, answers))
+        )
     if greeting := draft["opening"]["greeting"]:
         said = json.dumps(greeting, ensure_ascii=False)
         parts.append(f"The chat has already greeted the visitor with {said}. Do not greet them again.")
     if needed:
         collect = (
             "Your job is also to find out what the visitor needs, and to pass it on to the company, so that somebody "
-            f"gets back to them. For that you need: {needed}. Ask for what is missing, in one short question. Do not "
-            "ask for more: whoever gets back to them will."
+            f"gets back to them. For that you need: {needed}. Some visitors only want to know something. Answer them, "
+            "offer that somebody gets back to them, and do not ask for their details yet. Once a visitor wants "
+            "something from the company, ask for what is missing, in one short question. Do not ask for more: whoever "
+            "gets back to them will."
         )
         if tools:
             collect += (

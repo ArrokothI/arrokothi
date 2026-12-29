@@ -38,7 +38,7 @@ pytestmark = pytest.mark.usefixtures("played")
 
 FIELDS = [
     {"name": "Name", "type": "text", "required": True},
-    {"name": "Phone number", "type": "text", "required": True, "hint": "Also a foreign one"},
+    {"name": "Phone number", "type": "text", "required": True, "hint": "Also one from Zürich"},
     {"name": "Guests", "type": "number", "required": False},
     {"name": "Is it urgent?", "type": "yes_no", "required": False},
 ]
@@ -86,7 +86,9 @@ async def test_fields_are_saved_whenever_they_change(b: Bench):
         '{"Name": "Zoë", "Phone number": null, "Guests": null, "Is it urgent?": null}',
     ]
     schema = body["output_config"]["format"]["schema"]
-    assert schema["properties"]["Phone number"] == {"type": ["string", "null"], "description": "Also a foreign one"}
+    assert schema["properties"]["Phone number"] == {"type": ["string", "null"]}
+    task = str(body["system"])  # the library writes the schema for Gemini in codes such as \u00fc, and this as it is
+    assert "- Name" in task and "- Phone number: Also one from Zürich" in task
     assert body["output_config"]["effort"] == "low" and not body.get("tools") and "Collect a lead." not in str(body)
     assert all("form" not in str(body["system"]) for body in provider.seen)  # the agent itself is told nothing of it
 

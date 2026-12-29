@@ -108,7 +108,7 @@ class AgentLoop:
         model = Patient(self.connect(turn.here, chosen["name"]), self.first_pause, self.longest_pause)
         try:
             await fill_in(
-                model, fields.TASK, form.question(), form.schema(), form.take,
+                model, form.task(), form.question(), form.schema(), form.take,
                 max_tokens=min(fields.TOKENS, chosen["max_tokens"]), effort="low" if "effort" in chosen else None,
             )  # fmt: skip
         except NoForm as reason:
@@ -164,6 +164,9 @@ class _Turn:
         self.requests: dict[str, dict[str, Any]] = progress.get("requests", {})
         self.untold: list[list[str]] = progress.get("untold", [])  # what became of requests, for the next model call
         self.form = fields.Form(activation.program.get("fields", []), progress.get("form", {}))
+        offered = activation.program.get("opening", {}).get("questions", [])
+        prepared = [each for each in offered if isinstance(each, dict)]  # the others are only a text
+        self.exact = {each["question"]: each["answer"] for each in prepared if each.get("exact")}
         self.unfinished = False
         self.said: list[str] = []
         self.effects: list[dict[str, Any]] = []
@@ -177,7 +180,11 @@ class _Turn:
         news = bool(self.history) and isinstance(self.history[-1], ModelRequest) and not waiting
         for event in self.activation.events:
             if event["source"] == "input":
-                heard.append(_text(event["payload"]))
+                words = _text(event["payload"])
+                if not self.history and not heard and words.strip() in self.exact:
+                    self.answer(words, self.exact[words.strip()])
+                    continue
+                heard.append(words)
                 if self.form.fields:
                     self.form.hear(heard[-1])
                 continue
@@ -219,10 +226,22 @@ class _Turn:
         self.untold = []
         return parts
 
+    def answer(self, question: str, answer: str) -> None:
+        """The visitor began with a question whose answer the builder wants to be given word for word. So no model is
+        asked, and the next call reads both as a part of the conversation. A question says nothing about the visitor
+        that would have to be saved now."""
+        self.history = [ModelRequest(parts=[UserPromptPart(question)]), ModelResponse(parts=[TextPart(answer)])]
+        self.form.said.append(["user", question])
+        self._say(answer)
+
     def say(self, response: ModelResponse) -> None:
         texts = [part.content for part in response.parts if isinstance(part, TextPart) and part.content.strip()]
         if texts:
-            self.said.append("\n\n".join(texts))
+            self._say("\n\n".join(texts))
+
+    def _say(self, words: str) -> None:
+        self.said.append(words)
+        self.form.said.append(["assistant", words])
 
     def propose(self, tool: _Tool, arguments: dict[str, Any], call: str) -> str:
         """Record one request. A request that needs no person keeps the model waiting for its result."""
@@ -334,7 +353,6 @@ class _Turn:
         if self.form.fields:
             if (news := self.form.news()) is not None:
                 emissions.append({"key": "fields", "kind": FIELDS, "payload": news})
-            self.form.said += [["assistant", text] for text in self.said]
             progress["form"] = self.form.keep()
         return {
             "progress": progress,

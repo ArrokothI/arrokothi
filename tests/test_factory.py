@@ -137,6 +137,7 @@ async def test_each_function_changes_its_part_only(b: Bench):
     for part, change in [
         ("instructions", lambda: f.set_instructions(made, ABOUT)),
         ("opening", lambda: f.set_opening(made, "Hello!", ["What does it cost?"])),
+        ("opening", lambda: f.set_opening(made, "Hello!", [{"question": "What does it cost?", "answer": "Nothing."}])),
         ("model", lambda: f.set_model(made, "claude-haiku-5-5")),
         ("model", lambda: f.set_model(made, "claude-haiku-5-5", 2000, "high")),
         ("spending_cap_usd", lambda: f.set_spending_cap(made, "0.2")),
@@ -152,6 +153,23 @@ async def test_each_function_changes_its_part_only(b: Bench):
         before = after
     assert before["draft"]["spending_cap_usd"] == "0.20" and before["draft"]["tools"] == []
     assert before["draft"]["model"] == {"name": "claude-haiku-5-5", "max_tokens": 2000, "effort": "high"}
+
+
+@case
+async def test_a_question_can_have_a_prepared_answer(b: Bench):
+    f = factory(b)
+    made = (await f.create("k", "Leads"))["blueprint"]
+    asked = [
+        " Where? ", {"question": "How long?", "answer": "  "},
+        {"question": "When?", "answer": " Mondays ", "exact": False},
+        {"question": "What does it cost?", "answer": "60 euros.", "exact": True},
+    ]  # fmt: skip
+    after = await f.set_opening(made, "", asked)
+    assert after["draft"]["opening"]["questions"] == [
+        "Where?", "How long?", {"question": "When?", "answer": "Mondays"},
+        {"question": "What does it cost?", "answer": "60 euros.", "exact": True},
+    ]  # fmt: skip
+    assert (await f.set_opening(made, "", after["draft"]["opening"]["questions"])) == after
 
 
 @case
@@ -227,6 +245,10 @@ async def test_wrong_values_change_nothing(b: Bench):
         (lambda: f.set_opening(made, "", ["a", "b", "c", "d", "e"]), "at most 4 questions"),
         (lambda: f.set_opening(made, "", ["a", " a "]), "all different"),
         (lambda: f.set_opening(made, "", [" "]), "none empty"),
+        (lambda: f.set_opening(made, "", [{"question": " ", "answer": "Yes."}]), "none empty"),
+        (lambda: f.set_opening(made, "", ["a", {"question": "a", "answer": "Yes."}]), "all different"),
+        (lambda: f.set_opening(made, "", [{"question": "a", "answer": "x" * 2001}]), "at most 2000"),
+        (lambda: f.set_opening(made, "", [{"question": "a", "answer": " ", "exact": True}]), "no answer is prepared"),
         (lambda: f.set_model(made, "gpt-9"), "not on the price list"),
         (lambda: f.set_model(made, "claude-opus-5-6", 0), "1 to 32000"),
         (lambda: f.set_model(made, "claude-opus-5-6", None, "huge"), "an effort is"),
@@ -579,10 +601,11 @@ def test_what_a_lead_agent_is_told() -> None:
         "You are the assistant on a company's website. You talk with a visitor.",
         f"What the company tells you:\n{ABOUT}",
         "Your job is also to find out what the visitor needs, and to pass it on to the company, so that somebody gets "
-        "back to them. For that you need: Phone number; What they need (In a few words). Ask for what is missing, in "
-        "one short question. Do not ask for more: whoever gets back to them will. As soon as you have all of these, "
-        "call send_email with them, before you answer. Without that the company does not know about the visitor, and "
-        "nobody gets back to them.",
+        "back to them. For that you need: Phone number; What they need (In a few words). Some visitors only want to "
+        "know something. Answer them, offer that somebody gets back to them, and do not ask for their details yet. "
+        "Once a visitor wants something from the company, ask for what is missing, in one short question. Do not ask "
+        "for more: whoever gets back to them will. As soon as you have all of these, call send_email with them, before "
+        "you answer. Without that the company does not know about the visitor, and nobody gets back to them.",
         "If the visitor mentions one of these, pass it on too. Do not ask for them: Budget.",
         "You know nothing about the company beyond what stands above. If the visitor asks for anything else about it, "
         "say so, and offer that somebody gets back to them. Except with your tools, you cannot book, order or confirm "
@@ -597,7 +620,14 @@ def test_an_agent_is_told_only_what_it_can_do() -> None:
     assert "call" not in quiet and "get" not in quiet.split("\n\n", 2)[2] and "tools" not in quiet
     greeted = program.instructions(draft(opening={"greeting": 'Hi, "friend"!', "questions": ["Price?"]}))
     assert r'greeted the visitor with "Hi, \"friend\"!". Do not greet them again.' in greeted
-    assert "Price?" not in greeted  # whoever chooses a question sends it
+    assert "Price?" not in greeted and "prepared" not in greeted  # whoever chooses a question sends it
+    questions = ["Where?", {"question": 'Is it "free"?', "answer": "The first\nvisit."}]
+    questions += [{"question": "營業時間？", "answer": "週一到週五。", "exact": True}]
+    prepared = program.instructions(draft(opening={"greeting": "", "questions": questions})).split("\n\n")[2]
+    assert "leave none out.\n" in prepared and "Where?" not in prepared
+    assert prepared.splitlines()[1:] == [
+        r'- "Is it \"free\"?" Answer: "The first\nvisit."', '- "營業時間？" Answer word for word: "週一到週五。"',
+    ]  # fmt: skip
     collects = program.instructions(draft(fields=[PHONE]))  # the owner's inbox shows what it collected
     assert "gets back to them. For that you need: Phone number." in collects and "Except" not in collects
     assert "call" not in collects.split("\n\n")[2]
@@ -875,7 +905,11 @@ async def test_building_over_http(b: Bench):
 
         await change("rename", name="Garden leads")
         await change("set_instructions", text=ABOUT)
-        await change("set_opening", greeting="Hello!", questions=["What does a visit cost?"])
+        prepared = {"question": "What does a visit cost?", "answer": "Nothing."}
+        opened = (await change("set_opening", greeting="Hello!", questions=["Where?", prepared]))["draft"]["opening"]
+        assert opened == {"greeting": "Hello!", "questions": ["Where?", {**prepared, "exact": False}]}
+        for wrong in ({"question": "Where?", "answr": "Here."}, {"answer": "Here."}, 7):
+            assert (await change("set_opening", 422, greeting="", questions=[wrong]))["code"] == "invalid"
         await change("set_model", model="claude-opus-5-6")
         await change("set_spending_cap", usd="0.5")
         await change("set_fields", fields=[{"name": "Phone number", "required": True}, {"name": "Garden", "hint": ""}])
@@ -918,6 +952,12 @@ async def test_a_change_over_http_names_what_an_answer_showed(b: Bench):
             return await web.ask(f"blueprint.{name}", status, blueprint=made, **more)
 
         await change("set_instructions", text=ABOUT)
+        questions = [
+            "Where?",
+            {"question": "How much?", "answer": "60"},
+            {"question": "When?", "answer": "9", "exact": True},
+        ]
+        await change("set_opening", questions=questions)
         await change("set_fields", fields=[{"name": "Phone number", "required": True}, {"name": "Garden", "hint": "?"}])
         agent = await change("add_tool", tool="send_email", approver=NOBODY, fixed={"to": TO})
         draft = agent["draft"]

@@ -46,9 +46,17 @@ class Model(BaseModel):
     effort: str
 
 
+class Question(BaseModel):
+    """A question that a visitor can choose, and the answer that the builder has prepared for it."""
+
+    question: str
+    answer: str
+    exact: bool = False
+
+
 class Opening(BaseModel):
     greeting: str
-    questions: list[str]
+    questions: list[str | Question] = Field(description="Without a prepared answer, a question is its text alone.")
 
 
 class DetailShown(BaseModel):
@@ -121,9 +129,23 @@ class SetInstructions(Which):
     replaces: Replaces[str] = None
 
 
+class Prepared(Ask):
+    """A question for the visitor to choose, with an answer of the builder's own."""
+
+    question: str
+    answer: str = Field(default="", description="The agent gives it in words that fit. Without one, it answers itself.")
+    exact: bool = Field(
+        default=False,
+        description="Whoever chooses the question gets the answer word for word, and no model is asked. If the visitor "
+        "asks in words of their own, the agent is told to give it word for word.",
+    )
+
+
 class SetOpening(Which):
     greeting: str = ""
-    questions: list[str] = Field(default=[], description="A visitor can choose one instead of writing.")
+    questions: list[str | Prepared] = Field(
+        default=[], description="A visitor can choose one instead of writing. Each can have a prepared answer."
+    )
     replaces: Replaces[Opening] = None
 
 
@@ -172,9 +194,21 @@ class RemoveTool(Which):
     replaces: Replaces[ToolUse] = None
 
 
+class Answered(Ask):
+    """A question that the wizard has had, and what the builder says to it."""
+
+    question: str
+    answer: str = Field(default="", description="Empty, if there is nothing new to say. It is not asked again then.")
+
+
 class Describe(Which):
     request_key: Key
-    text: str = Field(description="What the agent should do, in the words of the person who wants it.")
+    text: str = Field(
+        default="",
+        description="In the words of the person who wants it: what the agent should do. Or, if the draft has "
+        "instructions, what should be different. Then it can be empty if there are answers.",
+    )
+    answers: list[Answered] = Field(default=[], description="To what earlier proposals had as `missing`.")
 
 
 class ShowCard(Which):
@@ -427,8 +461,10 @@ async def set_instructions(work: Work, ask: SetInstructions) -> Any:
 
 @changing("blueprint.set_opening")
 async def set_opening(work: Work, ask: SetOpening) -> Any:
-    """Set what the chat shows before the visitor writes: a greeting, and questions to choose from."""
-    return await work.set_opening(ask.blueprint, ask.greeting, ask.questions, **_seen(ask))
+    """Set what the chat shows before the visitor writes: a greeting, and questions to choose from. The answer to a
+    question can be prepared here, too."""
+    questions = [each if isinstance(each, str) else each.model_dump() for each in ask.questions]
+    return await work.set_opening(ask.blueprint, ask.greeting, questions, **_seen(ask))
 
 
 @changing("blueprint.set_model")
@@ -470,14 +506,16 @@ async def remove_tool(work: Work, ask: RemoveTool) -> Any:
 
 @function("wizard.from_description", on=router, response_model=Created)
 async def from_description(work: Work, ask: Describe) -> Any:
-    """Have a model read a description and propose changes to the draft. This itself changes nothing.
+    """Have a model read what a person wants, and propose changes to the draft. This itself changes nothing.
 
     Look at the Execution with `execution.inspect` until it has completed, or stop it with `execution.cancel`. Its
     `result` has `calls`, each with a `function` and its `arguments`, ready to be sent by whoever agrees. They name what
-    they replace. `cannot` says what the agent will not do although the description asks for it, and `missing` asks for
-    facts that visitors will want to know.
+    they replace. `cannot` says what the agent will not do although the person asks for it, and `missing` asks for facts
+    that visitors will want to know. The answers belong to the next run. Instructions that the draft has by then stay as
+    they are, except for some sentences: `removed` names those that go, and `added` those that are new.
     """
-    return await wizard.from_description(work, ask.request_key, ask.blueprint, ask.text)
+    answers = [each.model_dump() for each in ask.answers]
+    return await wizard.from_description(work, ask.request_key, ask.blueprint, ask.text, answers)
 
 
 @function("blueprint.validate", on=router, response_model=Checked)

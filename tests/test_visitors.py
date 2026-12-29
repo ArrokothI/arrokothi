@@ -465,7 +465,8 @@ async def test_the_entry_has_four_functions_and_nothing_of_the_owners(b: Bench) 
 
 @case
 async def test_the_window_shows_on_its_own_website_only(b: Bench) -> None:
-    opening = {"greeting": 'Hello "you" {message}', "questions": ["What's <b>new</b>?", "Where?"]}
+    prepared = {"question": "Where?", "answer": "In the old town, but only this window's agent says so."}
+    opening = {"greeting": 'Hello "you" {message}', "questions": ["What's <b>new</b>?", prepared]}
     site = await website(b, message='Call "us" <b>now</b>', patience=45, agent={"opening": opening})
     async with entry(b) as client:
 
@@ -479,7 +480,7 @@ async def test_the_window_shows_on_its_own_website_only(b: Bench) -> None:
         assert 'data-greeting="Hello &quot;you&quot; {message}" data-questions="[' in page.text
         assert "<b>" not in page.text and 'data-patience="45"' in page.text
         asked = html.unescape(page.text.partition('data-questions="')[2].partition('"')[0])
-        assert json.loads(asked) == opening["questions"]
+        assert json.loads(asked) == ["What's <b>new</b>?", "Where?"] and "old town" not in page.text
         refusals = [
             await window(at=ELSEWHERE), await window(at=""), await window(at=f"{HERE} {ELSEWHERE}"),
             await window(at="*"), await window(frame="document"), await window(key="x" * 22), await window(key="%00"),

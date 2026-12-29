@@ -273,9 +273,10 @@ def _window() -> APIRouter:
         except Refused:
             return PlainTextResponse("This chat is not set up for this website.", status_code=403)
         opening = json.loads(agent).get("opening", {})  # of the agent that a new conversation starts with
+        questions = [each if isinstance(each, str) else each["question"] for each in opening.get("questions", [])]
         about = {
             "message": website.message, "patience": str(website.patience),
-            "greeting": opening.get("greeting", ""), "questions": json.dumps(opening.get("questions", [])),
+            "greeting": opening.get("greeting", ""), "questions": json.dumps(questions),
         }  # fmt: skip
         page = re.sub(r"\{(\w+)\}", lambda name: html.escape(about[name[1]]), empty)
         return HTMLResponse(page, headers={"content-security-policy": _POLICY + site})

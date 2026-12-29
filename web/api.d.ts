@@ -360,7 +360,8 @@ export interface paths {
         put?: never;
         /**
          * Set Opening
-         * @description Set what the chat shows before the visitor writes: a greeting, and questions to choose from.
+         * @description Set what the chat shows before the visitor writes: a greeting, and questions to choose from. The answer to a
+         *     question can be prepared here, too.
          */
         post: operations["blueprint.set_opening"];
         delete?: never;
@@ -481,12 +482,13 @@ export interface paths {
         put?: never;
         /**
          * From Description
-         * @description Have a model read a description and propose changes to the draft. This itself changes nothing.
+         * @description Have a model read what a person wants, and propose changes to the draft. This itself changes nothing.
          *
          *     Look at the Execution with `execution.inspect` until it has completed, or stop it with `execution.cancel`. Its
          *     `result` has `calls`, each with a `function` and its `arguments`, ready to be sent by whoever agrees. They name what
-         *     they replace. `cannot` says what the agent will not do although the description asks for it, and `missing` asks for
-         *     facts that visitors will want to know.
+         *     they replace. `cannot` says what the agent will not do although the person asks for it, and `missing` asks for facts
+         *     that visitors will want to know. The answers belong to the next run. Instructions that the draft has by then stay as
+         *     they are, except for some sentences: `removed` names those that go, and `added` those that are new.
          */
         post: operations["wizard.from_description"];
         delete?: never;
@@ -798,6 +800,20 @@ export interface components {
             /** @description What stood in this part when you last looked, as an answer shows it. For a tool that was not there, it is null. If something else stands there by now, nothing changes, and the refusal shows it as `now`. Left out, this change wins. */
             replaces?: components["schemas"]["ToolUse"] | null;
         };
+        /**
+         * Answered
+         * @description A question that the wizard has had, and what the builder says to it.
+         */
+        Answered: {
+            /** Question */
+            question: string;
+            /**
+             * Answer
+             * @description Empty, if there is nothing new to say. It is not asked again then.
+             * @default
+             */
+            answer?: string;
+        };
         /** Approval */
         Approval: {
             request: components["schemas"]["ExactRequest"];
@@ -1063,9 +1079,16 @@ export interface components {
             request_key: string;
             /**
              * Text
-             * @description What the agent should do, in the words of the person who wants it.
+             * @description In the words of the person who wants it: what the agent should do. Or, if the draft has instructions, what should be different. Then it can be empty if there are answers.
+             * @default
              */
-            text: string;
+            text?: string;
+            /**
+             * Answers
+             * @description To what earlier proposals had as `missing`.
+             * @default []
+             */
+            answers?: components["schemas"]["Answered"][];
         };
         /**
          * Detail
@@ -1460,8 +1483,11 @@ export interface components {
         Opening: {
             /** Greeting */
             greeting: string;
-            /** Questions */
-            questions: string[];
+            /**
+             * Questions
+             * @description Without a prepared answer, a question is its text alone.
+             */
+            questions: (string | components["schemas"]["Question"])[];
         };
         /** Output */
         Output: {
@@ -1500,6 +1526,26 @@ export interface components {
              */
             now: unknown;
         };
+        /**
+         * Prepared
+         * @description A question for the visitor to choose, with an answer of the builder's own.
+         */
+        Prepared: {
+            /** Question */
+            question: string;
+            /**
+             * Answer
+             * @description The agent gives it in words that fit. Without one, it answers itself.
+             * @default
+             */
+            answer?: string;
+            /**
+             * Exact
+             * @description Whoever chooses the question gets the answer word for word, and no model is asked. If the visitor asks in words of their own, the agent is told to give it word for word.
+             * @default false
+             */
+            exact?: boolean;
+        };
         /** Problem */
         Problem: {
             /**
@@ -1529,6 +1575,21 @@ export interface components {
             execution_id: string;
             /** Fields */
             fields: number;
+        };
+        /**
+         * Question
+         * @description A question that a visitor can choose, and the answer that the builder has prepared for it.
+         */
+        Question: {
+            /** Question */
+            question: string;
+            /** Answer */
+            answer: string;
+            /**
+             * Exact
+             * @default false
+             */
+            exact?: boolean;
         };
         /** RemoveTool */
         RemoveTool: {
@@ -1693,10 +1754,10 @@ export interface components {
             greeting?: string;
             /**
              * Questions
-             * @description A visitor can choose one instead of writing.
+             * @description A visitor can choose one instead of writing. Each can have a prepared answer.
              * @default []
              */
-            questions?: string[];
+            questions?: (string | components["schemas"]["Prepared"])[];
             /** @description What stood in this part when you last looked, as an answer shows it. For a tool that was not there, it is null. If something else stands there by now, nothing changes, and the refusal shows it as `now`. Left out, this change wins. */
             replaces?: components["schemas"]["Opening"] | null;
         };

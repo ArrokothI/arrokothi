@@ -32,7 +32,7 @@ from . import card, program
 
 NOBODY = "nobody"  # in the place of an approver: the agent may act without asking
 ANYTHING: Any = object()  # in the place of `replaces`: this change wins, whatever stands there
-MAX_NAME, MAX_GREETING, MAX_QUESTIONS, MAX_QUESTION = 100, 500, 4, 100
+MAX_NAME, MAX_GREETING, MAX_QUESTIONS, MAX_QUESTION, MAX_ANSWER = 100, 500, 4, 100, 2000
 
 
 @dataclass(frozen=True)
@@ -77,6 +77,18 @@ def _name(name: str) -> str:
     if not (name := _text(name, MAX_NAME, "a name")):
         raise Refused("invalid", "a blueprint needs a name")
     return name
+
+
+def _question(given: str | Mapping[str, Any]) -> str | dict[str, Any]:
+    """A question that a visitor can choose, as a draft stores it. One without a prepared answer is its text alone."""
+    if isinstance(given, str):
+        return _text(given, MAX_QUESTION, "a question")
+    question = _text(given["question"], MAX_QUESTION, "a question")
+    if answer := _text(given.get("answer", ""), MAX_ANSWER, "an answer"):
+        return {"question": question, "answer": answer} | ({"exact": True} if given.get("exact") else {})
+    if given.get("exact"):
+        raise Refused("invalid", f'no answer is prepared for "{question}", so nothing can be given word for word')
+    return question
 
 
 @dataclass(frozen=True)
@@ -191,11 +203,17 @@ class Factory:
         return await self._change(blueprint, "instructions", _text(text, MAX_TEXT, "the text"), replaces)
 
     async def set_opening(
-        self, blueprint: str, greeting: str, questions: Sequence[str], *, replaces: Any = ANYTHING
+        self, blueprint: str, greeting: str, questions: Sequence[str | Mapping[str, Any]], *, replaces: Any = ANYTHING
     ) -> dict[str, Any]:
-        """What the chat shows before the visitor writes: a greeting, and questions to choose from."""
-        chosen = [_text(question, MAX_QUESTION, "a question") for question in questions]
-        if len(chosen) > MAX_QUESTIONS or not all(chosen) or len(set(chosen)) < len(chosen):
+        """What the chat shows before the visitor writes: a greeting, and questions to choose from.
+
+        A question can come with an `answer` that the builder has prepared. The agent then gives that answer in words
+        that fit the conversation. If it is `exact`, whoever chooses the question gets it word for word, and no model
+        is asked.
+        """
+        chosen = [_question(question) for question in questions]
+        texts = [program.text_of(question) for question in chosen]
+        if len(texts) > MAX_QUESTIONS or not all(texts) or len(set(texts)) < len(texts):
             raise Refused("invalid", f"at most {MAX_QUESTIONS} questions, all different and none empty")
         opening = {"greeting": _text(greeting, MAX_GREETING, "the greeting"), "questions": chosen}
         return await self._change(blueprint, "opening", opening, replaces)

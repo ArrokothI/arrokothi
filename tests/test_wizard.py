@@ -14,6 +14,7 @@ from test_factory import ABOUT, PHONE, factory, lead_agent
 from test_service import serving
 
 from arrokothi.agents import MAX_TEXT
+from arrokothi.agents import wizard as agent
 from arrokothi.agents.fields import MOST
 from arrokothi.agents.wizard import Wizard
 from arrokothi.factory import wizard
@@ -35,6 +36,12 @@ def form(**changes: Any) -> httpx2.Response:
     filled = {"about": f" {JOB} ", "fields": fields, "tools": ["send_email"], "cannot": CANNOT, "missing": MISSING}
     whole = {name: value for name, value in (filled | changes).items() if value is not None}
     return answer(say(json.dumps(whole, ensure_ascii=False)))
+
+
+def later(**changes: Any) -> httpx2.Response:
+    """The same for a draft that has instructions."""
+    filled = {"change": [], "add": [], "fields": [], "cannot": [], "missing": []}
+    return answer(say(json.dumps(filled | changes, ensure_ascii=False)))
 
 
 def ready(b: Bench) -> None:
@@ -110,11 +117,15 @@ async def test_a_description_becomes_calls_that_build_the_agent(b: Bench):
         [asked] = provider.asked
         words = json.dumps(asked, ensure_ascii=False)
         assert TEXT in words and "send_email: Send one email to the company." in words and not asked.get("tools")
+        # Without this, a model believes that nobody can see an email first, and says so to the owner.
+        assert "somebody from the business or the visitor sees exactly what the assistant wants to do" in words
         listed = (await web.ask("execution.list"))["executions"]
         assert [each["id"] for each in listed] == [run["execution_id"]]  # it costs money, so it is on the record
 
-        # The recipe has no way in of its own: a program can begin the same run step by step.
+        # The recipe has no way in of its own: a program can begin the same run step by step. This one is as an older
+        # version wrote it.
         payload = record["events"][0]["payload"]
+        assert payload["tools"][0].pop("asks") == ["business-owner", "visitor"] and "answers" not in payload
         run = await web.ask("execution.create", request_key="x", blueprint=record["blueprint"], payload=payload)
         await works(b, form())
         assert (await web.ask("execution.inspect", **run))["result"] == record["result"]
@@ -127,16 +138,142 @@ async def test_a_proposal_names_what_stood_in_the_draft(b: Bench):
     made = (await lead_agent(f))["blueprint"]
     run = await wizard.from_description(f, "w", made, TEXT)
     await f.set_instructions(made, "Somebody wrote this meanwhile.")
-    await works(b, form())
+    await works(b, later(add=[JOB], fields=[REACH]))
     calls = (await b.record(run["execution_id"]))["result"]["calls"]
-    assert [call["function"] for call in calls] == [
-        "blueprint.set_instructions",
-        "blueprint.set_fields",
-    ]  # it has the tool
+    assert [call["function"] for call in calls] == ["blueprint.set_instructions", "blueprint.set_fields"]
     assert [call["arguments"]["replaces"] for call in calls] == [ABOUT, [PHONE]]
     async with refused("conflict", "not what you looked at") as no:
         await f.set_instructions(made, JOB, replaces=ABOUT)
     assert no.value.more["now"] == "Somebody wrote this meanwhile."
+
+
+MINE = """We repair bicycles, e.g. old ones.
+
+Be kind. A check-up costs 45 euros.
+
+Closed on Mondays. 週一公休。請有禮貌。
+- Never talk about racing"""
+
+
+@case
+async def test_a_later_round_changes_only_the_sentences_that_it_names(b: Bench):
+    ready(b)
+    f = factory(b)
+    made = (await lead_agent(f))["blueprint"]
+    await f.set_instructions(made, MINE)
+    answers = [{"question": "When are you open?", "answer": "10 to 18"}, {"question": "Where are you?", "answer": " "}]
+    async with serving(b) as web:
+        ask = {"request_key": "w", "blueprint": made, "text": "A check-up costs 50 euros now.", "answers": answers}
+        run = await web.ask("wizard.from_description", **ask)
+        assert await web.ask("wizard.from_description", **ask) == run
+        for other in ({"answers": answers[:1]}, {"text": "Another text"}):
+            assert (await web.ask("wizard.from_description", 409, **ask | other))["code"] == "conflict"
+    price, times = "A check-up costs 50 euros.", "You are open from 10 to 18."
+    # The second and the fifth sentence go, but the second is said again below. The fourth has not really changed.
+    changes = {3: price, 2: "", 5: " ", 4: "Closed on Mondays."}
+    guests = {"name": "Make", "type": "text", "required": False, "hint": ""}
+    provider = await works(
+        b,
+        later(
+            change=[{"number": number, "to": to} for number, to in changes.items()],
+            add=[times, price, "Be kind."], fields=[guests, guests | {"name": "phone NUMBER"}],
+            cannot=CANNOT, missing=["where are you?", *MISSING, "Which makes do you repair?"],
+        ),
+    )  # fmt: skip
+    record = await b.record(run["execution_id"])
+    first, second = [call["arguments"] for call in record["result"].pop("calls")]
+    assert (
+        first["text"]
+        == """We repair bicycles, e.g. old ones.
+
+Be kind. A check-up costs 50 euros.
+
+Closed on Mondays. 請有禮貌。
+- Never talk about racing
+You are open from 10 to 18."""
+    )
+    assert first["replaces"] == MINE
+    assert second["fields"] == [PHONE, {"name": "Make", "type": "text", "required": False}]
+    assert record["result"] == {
+        "added": [price, times], "removed": ["A check-up costs 45 euros.", "週一公休。"], "cannot": CANNOT,
+        "missing": ["Which makes do you repair?"],  # and not what the owner was asked before
+    }  # fmt: skip
+
+    [asked] = provider.asked
+    [words] = [block["text"] for block in asked["messages"][0]["content"]]
+    for part in [
+        "The owner says:\nA check-up costs 50 euros now.",
+        "The owner was asked this, and answers:\n- When are you open?\n  10 to 18",
+        "The owner was asked this already:\n- Where are you?",
+        "What the assistant is told now:\n1. We repair bicycles, e.g. old ones.\n2. Be kind.\n3. A check-up costs",
+        "4. Closed on Mondays.\n5. 週一公休。\n6. 請有禮貌。\n7. - Never talk about racing",
+        "What it collects now:\nPhone number",
+        "The assistant has it already. Before each use, somebody from the business sees exactly",
+    ]:
+        assert part in words, words
+
+
+@case
+async def test_one_sentence_can_become_two(b: Bench):
+    ready(b)
+    f = factory(b)
+    made = (await f.create("k", "Bicycle shop"))["blueprint"]
+    await f.set_instructions(made, "Be kind. Open from 10 to 18. A check-up costs 45 euros. Never talk about racing.")
+    run = await wizard.from_description(f, "w", made, "A check-up costs 50 euros.")
+    # After a number, the text goes on. So both belong to one piece, and the model writes it as it should be.
+    halves = [{"number": 2, "to": "Open from 10 to 18."}, {"number": 2, "to": "A check-up costs 50 euros."}]
+    await works(b, later(change=halves, tools=[]))
+    result = (await b.record(run["execution_id"]))["result"]
+    assert [call["arguments"]["text"] for call in result["calls"]] == [
+        "Be kind. Open from 10 to 18. A check-up costs 50 euros. Never talk about racing."
+    ]
+    assert result["added"] == ["Open from 10 to 18. A check-up costs 50 euros."]
+    assert result["removed"] == ["Open from 10 to 18. A check-up costs 45 euros."]
+
+
+@case
+async def test_a_later_round_can_have_nothing_to_change(b: Bench):
+    ready(b)
+    f = factory(b)
+    made = (await lead_agent(f))["blueprint"]
+    say_nothing = [{"question": "Where are you?", "answer": "In the old town."}]
+    run = await wizard.from_description(f, "w", made, "", say_nothing)
+    # There is no sentence 9. Then nothing would be left. And what stands there already is not said again.
+    unknown, all_gone = [{"number": 9, "to": "Be kind."}], [{"number": 1, "to": ""}, {"number": 2, "to": ""}]
+    provider = await works(b, later(change=unknown), later(change=all_gone), later(add=["A first visit is free."]))
+    record = await b.record(run["execution_id"])
+    assert record["result"] == {"calls": [], "cannot": [], "missing": [], "added": [], "removed": []}
+    assert provider.forms == []  # so the first two were refused
+    for number in range(MOST):
+        extra = {"name": f"Detail {number}", "type": "text", "required": True, "hint": ""}
+        run = await wizard.from_description(f, f"field {number}", made, "One more")
+        await works(b, *[later(fields=[extra])] * (3 if number == MOST - 1 else 1))
+        record = await b.record(run["execution_id"])
+        if number < MOST - 1:
+            [call] = record["result"]["calls"]
+            await f.set_fields(made, call["arguments"]["fields"], replaces=call["arguments"]["replaces"])
+    assert record["state"] == "FAILED" and f"at most {MOST}" in record["result"]["reason"]
+
+
+def test_the_sentences_of_a_text_are_the_text():
+    for text, count in [
+        ("", 0), ("One", 1), ("One. Two! \n Three?", 3), ("a\n\n\nb\n- c d.\n", 3), ("  x. ", 1),
+        ("1. Ask for the name.\n2. Be kind, z.B. so, i.e. always. Good.", 3), ("Um 17.30 Uhr. Für 1.500 Euro.", 2),
+        ("Am 3. Mai geschlossen. Ab 18? Ja! Gut.", 4),
+        ("第一句。第二句！「第三句。」第四句", 4),
+    ]:  # fmt: skip
+        pieces = agent._sentences(text)
+        assert ("".join(pieces), len(pieces)) == (text, count) and all(map(str.strip, pieces)), pieces
+
+
+def test_a_sentence_that_goes_leaves_the_other_lines_as_they_were():
+    text = "We repair bicycles.\n\nBe kind. It costs a lot.\n\nClosed on Mondays.\n- One\n- Two"
+    lines = ["We repair bicycles.\n\n", "Be kind. ", " It costs a lot.", "Closed on Mondays.\n", "- One\n", "\n- Two"]
+    asked = {"blueprint": "b", "now": {"instructions": text, "fields": []}, "tools": []}
+    for number, gone in enumerate(lines, 1):
+        form = {"change": [{"number": number}], "add": [], "fields": [], "cannot": [], "missing": []}
+        [call] = agent._improved(asked, form)["calls"]
+        assert call["arguments"]["text"] == text.replace(gone, "")
 
 
 @case
@@ -270,10 +407,20 @@ async def test_a_repeated_request_finds_its_proposal_again(b: Bench):
                 await asyncio.sleep(0.1)
             assert await again == run
             await change
-    async with refused("invalid", "describe"):
-        await wizard.from_description(f, "w3", made, "  ")
-    async with refused("invalid", "at most"):
-        await wizard.from_description(f, "w3", made, "x" * (wizard.MAX_TEXT + 1))
+    empty = (await f.create("e", "Empty"))["blueprint"]
+    [one, two] = [{"question": "When?", "answer": "Now"}, {"question": "Where?", "answer": ""}]
+    for blueprint, text, answers, why in [
+        (made, "  ", [], "say what the agent should do"),
+        (made, "", [two], "say what the agent should do"),
+        (empty, "", [one], "describe the agent first"),
+        (made, "x" * (wizard.MAX_TEXT + 1), [], "at most"),
+        (made, "x" * (wizard.MAX_TEXT - 7), [one], "at most"),
+        (made, "x", [one] * (wizard.MAX_ANSWERS + 1), "at most"),
+        (made, "x", [one | {"question": " "}], "each with its question"),
+    ]:
+        async with refused("invalid", why):
+            await wizard.from_description(f, "w3", blueprint, text, answers)
+    await wizard.from_description(f, "w3", made, "x" * (wizard.MAX_TEXT - 8), [one])
 
 
 @case
