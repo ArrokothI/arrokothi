@@ -25,12 +25,12 @@ from typing import Any
 
 from . import websites
 from .agents.estimate import covered
-from .errors import Refused
+from .errors import NoAnswer, Refused
 from .factory import deploy
 from .factory.blueprints import Factory
 from .gateway.spending import DOLLAR, dollars, money
 from .kernel import consent, effects
-from .kernel.store import Db
+from .kernel.store import Db, Row
 from .lab import OWNER, SCOPE, Lab, visitors_address
 from .values import fingerprint
 
@@ -38,6 +38,7 @@ LABEL = "Your message to the company"
 NAME = "website-chat"  # of the lab's agent, as a website shows it
 
 EXAMPLE = "http://localhost:8002"
+LOOK = 3  # seconds that the made-up website waits for the database
 
 
 def blueprint(lab: Lab, yes: str, cap: int) -> tuple[str, dict[str, Any]]:
@@ -71,28 +72,48 @@ def main(args: argparse.Namespace) -> None:
 
 
 def _show_example(line: str) -> None:
-    """A website of another address than the chat's, as in reality. All its pages look the same."""
-    page = files(__package__).joinpath("example.html").read_text("utf-8").replace("<!-- the chat -->", line).encode()
+    port = int(EXAMPLE.rpartition(":")[2])
+    try:
+        server = _website(line, port)
+    except OSError:
+        raise Refused("invalid", f"port {port} is not free, so the example cannot be shown") from None
+    with server:
+        print(f"Open {EXAMPLE} while `arrokothi serve` runs. Press Ctrl-C to stop.", flush=True)
+        server.serve_forever()
+
+
+def _website(line: str, port: int) -> ThreadingHTTPServer:
+    """A website of another address than the chat's, as in reality. All its pages look the same.
+
+    Somebody can put another agent on this address at any time. So each page looks for the newest one, and shows `line`
+    if there is none, or if the database gives no answer.
+    """
+    empty = files(__package__).joinpath("example.html").read_text("utf-8")
+
+    async def newest() -> str:
+        there = await Lab().ask(_there)
+        return snippet(there["key"]) if there else line
+
+    def now() -> str:
+        try:
+            return asyncio.run(asyncio.wait_for(newest(), LOOK))
+        except (NoAnswer, Refused, TimeoutError):
+            return line
 
     class Website(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
+            page = empty.replace("<!-- the chat -->", now()).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.send_header("Content-Length", str(len(page)))
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(page)
 
         def log_message(self, format: str, *args: Any) -> None:
             pass
 
-    port = int(EXAMPLE.rpartition(":")[2])
-    try:
-        server = ThreadingHTTPServer(("127.0.0.1", port), Website)
-    except OSError:
-        raise Refused("invalid", f"port {port} is not free, so the example cannot be shown") from None
-    with server:
-        print(f"Open {EXAMPLE} while `arrokothi serve` runs. Press Ctrl-C to stop.", flush=True)
-        server.serve_forever()
+    return ThreadingHTTPServer(("127.0.0.1", port), Website)
 
 
 async def run(lab: Lab, args: argparse.Namespace) -> str:
@@ -165,11 +186,16 @@ async def _add(lab: Lab, db: Db, args: argparse.Namespace) -> str:
     )
 
 
+async def _there(db: Db) -> Row | None:
+    """What was put on the address of the made-up website last."""
+    query = "select key, definition from website where $1 = any(sites) and ended_at is null order by created_at desc"
+    return await db.fetchrow(query, EXAMPLE)
+
+
 async def _example(lab: Lab, db: Db, args: argparse.Namespace) -> str:
     """The key of the made-up website: the same one each time, with the lab's agent as it is now. If somebody has put
     an agent from the page there since, it is that one's key."""
-    query = "select key, definition from website where $1 = any(sites) and ended_at is null order by created_at desc"
-    there = await db.fetchrow(query, EXAMPLE)
+    there = await _there(db)
     if there is not None and not there["definition"].startswith(f"{NAME}@"):
         print("It shows the agent that was put on this address on the page.")
         return there["key"]

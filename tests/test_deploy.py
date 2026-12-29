@@ -4,9 +4,11 @@
 import asyncio
 import json
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 from bench import Bench, case, refused
 from test_factory import ABOUT, TO, factory, lead_agent
@@ -229,6 +231,42 @@ async def test_the_builder_sees_which_models_have_a_key(b: Bench):
             assert "No key for gemini" in str(await owner.ask("blueprint.validate", blueprint=made))
 
 
+async def on_the_example(dsn: str) -> str:
+    """Put an agent from the page on the address of the made-up website, and return the key."""
+    bench = Bench()
+    bench.db = await connect(dsn)
+    try:
+        f = factory(bench)
+        made, one = await published(f)
+        return (await deploy.embed(f, "r", made, one, sites=[embed.EXAMPLE], message=CALL))["key"]
+    finally:
+        await bench.db.close()
+
+
+def test_the_example_website_shows_an_agent_as_soon_as_somebody_puts_it_there(
+    dsn: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARROKOTHI_DATABASE", dsn)
+    monkeypatch.setattr(embed, "LOOK", 0.5)
+    server = embed._website("the line from the start", 0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def page() -> str:
+        return httpx2.get(f"http://127.0.0.1:{server.server_address[1]}/services").text
+
+    try:
+        assert "the line from the start" in page()
+        key = asyncio.run(on_the_example(dsn))
+        monkeypatch.setattr(embed, "LOOK", 10)
+        assert f'data-key="{key}"' in (now := page()) and "from the start" not in now
+        monkeypatch.setenv("ARROKOTHI_DATABASE", "postgresql://postgres@127.0.0.1:1/none")  # nobody answers there
+        monkeypatch.setattr(embed, "LOOK", 0.5)
+        assert "the line from the start" in page()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_the_command_line_leaves_an_agent_from_the_page_alone(
     dsn: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -237,18 +275,7 @@ def test_the_command_line_leaves_an_agent_from_the_page_alone(
     shown: list[str] = []
     monkeypatch.setattr(embed, "_show_example", shown.append)
     assert lab.main(["website", "example"]) == 0
-
-    async def build() -> str:
-        bench = Bench()
-        bench.db = await connect(dsn)
-        try:
-            f = factory(bench)
-            made, one = await published(f)
-            return (await deploy.embed(f, "r", made, one, sites=[embed.EXAMPLE], message=CALL))["key"]
-        finally:
-            await bench.db.close()
-
-    key = asyncio.run(build())
+    key = asyncio.run(on_the_example(dsn))
     assert lab.main(["website", "example", "--yes", "owner"]) == 0  # and now it shows the one from the page
     assert key not in shown[0] and key in shown[1]
     capsys.readouterr()
