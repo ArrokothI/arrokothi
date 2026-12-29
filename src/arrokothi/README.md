@@ -213,7 +213,7 @@ After a change of a web service, `npm run types` makes the pages' types again. `
 | [service/visitors.py](service/visitors.py) | The visitors' entry: four functions, a website's key, a visitor's token, limits |
 | [websites.py](websites.py), [websites.sql](websites.sql) | The publishable keys, and the tokens made with them |
 | [embed.py](embed.py) | The commands of `arrokothi website`, and what the limits cover |
-| [unseen.py](unseen.py) | Characters that a reader does not see. The card writes them out, and the wizard proposes none |
+| [unseen.py](unseen.py) | Characters that a reader does not see. The card writes them out, and the wizard adds none |
 | [service/page/](service/page/) | The owner's page and the chat window as the browser gets them, built from [web/](../../web/) |
 | [service/files.py](service/files.py) | Which of these files each web service has |
 | [serve.py](serve.py) | Worker, web service and test email service in one process |
@@ -307,7 +307,7 @@ Building an agent:
 - Only the first message of a conversation gets a prepared answer without a model. When a visitor asks later, or in other words, the model reads the answer and should give it word for word. Nothing checks that it does.
 - Only the browser's tab that asked for a proposal shows it. After you load the page again, the open proposals are there as the model wrote them. What you had changed in them is lost, and the browser asks before that.
 - The wizard was tried with Gemini 3.5 Flash-Lite only: 23 proposals for ten made-up businesses, in English, German and Chinese. All were usable at the first try. But a small model can drop a fact of a long description, or write a thin text for a short one. The later rounds, in which it changes sentences, have only been tried with a stand-in for the model.
-- The form shows a text as a browser does. Characters that nobody can see are stored when you paste them, and the model reads them. The card writes them out in the values that it shows, and a proposal of the wizard has none.
+- The form shows a text as a browser does. Characters that nobody can see are stored when you paste them, and the model reads them. The card writes them out in the values that it shows, and the wizard adds none.
 - The page asks for your websites when you open an agent, and after you changed one of them. What somebody else changes there shows up only then. The page sends only what you changed, so the rest stays as it is. If two people change the same limit, the later change wins.
 - A run of the wizard is an Execution like any other, because it costs money. So `execution.list` shows it. The page leaves it out of the conversations. But if the program has died four times during the same run, the run is on hold, and the inbox calls it a conversation.
 - A preview is in no list. The browser's tab remembers the last one of each agent, and forgets it when you close the tab.
