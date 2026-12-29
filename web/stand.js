@@ -7,6 +7,9 @@ import { readFileSync } from "node:fs";
 
 export const PAGE = new URL("../src/arrokothi/service/page/", import.meta.url);
 
+/** What a browser takes for a number. */
+const isNumber = (words) => /^-?(\d+(\.\d+)?|\.\d+)(e[-+]?\d+)?$/i.test(words) && Number.isFinite(Number(words));
+
 /** An element: what it holds, and what a click on it does. */
 export class Stand {
   constructor(tag = "") { this.tag = tag; }
@@ -16,7 +19,12 @@ export class Stand {
   hidden = false; disabled = false; checked = false; open = false; scrollTop = 0; scrollHeight = 0; clientHeight = 0;
   /** Of a choice: one of its options, and the first one until somebody chooses. */
   get value() { return this.tag === "select" ? this.#chosen()?.value ?? "" : this.#value; }
-  set value(value) { this.#value = String(value); }
+  /** A browser keeps one kind of line end, none in an input, and nothing at all of what is no number. */
+  set value(value) {
+    const words = String(value).replace(/\r\n?/g, "\n");
+    const one = this.tag === "input" ? words.replaceAll("\n", "") : words;
+    this.#value = this.type === "number" && !isNumber(one) ? "" : one;
+  }
   #chosen() { return this.children.find((each) => each.value === this.#value) ?? this.children[0]; }
   get className() { return [...this.names].join(" "); }
   set className(words) { this.names = new Set(words.split(" ").filter(Boolean)); }
@@ -48,6 +56,7 @@ export class Stand {
     return this.children.flatMap((child) => [...(fits(child) ? [child] : []), ...child.querySelectorAll(what)]);
   }
   querySelector(what) { return this.querySelectorAll(what)[0] ?? null; }
+  contains(node) { return node === this || this.children.some((child) => child.contains(node)); }
   setAttribute() {}
   /** What the browser calls the active element. The test says when somebody leaves it. */
   focus() { document.activeElement = this; }
@@ -59,10 +68,14 @@ export class Stand {
     assert.deepEqual([kind, first], ["click", true]);
     this.listeners.push(listener);
   }
-  /** Somebody writes this into an input, or chooses it, and goes on to the next one. */
+  /** Somebody writes this into an input, or chooses it, and goes on to the next one. If the page would read the same as
+   * before, a browser calls that no change. */
   enter(value) {
-    this[typeof value === "boolean" ? "checked" : "value"] = value;
+    const holds = typeof value === "boolean" ? "checked" : "value";
+    const before = this[holds];
+    this[holds] = value;
     document.activeElement = null;
+    if (this[holds] === before) return;
     for (let at = this; at !== null; at = at.parentElement) {
       at.changes.forEach((listener) => listener());
       at.onchange?.();

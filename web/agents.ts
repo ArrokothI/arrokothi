@@ -5,7 +5,7 @@
  * the screen, so nobody publishes anything else than what they looked at.
  */
 import { type Answer, type Body, Refusal, act, ask, attempt as tryTo, insist, notice, refreshing } from "./ask.js";
-import { type Blueprint, Part, type Workspace, choice, label, lines, name, partsOf } from "./form.js";
+import { type Blueprint, Part, type Workspace, choice, label, lines, name, partsOf, same } from "./form.js";
 import { $, button, h, resting, show, small, time } from "./parts.js";
 import { Talk, cost, drawEntry, isLive, sends, sure } from "./talk.js";
 import { Wizard, needsKey } from "./wizard.js";
@@ -104,7 +104,9 @@ export function builder(): Builder {
         },
         stop: (run) => act("execution.cancel", { execution_id: run }), attempt,
       }),
-      offer: h("details", { open: true }, h("summary", {}), terms(null, "Make the line for its pages", (chosen) => embed(form, chosen))),
+      offer: h("details", { open: true }, h("summary", {}), terms(null, "Make the line for its pages", (chosen) => (
+        embed(form, { version: form.agent.published!.number, ...chosen })
+      ))),
     };
     forms.set(agent.blueprint, form);
     return form;
@@ -143,11 +145,14 @@ export function builder(): Builder {
     });
   }
 
-  /** Wait until everything is stored that was just typed. If something waits for the person, this refuses to go on. */
+  /** Wait until everything is stored that was just typed. If the program then has something else than the form, this
+   * refuses to go on. */
   async function stored(form: Form): Promise<void> {
     for (let last: unknown = null; last !== storing; await storing) last = storing;
-    const waiting = [form.name, ...form.parts].find((part) => part.waiting);
-    if (waiting) throw new Refusal(`this is not stored yet: ${waiting.title}`);
+    for (const part of [form.name, ...form.parts]) {
+      if (part.waiting) throw new Refusal(`this is not stored yet: ${part.title}`);
+      if (!part.hasSeen(form.agent)) throw new Refusal(`somebody has changed this. Look at it again: ${part.title}`);
+    }
   }
 
   // ----------------------------------------------------------------------- which agent
@@ -221,10 +226,14 @@ export function builder(): Builder {
   function drawCard(form: Form): void {
     if (form !== here()) return;
     const { agent, card, checked, websites } = form;
-    const waiting = [form.name, ...form.parts].filter((part) => part.waiting).map((part) => part.title);
+    // As long as the form does not show what the program has, nobody can publish that.
+    const pending = [form.name, ...form.parts].flatMap((part) => (
+      part.waiting ? [`Not stored yet: ${part.title}`]
+        : part.hasSeen(agent) ? [] : [`Somebody has changed this, and you see it when you leave the field: ${part.title}`]
+    ));
     const provider = there?.models.find((each) => each.name === agent.draft.model.name && !each.key_stored)?.provider;
     const shown = websites.map(({ key, version, sites }) => ({ key, version, sites }));
-    const all = JSON.stringify([agent.blueprint, agent.published, card, checked, waiting, provider, shown]);
+    const all = JSON.stringify([agent.blueprint, agent.published, card, checked, pending, provider, shown]);
     if (($("card").children[0] as HTMLElement | undefined)?.dataset["key"] === all) return;
     show($("card"), [all], (key) => key, () => {
       const place = h("div", {});
@@ -241,16 +250,16 @@ export function builder(): Builder {
         ...(since && card.changed.length > 0 ? [small(`Changed since version ${card.compared_with}: ${card.changed.join(", ").replaceAll("_", " ")}.`)] : []),
         ...list("This stops it from running:", checked.problems, "trouble"), ...list("Good to know:", checked.warnings, "warning"),
         ...(provider ? [needsKey(provider)] : []),
-        ...publishing(form, place, waiting),
+        ...publishing(form, place, pending),
       );
       return place;
     });
     rest(); // a click was meant for the card that stood here before
   }
 
-  function publishing(form: Form, place: HTMLElement, waiting: string[]): HTMLElement[] {
+  function publishing(form: Form, place: HTMLElement, pending: string[]): HTMLElement[] {
     const { agent: { blueprint, published }, card, checked, websites } = form;
-    if (published?.hash === card.hash && waiting.length === 0) {
+    if (published?.hash === card.hash && pending.length === 0) {
       return [h("p", { className: "done", textContent: `This is version ${published.number}, published ${time(published.published_at)}.` })];
     }
     const number = (published?.number ?? 0) + 1;
@@ -258,14 +267,14 @@ export function builder(): Builder {
     const press = button(`Publish as version ${number}`, () => attempt(place, async () => {
       const made = await insist("blueprint.publish", { blueprint, hash: card.hash });
       for (const { site, box } of boxes) {
-        if (box.checked) await embed(form, {}, site.key, made.number);
+        if (box.checked) await embed(form, { key: site.key, version: made.number });
       }
     }), "main");
-    press.disabled = checked.problems.length > 0 || waiting.length > 0;
+    press.disabled = checked.problems.length > 0 || pending.length > 0;
     return [
       ...boxes.map(({ site, box }) => h("label", { className: "tick" }, box, `Show it on ${site.sites.join(", ")} too, instead of version ${site.version}`)),
       ...(boxes.length > 0 ? [small("New visitors get the new version. Open conversations finish with the old one.")] : []),
-      ...waiting.map((title) => small(`Not stored yet: ${title}`)),
+      ...pending.map(small),
       h("div", { className: "buttons" }, press),
     ];
   }
@@ -275,10 +284,9 @@ export function builder(): Builder {
   /** Do something to a website, and look at all of them again, whatever came of it. */
   const touch = (form: Form, doing: Promise<unknown>): Promise<unknown> => doing.finally(() => form.touched++);
 
-  function embed(form: Form, chosen: Terms, key?: string, version?: number | null): Promise<unknown> {
-    const { blueprint, published } = form.agent;
-    const which = { blueprint, version: version ?? published!.number, ...(key === undefined ? {} : { key }) };
-    return touch(form, act("deploy.embed", { ...which, ...chosen }));
+  /** Make the line for a website. Or, with the `key` of one, change what is named here, and nothing else. */
+  function embed(form: Form, chosen: Terms & { key?: string; version?: number }): Promise<unknown> {
+    return touch(form, act("deploy.embed", { blueprint: form.agent.blueprint, ...chosen }));
   }
 
   function drawWebsites(form: Form): void {
@@ -303,7 +311,7 @@ export function builder(): Builder {
     const last = form.agent.published?.number ?? 0;
     const version = choice(Array.from({ length: last }, (_, i) => [String(last - i), `version ${last - i}`]), String(site.version));
     version.onchange = async () => {
-      await attempt(place, () => embed(form, {}, site.key, Number(version.value)));
+      await attempt(place, () => embed(form, { key: site.key, version: Number(version.value) }));
       version.value = String(site.version); // if it worked, this is no longer on the page
     };
     const line = h("input", { type: "text", readOnly: true, value: site.snippet });
@@ -320,14 +328,15 @@ export function builder(): Builder {
       h("p", { textContent: `Conversations so far: ${site.conversations}. Today they cost $${site.today_usd} of $${site.a_day_usd}.` }),
       small(site.covers), ...site.warnings.map((words) => h("p", { className: "warning", textContent: words })),
       label("The line for the website's pages, at the end of each one", line),
-      h("details", {}, h("summary", { textContent: "Change it" }), terms(site, "Store", (chosen) => embed(form, chosen, site.key, site.version))),
+      h("details", {}, h("summary", { textContent: "Change it" }), terms(site, "Store", (chosen) => embed(form, { key: site.key, ...chosen }))),
       h("div", { className: "buttons" }, copy, stop),
       small("When you stop it, the chat is gone from these pages at once, also for whoever is writing."),
     );
     return place;
   }
 
-  /** What a website may do. Without `site`, it is a new one. */
+  /** What a website may do. Without `site`, it is a new one. Of one that is there, `done` gets only what the person
+   * changed. The rest may have changed since this page asked for it. */
   function terms(site: Website | null, words: string, done: (chosen: Terms) => Promise<unknown>): HTMLElement {
     const defaults = there!.defaults;
     const sites = h("textarea", { rows: 2, required: true, placeholder: "https://www.example.com", value: site?.sites.join("\n") ?? "" });
@@ -354,13 +363,17 @@ export function builder(): Builder {
         " and run this in the terminal: ", h("code", { textContent: "uv run arrokothi website example" }),
       )]),
     );
+    const read = (): Terms => ({
+      sites: lines(sites.value), message: message.value, an_hour: Number(hour.value), a_day_usd: day.value.trim(),
+      hard_stop_usd: stop.value.trim() || null, patience_seconds: Number(patience.value),
+    });
+    const before = read();
     place.onsubmit = (event) => {
       event.preventDefault();
+      const chosen = read();
+      for (const name of Object.keys(chosen) as (keyof Terms)[]) if (site && same(chosen[name], before[name])) delete chosen[name];
       void attempt(place, async () => {
-        await done({
-          sites: lines(sites.value), message: message.value, an_hour: Number(hour.value), a_day_usd: day.value.trim(),
-          hard_stop_usd: stop.value.trim() || null, patience_seconds: Number(patience.value),
-        });
+        await done(chosen);
         if (site === null) sites.value = "";
       });
     };

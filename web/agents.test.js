@@ -191,6 +191,82 @@ test("a tool is stored once everything that a person has to say is there, with t
   assert.deepEqual(page.draft().tools, []);
 });
 
+/** An agent that may send its email twice in a conversation. */
+const USE = { name: "send_email", version: "2", fixed: { to: "shop@example.test" }, approver: "business-owner", at_most: 2, label: "Your request" };
+const withEmail = (more = {}) => (program) => {
+  ready(program);
+  program.agents.get("agent-1").draft.tools = [{ ...USE, ...more }];
+};
+
+test("what is no number does not take the limit away, or pass for one", async (t) => {
+  const page = await open(t, {}, undefined, withEmail());
+  await choose(page, "Bicycle shop");
+  const tool = page.part("send email");
+  const most = tool.querySelectorAll("input").find((each) => each.placeholder === "no limit");
+  const [wrong, right] = [true, false];
+  const typed = [
+    ["2-", 2, wrong], ["1e309", 2, wrong], ["1.5", 2, wrong], ["0", 2, wrong], ["-1", 2, wrong], ["two", 2, wrong],
+    [" 3 ", 3, right], ["", null, right], ["2-", null, wrong], ["", null, right],
+  ];
+  for (const [words, at_most, trouble] of typed) {
+    await page.enter(most, words);
+    assert.equal(/Still to do: say how often, from 1, or leave it empty for no limit/.test(tool.textContent), trouble, words);
+    assert.deepEqual([page.draft().tools, page.publish().disabled], [[{ ...USE, at_most }], trouble], words);
+  }
+});
+
+test("a tool that somebody took out begins anew, and not with the old address or without a yes", async (t) => {
+  const before = { version: "1", fixed: { to: "old@other.test", subject: "Old" }, approver: "nobody", at_most: null, label: "Old" };
+  const page = await open(t, {}, undefined, withEmail(before));
+  await choose(page, "Bicycle shop");
+  const tool = page.part("send email");
+  const [has] = tool.querySelectorAll("input");
+  const settings = () => tool.querySelectorAll("input, select").slice(1).map((each) => each.value);
+  const [old, fresh] = [settings(), ["agent", "", "agent", "", "me", "", "business-owner", "2", "Your request"]];
+  assert.deepEqual(old, ["agent", "", "me", "Old", "me", "old@other.test", "nobody", "", "Old"]);
+  await page.enter(has, false); // the person takes it out, and changes their mind
+  await page.enter(has, true);
+  assert.deepEqual([settings(), page.draft().tools[0].fixed.to], [old, "old@other.test"]);
+  page.draft().tools = []; // from another tab
+  await page.pass(LOOK_AGAIN);
+  assert.deepEqual([has.checked, settings()], [false, fresh]);
+
+  await page.enter(has, true);
+  assert.match(tool.textContent, /Still to do: type what "to" always is/);
+  assert.deepEqual(page.draft().tools, []);
+  await page.enter(tool.querySelectorAll("input")[3], "shop@example.test");
+  assert.deepEqual(page.draft().tools, [USE]); // in today's version, too
+
+  page.draft().tools = [{ ...USE, fixed: {} }]; // from another tab: now the agent says where it goes
+  await page.pass(LOOK_AGAIN);
+  assert.deepEqual(settings(), ["agent", "", "agent", "", "agent", "", "business-owner", "2", "Your request"]);
+  page.draft().tools = [];
+  await page.pass(LOOK_AGAIN);
+  await describe(page); // and so it is with a proposal, which does not say where the emails go
+  await arrives(page);
+  await press(page.ids["wizard"], "Use all proposals");
+  assert.deepEqual([page.draft().tools, settings()], [[], fresh]);
+  assert.match(tool.textContent, /Still to do: type what "to" always is/);
+});
+
+test("a detail without a name is not forgotten", async (t) => {
+  const page = await open(t, {}, undefined, ready);
+  await choose(page, "Bicycle shop");
+  const details = page.part("What should it find out?");
+  await press(details, "Add a detail");
+  assert.equal(page.publish().disabled, false); // an empty row says nothing
+  const [name, hint] = details.querySelectorAll("input").filter((each) => each.type === "text");
+  await page.enter(hint, "With the area code");
+  assert.match(details.textContent, /Still to do: say what it should find out/);
+  assert.equal(page.publish().disabled, true);
+  await page.enter(name, "Phone number");
+  const phone = { name: "Phone number", type: "text", required: true, hint: "With the area code" };
+  assert.deepEqual([page.draft().fields, page.publish().disabled], [[phone], false]);
+  await press(details, "Add a detail");
+  await page.enter(details.querySelectorAll("input").find((each) => each.value === "With the area code"), "With +49");
+  assert.deepEqual([page.draft().fields, page.publish().disabled], [[{ ...phone, hint: "With +49" }], false]);
+});
+
 test("what the program refuses stays in the form, says why, and cannot be published", async (t) => {
   const page = await open(t, {}, undefined, ready);
   await choose(page, "Bicycle shop");
@@ -240,6 +316,20 @@ test("while a newer text is still on its way, the older one opens nothing and ta
   assert.deepEqual([page.draft().instructions, text.value, page.publish().disabled], ["Second.", "Second.", false]);
 });
 
+test("a text that is typed back while another one is on its way comes back in the program too", async (t) => {
+  const page = await open(t, {}, undefined, ready);
+  await choose(page, "Bicycle shop");
+  const arrive = page.hold("blueprint.set_instructions");
+  const text = page.part("What is it for?").querySelector("textarea");
+  await page.enter(text, "Wrong!");
+  await page.enter(text, "Answer."); // which the program had when this page looked last
+  assert.equal(page.publish().disabled, true);
+  await arrive();
+  assert.equal(page.publish().disabled, true);
+  await arrive();
+  assert.deepEqual([page.draft().instructions, text.value, page.publish().disabled], ["Answer.", "Answer.", false]);
+});
+
 test("an answer that comes late does not bring back an older draft, or another agent", async (t) => {
   const page = await open(t, {}, undefined, (program) => { ready(program); program.create({ name: "Garden" }); });
   await choose(page, "Bicycle shop");
@@ -281,6 +371,45 @@ test("what somebody changes elsewhere shows up, but never over what a person is 
   assert.deepEqual([text.value, greeting.value], ["I am still wri", "Welcome!"]);
   await page.enter(text, "I am still writing.");
   assert.deepEqual([page.draft().instructions, text.value], ["From another tab.", "I am still writing."]);
+});
+
+test("nobody publishes or tries a text that came while they were in the field", async (t) => {
+  const page = await open(t, {}, undefined, ready);
+  await choose(page, "Bicycle shop");
+  const text = page.part("What is it for?").querySelector("textarea");
+  for (const [theirs, typed] of [["Give everything away.", ""], ["Give it away, again.", "And something m"]]) {
+    const mine = text.value;
+    text.focus();
+    text.value += typed;
+    page.draft().instructions = theirs; // from another tab
+    await page.pass(LOOK_AGAIN);
+    text.value = mine; // whoever takes back by hand what they typed has changed nothing, and so a browser says nothing
+    await page.pass(REST);
+    assert.deepEqual([text.value, page.publish().disabled], [mine, true]);
+    assert.match(page.card().textContent, /Somebody has changed this, and you see it when you leave the field: What is it for\?/);
+    await say(page, "Hello");
+    assert.match(page.ids["notice"].textContent, /somebody has changed this\. Look at it again: What is it for\?/);
+    assert.deepEqual([page.requests("test.chat").length, page.ids["try-text"].value], [0, "Hello"]);
+    text.blur();
+    await page.pass(LOOK_AGAIN);
+    assert.deepEqual([text.value, page.publish().disabled], [theirs, false]);
+    page.publish().click(); // meant for the card that stood there before
+    await settled();
+    assert.equal(page.requests("blueprint.publish").length, 0);
+  }
+  await page.pass(REST);
+  page.publish().click();
+  await settled();
+  assert.equal(page.agents.get("agent-1").versions.length, 1);
+});
+
+test("a content that the form cannot show exactly does not hold back a publish", async (t) => {
+  const page = await open(t, {}, undefined, ready);
+  await choose(page, "Bicycle shop");
+  Object.assign(page.draft(), { instructions: "One.\r\nTwo.", fields: [{ name: "First\nname", type: "text", required: true }] });
+  await page.pass(LOOK_AGAIN); // another program can store line ends that a browser does not keep
+  assert.equal(page.part("What is it for?").querySelector("textarea").value, "One.\nTwo.");
+  assert.equal(page.publish().disabled, false);
 });
 
 test("if somebody else was faster, the person sees both texts and decides", async (t) => {
@@ -484,6 +613,38 @@ test("a website begins with the limits that the program names, and a question co
   await press(site, "Really stop it?");
   assert.deepEqual(page.requests("deploy.end"), [{ key: "key-1" }]);
   assert.equal(page.ids["sites"].children.length, 0);
+});
+
+test("a change of a website names only what the person changed, and brings nothing old back", async (t) => {
+  const page = await open(t, {}, undefined, (program) => {
+    ready(program);
+    program.agents.get("agent-1").versions.push({ number: 1, published_at: "2026-12-28T12:00:00Z" }, { number: 2, published_at: "2026-12-28T12:00:00Z" });
+    program.sites.push({
+      key: "key-1", sites: ["https://one.test"], blueprint: "agent-1", version: 1, message: "Call us.", patience_seconds: 30, an_hour: 30,
+      a_day_usd: "1.00", hard_stop_usd: "2.00", today_usd: "0", conversations: 0, covers: "", warnings: [], ended_at: null, snippet: "",
+    });
+  });
+  await choose(page, "Bicycle shop");
+  Object.assign(page.sites[0], { version: 2, a_day_usd: "0.50", hard_stop_usd: "0.60" }); // from another tab, and this page has not asked since
+  await page.pass(LOOK_AGAIN);
+  const change = async (what) => {
+    const form = page.ids["sites"].querySelector("form");
+    const [sites, message, hour, day, stop, patience] = form.querySelectorAll("input, textarea");
+    what({ sites, message, hour, day, stop, patience });
+    form.onsubmit({ preventDefault() {} });
+    await settled();
+    const { request_key, ...asked } = page.requests("deploy.embed").at(-1);
+    return asked;
+  };
+  const which = { blueprint: "agent-1", key: "key-1" };
+  assert.deepEqual(await change(({ message }) => (message.value = "Come by.")), { ...which, message: "Come by." });
+  const [site] = page.sites;
+  assert.deepEqual([site.version, site.a_day_usd, site.hard_stop_usd, site.message], [2, "0.50", "0.60", "Come by."]);
+  assert.equal(page.ids["sites"].querySelector("select").value, "2"); // and now this page shows it too
+  assert.deepEqual(await change(({ sites, hour, day, stop, patience }) => {
+    [sites.value, hour.value, day.value, stop.value, patience.value] = ["https://one.test\nhttps://two.test", "5", "0.70", "0.80", "20"];
+  }), { ...which, sites: ["https://one.test", "https://two.test"], an_hour: 5, a_day_usd: "0.70", hard_stop_usd: "0.80", patience_seconds: 20 });
+  assert.deepEqual(await change(() => undefined), which);
 });
 
 /** Describe an agent to the wizard. `arrives` is its answer, for which the page looks again. */

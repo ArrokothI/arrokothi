@@ -110,7 +110,8 @@ export function brief(summary: Summary): string {
   return { READY: "Waits for the agent", RUNNING: "Writing…", FAILED: "Failed" }[summary.state] ?? "Ended";
 }
 
-const HIDDEN = String.raw`[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}]`;
+const BLANK = String.raw`\u2800\u{16fe4}\u{1d159}`; // Unicode counts these as signs: Braille, a filler, a note without a head
+const HIDDEN = String.raw`[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}${BLANK}]`;
 const JOINED = ["Arab", "Syrc", "Deva", "Beng", "Guru", "Gujr", "Orya", "Taml", "Telu", "Knda", "Mlym", "Sinh", "Khmr", "Mymr"];
 const LETTER = String.raw`[[\p{L}\p{M}]&&[${JOINED.map((script) => String.raw`\p{scx=${script}}`).join("")}]]`;
 const EMOJI = String.raw`\p{RGI_Emoji}[\ufe0e\ufe0f]?|\p{Extended_Pictographic}[\ufe0e\ufe0f]`;

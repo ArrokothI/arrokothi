@@ -66,6 +66,7 @@ test("what nobody could see is made visible", () => {
   assert.equal(exact("to \u202egro.elpmaxe\u202c"), "to ⟨U+202E⟩gro.elpmaxe⟨U+202C⟩");
   assert.equal(exact("a\u200b\ufeffb\r\n\u2028"), "a⟨U+200B⟩⟨U+FEFF⟩b⟨U+000D⟩\n⟨U+2028⟩");
   assert.equal(exact("a\u200d\u200db\u3164"), "a⟨U+200D⟩⟨U+200D⟩b⟨U+3164⟩");
+  assert.equal(exact("a\u2800b\u{16fe4}\u{1d159}"), "a⟨U+2800⟩b⟨U+16FE4⟩⟨U+1D159⟩"); // blanks that Unicode counts as signs
   assert.equal(exact("ok\u{e0068}\u{e0069}"), "ok⟨U+E0068⟩⟨U+E0069⟩");
   assert.equal(exact("a\ufe0f\u{e0101}"), "a⟨U+FE0F⟩⟨U+E0101⟩");
   // What belongs into an emoji or between joined letters is hidden anywhere else (found by Gemini).
