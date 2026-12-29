@@ -12,7 +12,7 @@ This page states the exact decisions behind [chapter 6, The team follows along](
 | Output obligation | The Kernel's duty to make accepted Emissions and results available for authorized observation and replay, for as long as retention promises ([chapter 6](../06-the-team-follows-along.md)). |
 | Output observation | An authorized read of an Execution's accepted output. |
 | Subscription | An observer's standing request to read an Execution's output ([chapter 6](../06-the-team-follows-along.md)). |
-| Output cursor | An Execution and an output [view](../15-what-the-model-sees.md), with a position in it ([chapter 6](../06-the-team-follows-along.md)). |
+| Output cursor | A position in one Execution's output, within the part that this observer may read ([chapter 6](../06-the-team-follows-along.md)). |
 | Routing obligation | An accepted duty to deliver a fact to a destination later, such as a child's result to its owner. It is a promise on the source side, not acceptance at the destination ([routing a child's result](children.md#routing-a-childs-result)). |
 | Output-to-input bridge | Application code that reads one Execution's output and sends input to another Execution. |
 | Channel adapter | The adapter that sends accepted output to a person or an outside service. |
@@ -54,7 +54,7 @@ The rules that follow from it:
 1. **Authorize the read now.** The Kernel authorizes the first read, every reconnect and every later disclosure, under the stated freshness contract.
    - A cursor is a position, never an authority. A reconnecting reader is authorized afresh, not on the strength of its cursor.
    - An old connection or cursor cannot keep access that was revoked.
-2. **Check the view.** If the view changed so that the old position cannot be resumed safely, the Kernel explicitly rebinds the cursor or refuses. It never returns a quietly filtered stream that looks continuous.
+2. **Check what the observer may read.** Some may read only a part of the output, and that part can change. If it changed so that the old position cannot be resumed safely, the Kernel explicitly rebinds the cursor or refuses. It never returns a quietly filtered stream that looks continuous.
 3. **Check retention.** A position that has aged past the retention period gets an explicit gap or expired-cursor answer. It never gets an empty stream that looks successful ([retaining output](#retaining-output)).
 4. **Return retained accepted output in order** from that position.
 
@@ -67,7 +67,7 @@ The rules that follow from it:
 - Completion exposes the result and the final output position, so observers can drain unread Emissions.
 - No order across Executions is promised.
 - Stable output IDs and each Execution's replay positions survive a process restart ([W12](../../plan/withdrawn.md#w12)).
-- Filtered views must not expose hidden content. Neither may a lookup of a stored answer ([answering a repeated request](requests.md#answering-a-repeated-request) bounds what a caller may learn).
+- An answer that covers only a part of the output must not reveal what the rest contains. Neither may a lookup of a stored answer ([answering a repeated request](requests.md#answering-a-repeated-request) bounds what a caller may learn).
 - The Kernel stores output and answers authorized reads. The application's output layer owns connections, the interface, transport and where consumer cursors are stored.
 - Bounded reads plus notifications suffice. No durable per-subscriber Kernel actor, mailbox or general publish-and-subscribe broker is required.
 
@@ -76,7 +76,7 @@ The rules that follow from it:
 | Situation | Answer |
 | --- | --- |
 | The team dashboard subscribes to week 37 | It shows draft 1, then drafts 2 and 3 as their Outcomes are accepted |
-| On Wednesday, the finance lead's view starts from the beginning | It replays drafts 1, 2 and 3, while they are retained |
+| On Wednesday, the finance lead reads from the beginning | It replays drafts 1, 2 and 3, while they are retained |
 | A reader whose access was revoked reconnects with its old cursor | Refused. The cursor carries no authority |
 | A reader resumes from a position the retention period has passed | An explicit expired-cursor or gap answer, never an empty success |
 
@@ -159,7 +159,7 @@ A channel adapter sends accepted output to a person or an outside service. That 
 | Provisional output | May be shown, labeled as not accepted; certifies nothing; never spliced into accepted output |
 | A first read, reconnect or later disclosure | Authorized afresh each time |
 | A cursor from a reader whose access was revoked | Grants nothing |
-| The view changed so the old position cannot resume safely | Explicit rebind or refusal |
+| What the observer may read changed, so the old position cannot resume safely | Explicit rebind or refusal |
 | A position past retention | Explicit gap or expired cursor, never an empty success |
 | A resumed read | Retained accepted output in order; repeats possible; deduplicate by output ID |
 | Completion | Exposes the result and the final output position |
