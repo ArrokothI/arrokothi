@@ -14,6 +14,8 @@ import socket
 import sys
 import tempfile
 import time
+import uuid
+from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -27,7 +29,7 @@ from arrokothi import serve
 from arrokothi.agents.scripted import ScriptedLeadAgent
 from arrokothi.kernel import inspection, recovery, requests
 from arrokothi.kernel.store import pool
-from arrokothi.lab import Lab
+from arrokothi.lab import OWNER, Lab
 from arrokothi.service.door import key_in
 from arrokothi.values import canonical
 
@@ -478,6 +480,94 @@ async def test_a_request_is_refused_and_never_repaired(b: Bench) -> None:
         for approve in ("true", 1, None):
             await web.ask("approval.decide", 422, request_key="k", action_id="a", request_hash="h", approve=approve)
         assert await b.db.fetchval("select (select count(*) from execution) + (select count(*) from request)") == 0
+
+
+# 2**31 does not fit into a column of 4 bytes, and 2**63 not into one of 8. Postgres has no U+0000.
+ODD: list[Any] = [
+    None, True, 0, -1, 2**31, -(2**31) - 1, 2**49, 2**63, 0.5, "", "x" * 201, "\ud800", "a\0b", [], ["a\0b"],
+    {"a\0b": 1},
+]  # fmt: skip
+
+
+def oddly(usual: Any) -> Iterator[Any]:
+    """The same content again and again, each time with something odd in another place."""
+    for place, value in usual.items() if isinstance(usual, dict) else enumerate(usual):
+        for new in [*ODD, *(oddly(value) if isinstance(value, dict | list) else ())]:
+            changed = usual.copy()
+            changed[place] = new
+            yield changed
+
+
+@case
+async def test_odd_requests_never_break_the_service(b: Bench) -> None:
+    """An internal error says that nobody knows whether something happened. So whatever is wrong with a request, the
+    answer to it is a plain no."""
+    async with serving(b) as web:
+        key, seen = {"request_key": "k"}, {"execution_id": await web.new()}
+        await b.answer(effects=[b.email()], emissions=noted("Zoë"))
+        [lead] = (await web.ask("execution.list"))["executions"]
+        [email] = (await web.ask("approval.list"))["approvals"]
+        about = {"blueprint": (await web.ask("blueprint.create", **key, name="Leads"))["blueprint"]}
+        hash = {"hash": (await web.ask("blueprint.set_instructions", **about, text="You help."))["hash"]}
+        await web.ask("blueprint.publish", **about, **hash)
+        limits = {"patience_seconds": 9, "an_hour": 9, "a_day_usd": "1.00", "hard_stop_usd": "2.00"}
+        site = {"sites": ["https://www.example.com"], "message": "Call us."} | limits
+        site["key"] = (await web.ask("deploy.embed", **key, **about, version=1, **site))["key"]
+        use = {"tool": "send_email", "version": b.operation["version"], "fixed": {"to": "a@example.test"}, "at_most": 2}
+        detail = {"name": "Name", "type": "text", "required": True, "hint": "?"}
+        usual: dict[str, dict[str, Any]] = {
+            "execution.create": key | {"blueprint": b.definition, "payload": {"text": LEAD}, "kind": "message"},
+            "execution.send_input": key | seen | {"payload": {"text": LEAD}, "kind": "message"},
+            "execution.inspect": seen,
+            "execution.stream": seen | {"after": 0},
+            "execution.list": {
+                "blueprint": b.definition, "state": "WAITING", "before": "2026-12-29T12:00:00Z", "unknown": False,
+                "held": False, "undelivered": False, "limit": 9,
+            },
+            "execution.set_aside": key | seen | {"fields": lead["fields"]["position"]},
+            "approval.list": {},
+            "approval.decide": key
+            | {"action_id": email["request"]["action_id"], "request_hash": email["request_hash"], "approve": True},
+            "effect.resolve_unknown": key
+            | {"action_id": str(uuid.uuid4()), "answer": "it happened", "looked_at": "The mailbox"},
+            "workspace.inspect": {},
+            "blueprint.create": key | {"name": "Leads"},
+            "blueprint.list": {"archived": True},
+            "blueprint.open": about,
+            "blueprint.rename": about | {"name": "Leads", "replaces": "Leads"},
+            "blueprint.set_instructions": about | {"text": "You help.", "replaces": "You help."},
+            "blueprint.set_opening": about | {"greeting": "Hello", "questions": ["Why?"], "replaces": None},
+            "blueprint.set_model": about | {"model": "claude-opus-5-6", "max_tokens": 2000, "effort": "low"},
+            "blueprint.set_spending_cap": about | {"usd": "1.00", "replaces": None},
+            "blueprint.set_fields": about | {"fields": [detail], "replaces": None},
+            "blueprint.add_tool": about | use | {"approver": OWNER, "label": "Your request", "replaces": None},
+            "blueprint.remove_tool": about | {"tool": "send_email", "replaces": None},
+            "blueprint.validate": about,
+            "blueprint.card": about | {"version": 1, "compared_with": 1},
+            "blueprint.publish": about | hash,
+            "blueprint.versions": about | {"before": 1, "after": 1},
+            "wizard.from_description": key | about | {"text": "We repair bicycles."},
+            "test.chat": key | about | hash | {"text": "Hello"},
+            "deploy.embed": key | about | {"version": 1} | site,
+            "deploy.list": {},
+            "blueprint.archive": about | {"archived": False},
+            "execution.cancel": key | seen | {"reason": "Enough."},
+            "deploy.end": {"key": site["key"]},
+        }  # fmt: skip
+        paths = (await web.client.get("/openapi.json")).json()["paths"]
+        assert {f"/v1/{name}" for name in usual} == set(paths)
+        few = asyncio.Semaphore(8)
+
+        async def answered(name: str, body: dict[str, Any]) -> int:
+            fresh = {"request_key": uuid.uuid4().hex} if body.get("request_key") == "k" else {}
+            sent = {"content": json.dumps(body | fresh), "headers": {"content-type": "application/json"}}
+            async with few, web.client.stream("POST", f"/v1/{name}", **sent) as reply:  # one of them does not end
+                assert reply.status_code < 500, (name, body)
+                return reply.status_code
+
+        for name, body in usual.items():
+            assert await answered(name, body) != 422, name  # so what is refused below is what is odd in it
+            await asyncio.gather(*(answered(name, each) for each in oddly(body)))
 
 
 @case

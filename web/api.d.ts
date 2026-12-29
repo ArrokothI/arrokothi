@@ -1141,9 +1141,9 @@ export interface components {
             request_key: string;
             /**
              * Version
-             * @description Which new conversations start with from now on. Open ones keep theirs.
+             * @description Which new conversations start with from now on. Open ones keep theirs. A new key needs one.
              */
-            version: number;
+            version?: number | null;
             /**
              * Key
              * @description Of a website that shows this agent already. Then this changes what is named here, and nothing else. Without it, this makes a new key.

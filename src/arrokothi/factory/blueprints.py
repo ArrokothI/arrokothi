@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from importlib.resources import files
 from typing import Any
 
+from ..agents import MAX_TEXT
 from ..agents import fields as details
 from ..agents.estimate import FEW, messages, one_message
 from ..errors import Refused
@@ -31,8 +32,7 @@ from . import card, program
 
 NOBODY = "nobody"  # in the place of an approver: the agent may act without asking
 ANYTHING: Any = object()  # in the place of `replaces`: this change wins, whatever stands there
-MAX_NAME, MAX_TEXT = 100, 50_000
-MAX_GREETING, MAX_QUESTIONS, MAX_QUESTION = 500, 4, 100
+MAX_NAME, MAX_GREETING, MAX_QUESTIONS, MAX_QUESTION = 100, 500, 4, 100
 
 
 @dataclass(frozen=True)
@@ -146,7 +146,8 @@ class Factory:
         )  # fmt: skip
 
     async def _this_version(self, blueprint: uuid.UUID, number: int) -> Row:
-        if (row := await self._version(blueprint, number)) is None:
+        row = await self._version(blueprint, number) if 0 < number < 2**31 else None  # or else Postgres has no answer
+        if row is None:
             raise Refused("not_found", f"there is no version {number}")
         return row
 
@@ -325,14 +326,14 @@ class Factory:
         if version is None:
             draft = json.loads(row["draft"])
             content, last = program.content(draft), await self._version(row["id"])
-            number = last["number"] if last else 0
+            earlier = last["number"] if last else 0
         else:
             this = await self._this_version(row["id"], version)
-            draft, content, number = json.loads(this["draft"]), json.loads(this["content"]), version - 1
+            draft, content, earlier = json.loads(this["draft"]), json.loads(this["content"]), version - 1
         shown = await self._lines(content)
         other = {"compared_with": None, "new": [], "gone": [], "changed": []}
-        if compared_with or number:
-            old = await self._this_version(row["id"], compared_with or number)
+        if compared_with is not None or earlier:
+            old = await self._this_version(row["id"], earlier if compared_with is None else compared_with)
             before = json.loads(old["content"])
             other = card.compare(await self._lines(before), shown) | {
                 "compared_with": old["number"],

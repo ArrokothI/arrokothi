@@ -56,6 +56,13 @@ async def test_a_published_agent_answers_on_a_website(b: Bench):
         assert versions[first.execution] == versions[between.execution] == site["definition"]
         assert versions[second.execution] == shown["definition"] != site["definition"]
 
+        # Who changes only the message does not have to name a version, and so cannot bring an older one back.
+        about = {"blueprint": made, "key": site["key"]}
+        shown = await owner.ask("deploy.embed", request_key="m", **about, message="Come by.")
+        assert (shown["version"], shown["message"], shown["sites"]) == (2, "Come by.", [HERE])
+        no = await owner.ask("deploy.embed", 422, request_key="n", blueprint=made, sites=[HERE], message=CALL)
+        assert "version" in no["why"]  # a new website has none yet
+
         [listed] = (await owner.ask("deploy.list"))["websites"]
         assert listed == shown | {"conversations": 3} and listed["ended_at"] is None
         await owner.ask("blueprint.rename", blueprint=made, name="Callers")
@@ -111,11 +118,18 @@ async def test_what_a_website_may_do_is_checked_and_what_is_left_out_stays(b: Be
     site = await deploy.embed(f, "r", made, one, **good, **more)
     changed = await deploy.embed(f, "s", made, one, key=site["key"], sites=[HERE, ELSEWHERE], an_hour=6)
     assert changed == site | {"sites": [HERE, ELSEWHERE], "an_hour": 6}
+    assert await deploy.embed(f, "u", made, key=site["key"]) == changed  # nothing was named, so all of it stays
+    changed = await deploy.embed(f, "v", made, key=site["key"], patience=25)
+    assert changed == site | {"sites": [HERE, ELSEWHERE], "an_hour": 6, "patience_seconds": 25}
+    async with refused("conflict"):  # a request without a version is another one than the same with it
+        await deploy.embed(f, "v", made, one, key=site["key"], patience=25)
+    assert await deploy.embed(f, "v", made, key=site["key"], patience=25) == changed
     async with refused("invalid", "hard stop"):
         await deploy.embed(f, "t", made, one, key=site["key"], a_day="0.70")
     for key, blueprint in ((site["key"], other), ("x" * 22, made)):  # a key belongs to one agent
-        async with refused("not_found", "no website with this key"):
-            await deploy.embed(f, "t", blueprint, 1, key=key)
+        for version in (1, None):
+            async with refused("not_found", "no website with this key"):
+                await deploy.embed(f, "t", blueprint, version, key=key)
     async with refused("not_found"):
         await deploy.end(f, "x" * 22)
     assert await deploy.listed(f) == [changed]

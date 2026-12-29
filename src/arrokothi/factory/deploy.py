@@ -20,7 +20,7 @@ from .blueprints import Factory
 
 
 async def embed(
-    work: Factory, request_key: str, blueprint: str, version: int, *, key: str | None = None,
+    work: Factory, request_key: str, blueprint: str, version: int | None = None, *, key: str | None = None,
     sites: Sequence[str] | None = None, message: str | None = None, patience: int | None = None,
     an_hour: int | None = None, a_day: str | None = None, hard_stop: str | None = None,
 ) -> dict[str, Any]:  # fmt: skip
@@ -29,14 +29,16 @@ async def embed(
     Without a `key`, this makes one. With it, what that key shows and allows is changed, except for what is left out.
     A repeat under the same request key changes nothing, and returns the website as it is now.
     """
-    shows = await work.version(blueprint, version)
+    if version is None and key is None:
+        raise Refused("invalid", "name the version that the websites show")
     chosen = {
+        "definition": None if version is None else (await work.version(blueprint, version))["definition"],
         "sites": None if sites is None else tuple(sites), "message": message, "patience": patience, "an_hour": an_hour,
         "day_cap": None if a_day is None else cents(a_day),
         "hard_stop": None if hard_stop is None else cents(hard_stop),
     }  # fmt: skip
     chosen = {name: value for name, value in chosen.items() if value is not None}
-    asked = {**chosen, "sites": sites and list(sites), "definition": shows["definition"], "key": key}
+    asked = {**chosen, "sites": sites and list(sites), "key": key}
     target, answer = f"embed:{work.scope}", {"key": key or websites.new_key()}
     check_key(request_key)
     async with work.db.transaction():
@@ -47,7 +49,7 @@ async def embed(
         elif key is not None:
             if [each["blueprint"] for each in await listed(work, key)] != [blueprint]:
                 raise Refused("not_found", "this agent has no website with this key")
-            await websites.change(work.db, key, definition=shows["definition"], **chosen)
+            await websites.change(work.db, key, **chosen)
         else:
             day = chosen.get("day_cap", cents(work.defaults.a_day_usd))
             begin = {
@@ -55,8 +57,7 @@ async def embed(
                 "an_hour": work.defaults.an_hour, "a_minute": work.defaults.a_minute,
                 "day_cap": day, "hard_stop": 2 * day,
             }  # fmt: skip
-            here = {"key": answer["key"], "scope": work.scope, "definition": shows["definition"]}
-            await websites.add(work.db, **here, **{**begin, **chosen})
+            await websites.add(work.db, key=answer["key"], scope=work.scope, **{**begin, **chosen})
     assert answer is not None
     return (await listed(work, answer["key"]))[0]
 

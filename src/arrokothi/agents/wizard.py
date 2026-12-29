@@ -14,7 +14,8 @@ from pydantic_ai.models import Model
 
 from ..errors import Refused
 from ..kernel.exchange import Activation
-from . import fields
+from ..unseen import only_seen
+from . import MAX_TEXT, fields
 from .calls import NoForm, Patient, fill_in
 
 # Tried with ten made-up businesses in three languages. Small models are sensitive to these words, so try every change.
@@ -102,17 +103,26 @@ def _object(properties: dict[str, Any]) -> dict[str, Any]:
 
 
 def _checked(form: dict[str, Any]) -> dict[str, Any]:
-    """Without spaces at the ends and empty hints. Refused if the draft could not have it."""
-    about = form["about"].strip()
-    if not about:
+    """Without what is empty, and without what a person would not see before they agree to it. Refused if the draft
+    could not have it."""
+    form = _tidy(form)
+    if not (about := form.get("about")):
         raise Refused("invalid", "it says nothing about the business")
-    found = [{name: _trim(value) for name, value in field.items() if value != ""} for field in form["fields"]]
-    fields.check(found)
-    return form | {"about": about, "fields": found}
+    if len(about) > MAX_TEXT:
+        raise Refused("invalid", f'"about" has at most {MAX_TEXT} characters')
+    fields.check(form["fields"])
+    return form
 
 
-def _trim(value: Any) -> Any:
-    return value.strip() if isinstance(value, str) else value
+def _tidy(value: Any) -> Any:
+    match value:
+        case str():
+            return only_seen(value).strip()
+        case list():
+            return [each for each in map(_tidy, value) if each != ""]
+        case dict():
+            return {name: each for name, old in value.items() if (each := _tidy(old)) != ""}
+    return value
 
 
 def _calls(asked: dict[str, Any], form: dict[str, Any]) -> list[dict[str, Any]]:

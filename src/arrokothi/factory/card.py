@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ..kernel.consent import ACTS, READS, STAYS, VISITOR, kind
+from ..unseen import written_out
 
 _OFTEN = {1: "once", 2: "twice"}
 # A tool that does not act outside says so on its line. That it does no more than that is its developer's part.
@@ -24,8 +25,7 @@ def _and(names: Sequence[str]) -> str:
 def _quoted(value: Any) -> str:
     """A value that somebody chose, in quotation marks, so that it cannot pass for words of the card. Characters that
     nobody can see, such as one that turns the text around, are written out."""
-    text = json.dumps(value, ensure_ascii=False)
-    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode() for c in text)
+    return written_out(json.dumps(value, ensure_ascii=False))
 
 
 def _action(use: Mapping[str, Any], contract: Mapping[str, Any]) -> str:

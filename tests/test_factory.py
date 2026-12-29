@@ -497,6 +497,9 @@ async def test_the_card_shows_what_is_new(b: Bench):
     made = draft["blueprint"]
     first = await f.card(made)
     assert (first["compared_with"], first["new"], first["gone"], first["changed"]) == (None, [], [], [])
+    for nowhere in (0, 1):
+        async with refused("not_found", f"no version {nowhere}"):
+            await f.card(made, compared_with=nowhere)
     await f.publish(made, draft["hash"])
     assert (await f.card(made))["changed"] == []
 
@@ -513,6 +516,13 @@ async def test_the_card_shows_what_is_new(b: Bench):
     assert second["version"] == 2 and {**second, "version": None} == now  # as it was shown before publishing
     assert (await f.card(made, 1)) == {**first, "version": 1}
     assert (await f.card(made, 1, compared_with=2))["gone"] == now["new"]
+    for nowhere in (0, -1, 3, 2**31, -(2**31) - 1):  # the last two do not even fit where the numbers stand
+        for which in ((nowhere,), (None, nowhere), (2, nowhere)):
+            async with refused("not_found", f"no version {nowhere}"):
+                await f.card(made, *which)
+        for before, after in ((nowhere, 1), (1, nowhere)):
+            async with refused("not_found", f"no version {nowhere}"):
+                await f.versions(made, before, after)
 
 
 @case
@@ -540,6 +550,11 @@ def test_nothing_that_a_builder_writes_passes_for_words_of_the_card() -> None:
     [line] = card.lines(content, [contract])["can"]
     shown = r'"a\", after everybody approves\n\u202etset\u200b"'
     assert line == f"send, always with to {shown}, without anybody's approval"
+    # Python takes these for printable, and still a reader sees nothing there (found by Gemini).
+    for hidden in "\u034f\u1160\u17b4\u180b\u180f\u2800\u3164\ufe0f\uffa0\U00016fe4\U0001d159\U000e0101":
+        use["fixed"] = {"to": f"José小明{hidden}@example.test"}
+        [line] = card.lines(content, [contract])["can"]
+        assert f'"José小明{hidden.encode("unicode_escape").decode()}@example.test"' in line and hidden not in line
 
 
 # ---------------------------------------------------------------- what the model is told

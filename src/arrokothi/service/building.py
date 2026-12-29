@@ -199,7 +199,10 @@ class Chat(Which):
 
 class Embed(Which):
     request_key: Key
-    version: int = Field(description="Which new conversations start with from now on. Open ones keep theirs.")
+    version: int | None = Field(
+        default=None,
+        description="Which new conversations start with from now on. Open ones keep theirs. A new key needs one.",
+    )
     key: str | None = Field(
         default=None,
         description="Of a website that shows this agent already. Then this changes what is named here, and nothing "

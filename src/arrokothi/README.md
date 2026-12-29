@@ -127,7 +127,7 @@ The page decides nothing itself. It calls the factory's [functions](../../docs/a
 3. `blueprint.validate` says what stops the draft from running. `blueprint.card` says in plain words what the agent may do, and what is different from the version before. Nobody writes these lines. They are made from the limits that the Kernel and the gateway enforce.
 4. `test.chat` begins a **preview**: a conversation in which every action is only simulated. Go on with `execution.send_input`, look with `execution.inspect`, and say yes or no with `approval.decide`, also in the visitor's place. The model is real, so a preview costs what a conversation costs.
 5. `blueprint.publish` freezes the draft as a **version**. `execution.create` runs it. Before that, only previews can.
-6. `deploy.embed` lets websites show a version, and with the `key` of a website it changes what that one shows and allows. `deploy.list` says what each website spent today, and `deploy.end` stops one for good.
+6. `deploy.embed` lets websites show a version. With the `key` of a website it changes only what you name, such as the version or one limit, and the rest stays. `deploy.list` says what each website spent today, and `deploy.end` stops one for good.
 7. `blueprint.archive` takes an agent out of `blueprint.list`, or brings it back. No website can show an archived agent, and an agent that a website shows cannot be archived.
 
 Each answer about a draft has a `hash` of what the agent would be now. A preview and a publish name the hash that you saw. If somebody has changed the draft since, both refuse. So what you tried is what gets published. If a version has exactly this content already, for example because your first try got through, the refusal says which one.
@@ -211,6 +211,7 @@ After a change of a web service, `npm run types` makes the pages' types again. `
 | [service/visitors.py](service/visitors.py) | The visitors' entry: four functions, a website's key, a visitor's token, limits |
 | [websites.py](websites.py), [websites.sql](websites.sql) | The publishable keys, and the tokens made with them |
 | [embed.py](embed.py) | The commands of `arrokothi website`, and what the limits cover |
+| [unseen.py](unseen.py) | Characters that a reader does not see. The card writes them out, and the wizard proposes none |
 | [service/page/](service/page/) | The owner's page and the chat window as the browser gets them, built from [web/](../../web/) |
 | [service/files.py](service/files.py) | Which of these files each web service has |
 | [serve.py](serve.py) | Worker, web service and test email service in one process |
