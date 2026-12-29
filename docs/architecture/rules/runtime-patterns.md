@@ -106,11 +106,13 @@ These are rules for the factory's own code ([decision of 2026-12-26](../../plan/
 Usually an action passes the fields on, such as an email to the business or a new ticket at the help desk. Then a person does something about them. Two things can go wrong: the action never happens, or the fields change after it.
 
 - When all required fields are known, and the model has asked for no action that would pass them on, the loop reminds it once. The reminder asks for nothing itself.
-- The people who look after the conversations can list those that somebody still has to see to ([decision of 2026-12-28](../../plan/roadmap.md#what-version-1-promises)). A conversation is on this list while both are true:
-  - **Its newest fields were not passed on.** They were passed on if an action that [acts outside](effects.md#what-an-operation-touches) is known to have happened, and the agent proposed it in the Outcome that saved these fields, or in a later one. This comes from the Kernel's record, never from the model.
-  - **Nobody has said that they have seen to these fields.** Whoever says so names the fields they saw. If the agent has saved newer ones since, the Kernel refuses, so that nobody ticks off what they have not seen. The conversation itself goes on.
-- So a conversation comes back to the list when the visitor corrects something after the email. Now and then such a change does not matter, and somebody looks for nothing. Without it, the business could call a wrong number.
-- Saying no to an email does not hide what somebody wrote. So a page on which visitors talk to an agent tells them that the business can read the conversation.
+- The people who look after the conversations have a list of those that still need somebody ([decision of 2026-12-28](../../plan/roadmap.md#what-version-1-promises)). A conversation is on this list as long as both are true:
+  - **No action has passed its newest fields on.** An action has done so if it [acts outside](effects.md#what-an-operation-touches), is known to have happened, and was proposed in the Outcome that saved these fields, or in a later one. This comes from the Kernel's record, never from the model.
+  - **No person has marked its newest fields as done.** Whoever has dealt with the fields, for example by calling the visitor, can mark them as done ([`execution.set_aside`](catalog.md#execution-layer-level-2)). That takes the conversation off the list.
+- A person can mark only the fields that they saw. Suppose the owner sees a phone number on the list and calls it. Meanwhile the visitor corrects the number, and the agent saves the new one. When the owner then marks the old number as done, the Kernel refuses the mark. The conversation stays on the list, with the new number. Without this check, it would leave the list although nobody had seen the new number.
+- The list is only for the people who look after the conversations. Whether a conversation is on it changes nothing for the visitor and the agent. They can go on talking.
+- When the fields change after an email, or after somebody marked them as done, the conversation comes back to the list. Sometimes the change is small, such as a corrected spelling, and somebody looks at it for no reason. That is better than calling a wrong number.
+- When the visitor says no to an email, the email is not sent. But the fields and the conversation are saved, and the business can read them. So a page on which visitors talk to an agent tells them that the business can read the conversation.
 
 ## Rules for what the work keeps
 
@@ -155,7 +157,7 @@ Usually an action passes the fields on, such as an email to the business or a ne
 | The model provider refuses a call for a reason a person can fix | A factory-run program goes on repeating it at its longest pause, and the deployment shows the reason to its operators |
 | A model call would fail every time, or its error is unclear | A factory-run program ends as `FAILED`, with the reason |
 | A model's answer arrives garbled | A factory-run program repeats the call, at most three times in a row, and then ends as `FAILED`, with the reason |
-| An agent collects a phone number, and no email about it goes out | The number is saved as output, and the conversation stays on the list until somebody has seen to it |
+| An agent collects a phone number, and no email about it goes out | The number is saved as output, and the conversation stays on the list until an action passes the number on, or a person marks it as done |
 | The visitor corrects the number after the email went out | The conversation is on the list, unless a later email passed the new number on |
 | No answer comes to a visitor's message | After a while, the widget shows a message the builder wrote, and goes on waiting |
 | A shortened, missing or inferred item in a context | Shown as shortened, unavailable or inferred |
