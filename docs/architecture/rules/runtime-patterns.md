@@ -2,6 +2,8 @@
 
 This page states the rules behind [chapter 14, Inside a Runtime](../14-inside-a-runtime.md), and [chapter 15, What the model sees and remembers](../15-what-the-model-sees.md). The [Kernel](../01-starting-a-report.md) requires none of the patterns those chapters describe. A [Runtime](../02-who-writes-the-report.md) that uses one keeps the rules here, because the book's guarantees depend on them. How else to build a Runtime is left to its author and its framework ([W15](../../plan/withdrawn.md#w15)).
 
+The Kernel does not see what happens inside a Runtime, so it cannot stop a Runtime that breaks one of these rules there. In a [factory-run program](effects.md#terms), the factory's own code keeps them. In any other Runtime, that is up to its developer.
+
 ## Terms
 
 | Term | Meaning |
@@ -91,11 +93,18 @@ These are rules for the factory's own code ([decision of 2026-12-24](../../plan/
 
 ## Rules for the fields an agent collects
 
-These are rules for the factory's own code ([decision of 2026-12-26](../../plan/roadmap.md#what-version-1-promises)). A blueprint can declare fields to collect, such as a visitor's name and phone number. For the business they are the result of the conversation. An email about them is only one way to pass them on.
+These are rules for the factory's own code ([decision of 2026-12-26](../../plan/roadmap.md#what-version-1-promises)). Some agents collect details that somebody else uses later, and it is known beforehand which details. A business that calls back needs a name and a phone number. A help desk needs the program's version and the error message. The blueprint of such an agent declares these as fields, like the lines of a questionnaire. An agent that collects nothing for somebody else needs no fields, and then nothing in this section applies to it.
 
-- The agent loop saves the fields as [accepted output](output.md#accepting-output), whenever they change. Saving them does not wait for an action, and does not depend on what becomes of one. They stay when the email is never requested, is refused or fails.
+### Saving the fields
+
+- The agent loop saves the fields as [accepted output](output.md#accepting-output), whenever they change. Saving them does not wait for an action, and does not depend on what becomes of one. They stay when an email about them is never requested, is refused or fails.
 - The model does not decide whether to save. A model can promise a call back and then forget to request the email. So the loop asks it for the fields known so far each time it answers a message.
 - The fields say what the model understood. It can miss a value or get it wrong. What the person really wrote stays in the conversation, next to them.
+
+### When somebody follows up
+
+Usually an action passes the fields on, such as an email to the business or a new ticket at the help desk. Then a person does something about them. Two things can go wrong: the action never happens, or the fields change after it.
+
 - When all required fields are known, and the model has asked for no action that would pass them on, the loop reminds it once. The reminder asks for nothing itself.
 - The people who look after the conversations can list those that somebody still has to see to ([decision of 2026-12-28](../../plan/roadmap.md#what-version-1-promises)). A conversation is on this list while both are true:
   - **Its newest fields were not passed on.** They were passed on if an action that [acts outside](effects.md#what-an-operation-touches) is known to have happened, and the agent proposed it in the Outcome that saved these fields, or in a later one. This comes from the Kernel's record, never from the model.
@@ -106,6 +115,7 @@ These are rules for the factory's own code ([decision of 2026-12-26](../../plan/
 ## Rules for what the work keeps
 
 - The Kernel offers no store for facts, claims or notes. A note inside progress is kept with that progress, and the Kernel never reads it.
+- A Runtime that is allowed to read old records can use them as context. That does not make the Kernel's records an agent's memory.
 - An [asserted fact](../15-what-the-model-sees.md) has a declared shape. The application or service that holds it owns its validation, its revisions and how long it is kept. A verified value can be asserted directly, without being a claim first.
 - An [inferred claim](../15-what-the-model-sees.md) is kept with its source. Whoever keeps the claim owns that link and its correction. Reading the source needs its own permission.
 - A claim becomes an asserted fact only by an explicit decision of the application. The decision needs three things: validation, the authority to assert the value, and a record of where the value came from.

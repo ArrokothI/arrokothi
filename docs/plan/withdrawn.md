@@ -36,7 +36,7 @@ A withdrawn claim comes back only if a user story needs it, or an imported compo
 ## Process records of the first attempt
 
 **W8. Gates, status ledger and package inventory** (row 60). Support was tracked through the earlier gate list, a status ledger and a private package inventory. Sources: [README.md](https://github.com/ArrokothI/arrokothi/blob/7314009/mental-model/README.md#L85), [evidence.md](https://github.com/ArrokothI/arrokothi/blob/7314009/mental-model/mechanisms/evidence.md#L49).
-*Why:* those records describe the first implementation, archived in [arrokothi-2026](https://github.com/ArrokothI/arrokothi-2026), and cannot establish what the Python implementation does. *Instead:* the [roadmap](roadmap.md) holds version scope.
+*Why:* those records describe the first implementation, archived in [arrokothi-2026](https://github.com/ArrokothI/arrokothi-2026), and cannot establish what the Python implementation does. *Instead:* the [roadmap](roadmap.md) holds version scope. The rules on how to report a move of code as progress went the same way on 2026-12-30: they were about the work on ArrokothI's own code, not about ArrokothI.
 
 ## Simplified by the owner's review (2026-12-19)
 
