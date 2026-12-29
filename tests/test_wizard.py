@@ -26,17 +26,21 @@ pytestmark = pytest.mark.usefixtures("played")
 
 TEXT = "We repair bicycles. A check-up costs 45 euros. Ask what is wrong, and how we can reach them."
 JOB = "You answer the visitors of a bicycle shop. A check-up costs 45 euros."
-BY_HAND = ["Write the greeting 'Hello!' into the form."]
+BY_HAND = ["The greeting: Write 'Hello!'"]
 CANNOT, MISSING = ["It cannot book a repair."], ["When are you open?"]
 REACH = {"name": "Phone or email", "type": "text", "required": True, "hint": "Whatever they prefer"}
+
+
+def hand(part: str, say: str) -> dict[str, str]:
+    return {"part": part, "say": say}
 
 
 def form(**changes: Any) -> httpx2.Response:
     """What the model fills in. A None leaves something out."""
     fields = [{"name": "Name", "type": "text", "required": True, "hint": ""}, REACH]
     filled = {
-        "about": f" {JOB} ", "fields": fields, "tools": ["send_email"], "by_hand": BY_HAND, "cannot": CANNOT,
-        "missing": MISSING,
+        "language": "English", "about": f" {JOB} ", "fields": fields, "tools": ["send_email"],
+        "by_hand": [hand("greeting", "Write 'Hello!'")], "cannot": CANNOT, "missing": MISSING,
     }  # fmt: skip
     whole = {name: value for name, value in (filled | changes).items() if value is not None}
     return answer(say(json.dumps(whole, ensure_ascii=False)))
@@ -44,7 +48,7 @@ def form(**changes: Any) -> httpx2.Response:
 
 def later(**changes: Any) -> httpx2.Response:
     """The same for a draft that has instructions."""
-    filled = {"change": [], "add": [], "fields": [], "by_hand": [], "cannot": [], "missing": []}
+    filled = {"language": "", "change": [], "add": [], "fields": [], "by_hand": [], "cannot": [], "missing": []}
     return answer(say(json.dumps(filled | changes, ensure_ascii=False)))
 
 
@@ -172,10 +176,10 @@ async def test_a_first_version_keeps_what_somebody_has_filled_in(b: Bench):
     words = read_by((await works(b, form())).asked)
     # One fact can stand in several places, so the model reads also what it cannot change.
     for part in [
-        'How the chat begins now:\n- The greeting: "We say \\"Hello!\\""\n- A question to click: "Where are you?"\n'
-        '- A question to click: "And the price?"\n  Its prepared answer: "45."\n\n',
-        'collects this already, so leave it out of "fields":\n- name (not required): or a nickname\n'
-        "- Phone number (required)\n\n",
+        'How the chat begins now:\n- greeting: "We say \\"Hello!\\""\n- question 1: "Where are you?"\n'
+        '- question 2: "And the price?"\n  Its prepared answer: "45."\n\n',
+        'collects this already, so leave it out of "fields":\n- detail 1: name (not required): or a nickname\n'
+        "- detail 2: Phone number (required)\n\n",
     ]:
         assert part in words, words
     calls = (await b.record(run["execution_id"]))["result"]["calls"]
@@ -215,7 +219,11 @@ async def test_a_later_round_changes_only_the_sentences_that_it_names(b: Bench):
         later(
             change=[{"number": number, "to": to} for number, to in changes.items()],
             add=[times, price, "Be kind."], fields=[guests, guests | {"name": "phone NUMBER"}],
-            by_hand=[" The prepared answer still says 45 euros. ", " "], cannot=CANNOT,
+            by_hand=[
+                hand("question 1", " Its answer still says 45 euros. "), hand("greeting", " "),
+                hand("detail 1", "Take it out."), hand("tool send_email", "Let the visitor say yes."),
+            ],
+            cannot=CANNOT,
             missing=["where are you?", *MISSING, "Which makes do you repair?"],
         ),
     )  # fmt: skip
@@ -235,7 +243,11 @@ You are open from 10 to 18."""
     assert second["fields"] == [PHONE, {"name": "Make", "type": "text", "required": False}]
     assert record["result"] == {
         "added": [price, times], "removed": ["A check-up costs 45 euros.", "週一公休。"],
-        "by_hand": ["The prepared answer still says 45 euros."], "cannot": CANNOT,
+        "by_hand": [
+            'The question "多少錢？": Its answer still says 45 euros.', 'The detail "Phone number": Take it out.',
+            "The tool send_email: Let the visitor say yes.",
+        ],
+        "cannot": CANNOT,
         "missing": ["Which makes do you repair?"],  # and not what the owner was asked before
     }  # fmt: skip
 
@@ -246,9 +258,9 @@ You are open from 10 to 18."""
         "The owner was asked this already:\n- Where are you?",
         "What the assistant is told now:\n1. We repair bicycles, e.g. old ones.\n2. Be kind.\n3. A check-up costs",
         "4. Closed on Mondays.\n5. 週一公休。\n6. 請有禮貌。\n7. - Never talk about racing",
-        'How the chat begins now:\n- A question to click: "多少錢？"\n'
+        'How the chat begins now:\n- question 1: "多少錢？"\n'
         '  Its prepared answer, word for word: "A check-up costs 45 euros.\\nAsk us!"\n\n',
-        "What the assistant collects now:\n- Phone number (required)\n\n",
+        "What the assistant collects now:\n- detail 1: Phone number (required)\n\n",
         "The assistant has it already. Before each use, somebody from the business sees exactly",
     ]:
         assert part in words, words
@@ -302,6 +314,20 @@ def test_the_task_explains_every_part_of_the_form():
     for task, about in [(agent.TASK, ""), (agent.AGAIN, ABOUT)]:
         form = agent._shape({"now": {"instructions": about, "fields": []}, "tools": [tool]})["properties"]
         assert [name for name in form if f'- "{name}" ' not in task] == []
+        assert next(iter(form)) == "language"  # what a model writes first, it keeps to
+
+
+def test_the_model_can_only_name_a_part_that_is_there():
+    """Without a prepared answer, a small model made one up, and told the owner to change it."""
+    tools = [{"add": {"tool": name}, "there": name == "send_email"} for name in ("send_email", "book")]
+    opening = {"greeting": "", "questions": ["Where are you?", {"question": "And the price?", "answer": "45."}]}
+    for now, offered, more in [
+        ({"fields": []}, [], []),
+        ({"fields": [PHONE], "opening": opening}, tools,
+         ["question 1", "question 2", "detail 1", "tool send_email", "tool book"]),
+    ]:  # fmt: skip
+        form = agent._shape({"now": now | {"instructions": ABOUT}, "tools": offered})["properties"]
+        assert form["by_hand"]["items"]["properties"]["part"]["enum"] == ["greeting", *more]
 
 
 def test_the_sentences_of_a_text_are_the_text():
@@ -341,8 +367,10 @@ async def test_the_model_gets_another_try_and_then_the_run_says_why(b: Bench):
     made = (await f.create("k", "Bicycle shop"))["blueprint"]
     many = [{"name": f"Detail {i}", "type": "text", "required": True, "hint": ""} for i in range(MOST + 1)]
     chat, unknown = answer(say("What a nice shop!")), form(tools=["send_money"])
+    nowhere = form(by_hand=[hand("question 1", "Its answer still says 45 euros.")])  # the draft has no question
     for key, forms, state in [
         ("wrong twice", [chat, unknown, form()], "COMPLETED"),
+        ("not there", [nowhere, form()], "COMPLETED"),
         ("busy", [error(529, "overloaded_error", "busy"), form(tools=[])], "COMPLETED"),
         ("always wrong", [form(fields=many), form(fields=[REACH, REACH]), form(about=" ")], "FAILED"),
         ("not possible", [error(400, "invalid_request_error", "the prompt is wrong")], "FAILED"),
@@ -370,7 +398,8 @@ async def test_a_proposal_has_nothing_in_it_that_a_person_does_not_see(b: Bench)
     found = {"name": f"Na{hidden}me", "type": "text", "required": True, "hint": f"\u2060{hidden} "}
     whole = form(
         about=f"\u202e{seen}{hidden}\0\r\nThree\u200c.", fields=[found], cannot=[f"\ufe0f{CANNOT[0]}", hidden],
-        missing=[hidden, "When\u3164 are you open?\u2800"], by_hand=[f"{BY_HAND[0]}{hidden}"],
+        missing=[hidden, "When\u3164 are you open?\u2800"],
+        by_hand=[hand("greeting", f"Write 'Hello!'{hidden}"), hand("tool send_email", hidden)],
     )  # fmt: skip
     nameless = form(fields=[found | {"name": hidden}])
     run = await wizard.from_description(f, "w", made, TEXT)

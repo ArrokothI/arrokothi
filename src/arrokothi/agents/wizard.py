@@ -34,14 +34,15 @@ calendar and no stock, takes no payment, and cannot book, order or confirm anyth
 _INVENT_NOTHING = """Never make up anything about the business: no names, prices, times, products or promises."""
 _SECRETS = """- Never make a field for a password, for the number of a bank card or an account, or for the number of a \
 passport or an identity card. If the owner asks for one, say in "cannot" that it is left out."""
-_BY_HAND = """- "by_hand" are short sentences to the owner about what only they can change in the form: the greeting, \
-the questions to click with their prepared answers, each detail and each tool that the assistant has already, where an \
-email goes, who has to say yes, and what the chat may cost. Name one if the owner asks to change it, such as "Take out \
-the detail 'Budget'." Do not tell the assistant instead. Name one too if it contradicts what the owner says now, or \
-what else stands here, such as "The prepared answer to 'What do you charge?' still says 45 euros. Write 50." It is \
+_BY_HAND = """- "by_hand" is for the parts of the form that only the owner can change: the greeting, the questions to \
+click with their prepared answers, the details that the assistant collects already, and the settings of a tool, such \
+as where an email goes and who has to say yes. A part belongs here only if the owner speaks of this very part, or if \
+what stands in it is wrong now. "part" is its name, and "say" tells the owner in a short sentence what to do with it, \
+such as "Take it out." or "It still says Monday. Write Tuesday." Then do not tell the assistant the same. The list is \
 empty if there is nothing like that."""
 
-# Tried with ten made-up businesses in three languages. Small models are sensitive to these words, so try every change.
+# Tried with eleven made-up businesses in three languages. Small models are sensitive to these words, so try every
+# change with one.
 TASK = f"""You turn a business owner's short description into a proposal for a chat assistant on their website. The \
 owner sees your proposal in a form, corrects it and decides. You do not talk with anybody.
 
@@ -66,7 +67,7 @@ business, take it. Take another one only if the description asks for what it doe
 as "It cannot confirm an appointment. You do that." It is empty if there is nothing like that.
 - "missing" are short questions to the owner about facts that visitors will ask for and that nothing here says, such \
 as prices. At most four, the most important first. It is empty if nothing is missing.
-- Write everything in the language of the description."""
+- "language" is the language of the description. Write everything else in it."""
 
 # The same for a draft that has instructions.
 AGAIN = f"""You improve the instructions of a chat assistant on a business owner's website. The owner tells you what \
@@ -94,7 +95,7 @@ cannot confirm an appointment. You do that." It is empty if there is nothing lik
 - "missing" are short questions to the owner about facts that visitors will ask for and that nothing here says, such \
 as prices. At most four, the most important first. Never ask again what the owner was asked already. It is empty if \
 nothing is missing.
-- Write everything in the language of the numbered sentences."""
+- "language" is the language of the numbered sentences. Write everything else in it."""
 
 # Where a sentence ends, with the space after it, which can also indent the next line. Chinese and Japanese have none.
 # After a number, a dot can also mean "third" or begin an item, so there the text goes on.
@@ -134,7 +135,7 @@ class Wizard:
 def _question(asked: dict[str, Any]) -> str:
     now, answers = asked["now"], asked.get("answers", [])
     said = [f"- {each['question']}\n  {each['answer']}" for each in answers if each["answer"]]
-    collects = [_collected(field) for field in now["fields"]]
+    collects = [f"- detail {number}: {_collected(field)}" for number, field in enumerate(now["fields"], 1)]
     sentences = [f"{number}. {each.strip()}" for number, each in enumerate(_sentences(now["instructions"]), 1)]
     parts = [
         ("The owner says:" if sentences else "The description:", [asked["text"]] if asked["text"] else []),
@@ -151,20 +152,31 @@ def _question(asked: dict[str, Any]) -> str:
 
 def _collected(field: dict[str, Any]) -> str:
     hint = f": {field['hint']}" if field.get("hint") else ""
-    return f"- {field['name']} ({'required' if field['required'] else 'not required'}){hint}"
+    return f"{field['name']} ({'required' if field['required'] else 'not required'}){hint}"
 
 
 def _beginning(opening: dict[str, Any]) -> list[str]:
     """What the visitor sees before they write, and what is prepared for the questions that they can click."""
-    lines = [f"- The greeting: {_quoted(opening['greeting'])}"] if opening["greeting"] else []
-    for each in opening["questions"]:
+    lines = [f"- greeting: {_quoted(opening['greeting'])}"] if opening["greeting"] else []
+    for number, each in enumerate(opening["questions"], 1):
         if isinstance(each, str):
-            lines.append(f"- A question to click: {_quoted(each)}")
+            lines.append(f"- question {number}: {_quoted(each)}")
             continue
         exact = ", word for word" if each.get("exact") else ""
-        lines.append(f"- A question to click: {_quoted(each['question'])}")
+        lines.append(f"- question {number}: {_quoted(each['question'])}")
         lines.append(f"  Its prepared answer{exact}: {_quoted(each['answer'])}")
     return lines
+
+
+def _parts(asked: dict[str, Any]) -> dict[str, str]:
+    """The parts of the form that a proposal never changes. A closed list, or a small model names one that is not there.
+    The model reads the short names, and a person the long ones."""
+    now, parts = asked["now"], {"greeting": "The greeting"}
+    for number, each in enumerate(now.get("opening", {}).get("questions", []), 1):
+        parts[f"question {number}"] = f'The question "{each if isinstance(each, str) else each["question"]}"'
+    for number, field in enumerate(now["fields"], 1):
+        parts[f"detail {number}"] = f'The detail "{field["name"]}"'
+    return parts | {f"tool {name}": f"The tool {name}" for name in (tool["add"]["tool"] for tool in asked["tools"])}
 
 
 def _quoted(text: str) -> str:
@@ -201,10 +213,15 @@ def _shape(asked: dict[str, Any]) -> dict[str, Any]:
     }  # fmt: skip
     changes = {"type": "array", "items": _object({"number": {"type": "integer"}, "to": text})}
     form = {
+        "language": text,  # first, and only for the model: before, it once answered an English description in German
         **({"change": changes, "add": texts} if asked["now"]["instructions"] else {"about": text}),
         "fields": {"type": "array", "items": _object(field)},
         **({"tools": {"type": "array", "items": {"type": "string", "enum": names}}} if names else {}),
-        "by_hand": texts, "cannot": texts, "missing": texts,
+        "by_hand": {
+            "type": "array",
+            "items": _object({"part": {"type": "string", "enum": list(_parts(asked))}, "say": text}),
+        },
+        "cannot": texts, "missing": texts,
     }  # fmt: skip
     return _object(form)
 
@@ -268,6 +285,7 @@ def _proposal(asked: dict[str, Any], form: dict[str, Any], about: str) -> dict[s
     if len(about) > MAX_TEXT:
         raise Refused("invalid", f"what the assistant is told has at most {MAX_TEXT} characters")
     now, calls, before = asked["now"], [], {each["question"].casefold() for each in asked.get("answers", [])}
+    parts = _parts(asked)
     known = {field["name"].casefold() for field in now["fields"]}
     more = [field for field in form["fields"] if field.get("name", "").casefold() not in known]
     details = [*now["fields"], *more]
@@ -284,7 +302,7 @@ def _proposal(asked: dict[str, Any], form: dict[str, Any], about: str) -> dict[s
             {"function": f"blueprint.{name}", "arguments": {"blueprint": asked["blueprint"], **arguments}}
             for name, arguments in calls
         ],
-        "by_hand": form["by_hand"],
+        "by_hand": [f"{parts[each['part']]}: {each['say']}" for each in form["by_hand"] if each.get("say")],
         "cannot": form["cannot"],
         "missing": [each for each in form["missing"] if each.casefold() not in before],
     }

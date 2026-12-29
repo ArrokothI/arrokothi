@@ -103,7 +103,7 @@ async function open(t, more = {}, kept = undefined, begin = () => {}) {
           call("set_instructions", { text: about, replaces: instructions }), call("set_fields", { fields: [NAME], replaces: fields }),
           ...(tools.length === 0 ? [email] : []),
         ],
-        by_hand: ["Take out the detail 'Budget'."], cannot: ["It cannot book a repair."], missing: [answers.length === 0 ? "When are you open?" : `Question ${trials.size + 1}?`],
+        by_hand: ['The detail "Budget": Take it out.'], cannot: ["It cannot book a repair."], missing: [answers.length === 0 ? "When are you open?" : `Question ${trials.size + 1}?`],
         ...(instructions && { added: [about], removed: [instructions] }),
       };
       const id = `run-${trials.size + 1}`;
@@ -743,7 +743,7 @@ test("a description becomes a proposal in the form, and only what the person use
   const [about, details, tool] = [ABOUT, DETAILS, "send email"].map(page.part);
   assert.deepEqual([about.querySelector("textarea").value, details.querySelector("input").value, tool.querySelector("input").checked], [JOB, "Name", true]);
   assert.match(about.textContent, /This is a proposal, and not stored yet\./);
-  assert.match(wizard.textContent, /Change this yourself in the form below:Take out the detail 'Budget'\.What the agent will not do:It cannot book a repair\..*nothing says it yet\..*When are you open\?/);
+  assert.match(wizard.textContent, /Change this yourself in the form below:The detail "Budget": Take it out\.What the agent will not do:It cannot book a repair\..*nothing says it yet\..*When are you open\?/);
   const first = wizard.querySelectorAll("p").find((each) => each.textContent.startsWith("First decide about the proposals"));
   assert.deepEqual([go(page).disabled, first.hidden], [true, false]);
   assert.deepEqual([content(page.draft()), page.publish().disabled], [{ ...EMPTY, fields: [], tools: [] }, true]);
@@ -835,7 +835,7 @@ test("the next round reads the answers to the wizard's questions, and nothing is
 
   await describe(page, "Stop asking for the budget.");
   await arrives(page, "run-5", { state: "COMPLETED", result: { ...page.trials.get("run-5").proposal, calls: [], missing: [] } });
-  assert.match(wizard.textContent, /Change this yourself in the form below:Take out the detail 'Budget'\./);
+  assert.match(wizard.textContent, /Change this yourself in the form below:The detail "Budget": Take it out\./);
   assert.doesNotMatch(wizard.textContent, /nothing to change/);
   assert.deepEqual([box(page).value, go(page).disabled], ["Stop asking for the budget.", false]);
 });
