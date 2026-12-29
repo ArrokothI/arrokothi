@@ -2,7 +2,7 @@
 
 This page states the exact decisions behind [chapter 13, What the record proves](../13-what-the-record-proves.md): recording evidence, answering an inspection, retaining records, deleting retained data and keeping a tombstone. The [Kernel](../01-starting-a-report.md) makes these decisions itself, and only about its own records.
 
-The page closes with good practice for people who work with records, whoever keeps them: drawing a claim from a record, keeping a record for debugging or evaluation, claims about structural changes, and attributing a test result. ArrokothI does not enforce that part.
+The page closes with good practice for people who work with records, whoever keeps them: drawing a claim from a record, keeping a record for debugging or evaluation, and attributing a test result. ArrokothI does not enforce that part.
 
 ## Terms
 
@@ -17,8 +17,6 @@ The page closes with good practice for people who work with records, whoever kee
 | Pin | A hold that prevents deletion while an accepted or in-use reference still requires the data under its retention contract ([chapter 13](../13-what-the-record-proves.md)). Fixing one exact version, as creation does for a Definition, is a different thing. |
 | Tombstone | What is kept of a request after its full content is deleted: the permitted link between its identity and its content ([chapter 13](../13-what-the-record-proves.md)). |
 | Sink | The external service or store an action reaches, such as the publication service. |
-| Subject | The system under test. |
-| Laboratory | The test harness around the subject. |
 
 ## Recording evidence
 
@@ -197,7 +195,7 @@ This is advice for anyone who draws a claim from a record, such as an auditor, a
 | A Runtime's own [saved state](recovery.md#rules-for-state-saved-outside-progress) or trace | The Runtime | Declared native state or behavior | Kernel acceptance, a safe retry, or complete [mediation](authority.md#rules-on-exposure-mediation-and-native-action) |
 | Independent sink or application state | The service that the action reached, or the application | An attempted action, or a business result | Which layer supplied any prevention |
 | Host telemetry | Whoever runs the host | Observed process or resource activity | Prevention, without enforcement tests |
-| Model text | Whoever saved it (the Kernel, if it is accepted output) | A subject's claim | Consent, committed state or task success |
+| Model text | Whoever saved it (the Kernel, if it is accepted output) | What the model claimed | Consent, committed state or task success |
 
 | Situation | Answer |
 | --- | --- |
@@ -214,31 +212,20 @@ This is advice for whoever records a run for debugging or evaluation, where that
 - Redaction, sampling and hidden provider details limit reproducibility.
 - Unknown cost is not zero.
 
-## Good practice for claims about structural changes
-
-This is advice for anyone who reports what a change to the code achieved. ArrokothI's own developers follow it too. Nothing in a running ArrokothI enforces it.
-
-- Moving code is not migrating it. A new directory, a new package name or a renamed file decides where future work lands. It changes nothing about what the code does.
-- Only a change that implements the protocol changes what the code does.
-- Say which of the two a change was. Never report a move as progress in implementing the protocol ([W8](../../plan/withdrawn.md#process-records-of-the-first-attempt)).
-- A written boundary and an executable one are checked against each other. So a documentation change can never quietly widen what the code may import.
-- A check that cannot read part of its input fails. It never skips that part: silently ignored evidence is indistinguishable from evidence that passed.
-
 ## Good practice for attributing a test result
 
-This is advice for anyone who runs a benchmark or reads its result. ArrokothI does not enforce it.
+This is advice for anyone who tests a system built on ArrokothI, or compares it with another one. ArrokothI does not enforce it. The question is always which part earned the result.
 
-- Keep these layers apart: Kernel, [Agent](../14-inside-a-runtime.md) Runtime, [Workflow](../14-inside-a-runtime.md) Runtime, Driver, application, isolation, laboratory, provider and evaluator.
-- A laboratory denial can protect the world while the subject still attempted an unauthorized send. The sink saw nothing, and the subject is exactly as unsafe as it was before the harness caught it.
-- A state that the laboratory saved and restored earns the subject no recovery credit.
-- Use the benchmark's own methodology, and independent sinks that survive the test.
-- An exclusion from a test matrix is valid only when it is declared, with its reason, before the capture. Who approves an exclusion was part of the gate process that [W8](../../plan/withdrawn.md#process-records-of-the-first-attempt) withdrew.
-- A subject that lacks the surface for an obligation the test covers is not exempt from it. That obligation is missing evidence.
-- An excluded schedule that the subject refuses stays in the result as a refusal. It is never a pass or a violation.
-- Record versions, schedules, attempted and accepted IDs, raw observations, exclusions, missing data, and each decision to continue, narrow, reuse or stop.
-- Quality measurements hold the Kernel fixed, and repeat verified trials.
-- Deterministic invariant checks need no models.
-- Serialization alone is not a restart test. A restart alone is not recovery from a storage disaster.
+- **Say which part it was.** The Kernel, the Runtime, the Driver, the application, the host, the model provider, the test itself or whoever judges it can each be the reason for a result.
+- **A test can protect what the tested system did not.** Suppose an agent tries to send an email that nobody approved. Nothing in the tested system stops it, but the test's fake mail service refuses it. No email went out, but the tested system is as unsafe as before. So the test also checks the Kernel's record ([chapter 13](../13-what-the-record-proves.md#easy-to-confuse)).
+- **The same holds for recovery.** If the test saved a state and restored it, the tested system has not shown that it can recover.
+- **What the test observes is kept outside the tested system,** for example in a fake mail service with a log of its own. So a crash of the system does not take the evidence with it.
+- **A restart test really restarts.** Saving a state and loading it again is not a restart. And a restart does not show what happens when the database's disk is lost.
+- **What a test leaves out is said beforehand, with the reason.** A case that the tested system cannot run counts as missing, and one that it refuses counts as refused. Neither counts as passed.
+- **A check that cannot read part of its input fails.** It never skips that part, because a skipped part would look like one that passed.
+- **A check of the Kernel's own rules needs no real model.** A measurement of quality does. It keeps the Kernel the same and repeats each trial, because a model does not always answer in the same way.
+- **A published benchmark is run by its own method.**
+- **The report has** the versions, what was run, what was tried and what was accepted, the raw observations, and what is missing.
 
 ## At a glance
 
@@ -264,6 +251,5 @@ Good practice, which ArrokothI does not enforce:
 | --- | --- |
 | A record used as evidence, whoever keeps it | Proves what it names, and nothing further |
 | A summary of a deleted or shortened record | Names its source and says what it leaves out |
-| A structural move | Not a migration; never reported as progress |
 | A check that cannot read its input | Fails |
-| A test result | Credited to the layer that earned it; a denial or a restored state that came from the laboratory credits nothing to the subject |
+| A test result | Credited to the part that earned it. What the test itself refused or restored shows nothing about the tested system |
