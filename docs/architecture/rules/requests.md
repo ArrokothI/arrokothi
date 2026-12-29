@@ -292,7 +292,7 @@ These rules belong to the deployment's model gateway and to the factory's own co
 | A publishable key's spending cap for the day | That day's model calls of every Execution created through the key | New conversations through the key, until the next day. Open ones go on, so a flood of new conversations does not cut off visitors who are already talking |
 | A publishable key's hard stop | The same calls as the key's cap for the day | A call that does not fit in what is left, until the next day |
 
-An Execution created without a publishable key has only the first. For a blueprint, the [blueprint version](#creating-an-execution) sets it ([decision of 2026-12-28](../../plan/roadmap.md#what-version-1-promises)). So a preview has the same cap, and the [card](catalog.md#rules) can show it. The limits for a day belong to the key.
+An Execution created without a publishable key has only the first. For a blueprint, the [blueprint version](#creating-an-execution) sets it ([decision of 2026-12-28](../../plan/roadmap.md#what-version-1-promises)). So a preview has the same cap, and the [card](catalog.md#rules) can show it. For the program of a [recipe](catalog.md#recipes), such as the wizard's, its own Definition sets the cap. The limits for a day belong to the key.
 
 **What the gateway does with each model call, in order.**
 

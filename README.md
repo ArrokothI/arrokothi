@@ -27,7 +27,7 @@ Restarted on 2026-12-15. This repository holds the design and one experiment:
 - [docs/](docs/README.md): the architecture book and its rules, the user stories and the roadmap, research, and the writing style.
 - [spikes/](spikes/2026-12-durability/README.md): throwaway code that tested how an agent's work survives a crash.
 
-The execution layer comes next.
+The execution layer and a first version of the factory are being built on the branch [`planner/execution-layer`](https://github.com/ArrokothI/arrokothi/tree/planner/execution-layer). They are not ready for real visitors yet.
 
 ## History
 

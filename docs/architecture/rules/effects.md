@@ -28,7 +28,7 @@ On this page, an *action* is Kernel-mediated work, unless a sentence calls it na
 | Withdrawal | An explicit control that prevents future admission of a named action. The application applies it, or an Outcome of the Execution that proposed the action ([chapter 12](../12-the-service-may-have-published.md)). |
 | Operator | A person the deployment allows to look after its running work, for example to cancel an Execution, stop further attempts at an action, or report what an action really did. Each of these is a [power](authority.md#terms) of its own. The word has nothing to do with an *operation*. |
 | Compensation | A new authorized action intended to counter an earlier one ([chapter 12](../12-the-service-may-have-published.md)). |
-| Factory-run program | A program that the factory's own code runs from start to end: its agent loop, or its workflow steps. A program that contains a developer's code, even as a script inside a [Skill](../14-inside-a-runtime.md), is not one. |
+| Factory-run program | A program that the factory's own code runs from start to end: its agent loop, its workflow steps, or the program that a [recipe](catalog.md#recipes) starts, such as the wizard's. A program that contains a developer's code, even as a script inside a [Skill](../14-inside-a-runtime.md), is not one. |
 | Fixed argument | An operation argument that the [blueprint](../18-building-a-blueprint.md) sets. The agent fills in only the rest. |
 | Limit on how often | How many actions of one operation one Execution may have at most. The [blueprint](../18-building-a-blueprint.md) sets it, for example two emails in one conversation. An operation without one has no such limit. |
 | Preview | An Execution that tries out a [blueprint draft](../18-building-a-blueprint.md). [Simulating an action in a preview](#simulating-an-action-in-a-preview) states what becomes of its actions. |
@@ -39,11 +39,12 @@ These are rules for the deployment and the factory, not a decision the Kernel ma
 
 - A factory-run program holds no key for an outside service, the model provider's included ([catalog rule 7](catalog.md#rules)).
 - Trusted adapters hold those keys. They make the calls the Kernel admitted.
-- Keys alone would not stop a service that needs none, such as an open web form. What stops it is that a factory-run program can act only by calling its blueprint's tools:
+- Keys alone would not stop a service that needs none, such as an open web form. What stops it is that a factory-run program can act only by calling the tools declared for it:
   - the agent loop offers the model only the tools the blueprint declares, a workflow step calls only those, and each is a declared operation;
   - the agent loop may offer the model one control besides them: taking back an action that has not been admitted yet. It becomes a [withdrawal](#withdrawing-an-action) in the Outcome, and sends nothing;
+  - the program of a recipe has no blueprint, and can use only the tools that its own Definition declares. The wizard's declares none;
   - the model calls the execution layer makes turn on none of the model provider's own tools, such as web search or code execution.
-- So a factory-run program acts outside only through the operations its blueprint declares.
+- So a factory-run program acts outside only through the operations that its blueprint, or its own Definition, declares.
 - A trusted adapter sends the exact request that admission recorded.
 - A factory-run program's model calls go through a gateway in the execution layer, which holds the model provider's key and meters the calls. They are the Runtime's own work, never Effects, and the Kernel never sees them. [Rules for spending caps](requests.md#rules-for-spending-caps) state what each call is charged against, and what happens when it does not fit.
 - None of this covers any other program, such as a Runtime written by hand. One that holds network access can still act without asking. [Rules on exposure, mediation and native action](authority.md#rules-on-exposure-mediation-and-native-action) state what can and cannot stop that.
