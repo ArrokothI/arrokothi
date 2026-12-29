@@ -112,6 +112,12 @@ async def test_a_description_becomes_calls_that_build_the_agent(b: Bench):
         listed = (await web.ask("execution.list"))["executions"]
         assert [each["id"] for each in listed] == [run["execution_id"]]  # it costs money, so it is on the record
 
+        # The recipe has no way in of its own: a program can begin the same run step by step.
+        payload = record["events"][0]["payload"]
+        run = await web.ask("execution.create", request_key="x", blueprint=record["blueprint"], payload=payload)
+        await works(b, form())
+        assert (await web.ask("execution.inspect", **run))["result"] == record["result"]
+
 
 @case
 async def test_a_proposal_names_what_stood_in_the_draft(b: Bench):
@@ -155,6 +161,20 @@ async def test_the_model_gets_another_try_and_then_the_run_says_why(b: Bench):
         else:
             tools = [call for call in record["result"]["calls"] if call["function"] == "blueprint.add_tool"]
             assert len(tools) == (key != "busy")  # only what the model has chosen
+
+
+@case
+async def test_the_cap_of_the_wizard_ends_a_run_and_nothing_is_sent(b: Bench):
+    ready(b)
+    f = factory(b)
+    made = (await f.create("k", "Bicycle shop"))["blueprint"]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(wizard, "SPENDING_CAP_USD", "0.0010")  # it stands in the wizard's own Definition
+        run = await wizard.from_description(f, "w", made, TEXT)
+    provider = await works(b, form())
+    record = await b.record(run["execution_id"])
+    assert record["state"] == "FAILED" and not provider.asked
+    assert "the spending cap of $0.0010 does not cover another model call" in record["result"]["reason"]
 
 
 @case
