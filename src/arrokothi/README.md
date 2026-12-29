@@ -300,6 +300,7 @@ Building an agent:
 
 - The only tool so far sends an email, and it goes to the test email service. Saved tests, documents to answer from, skills, tools of MCP servers and guardrails are in the catalog, but not here yet.
 - The wizard reads the description and nothing else. It does not know what you have changed in the form since. It asks the model that this program uses for a new chat, whichever one your agent has.
+- Only the browser's tab that asked for a proposal shows it. After you load the page again, the open proposals are there as the model wrote them. What you had changed in them is lost, and the browser asks before that.
 - The wizard was tried with Gemini 3.5 Flash-Lite only: 23 proposals for ten made-up businesses, in English, German and Chinese. All were usable at the first try. But a small model can drop a fact of a long description, or write a thin text for a short one.
 - A run of the wizard is an Execution like any other, because it costs money. So `execution.list` shows it. The page leaves it out of the conversations. But if the program has died four times during the same run, the run is on hold, and the inbox calls it a conversation.
 - A preview is in no list. The browser's tab remembers the last one of each agent, and forgets it when you close the tab.
