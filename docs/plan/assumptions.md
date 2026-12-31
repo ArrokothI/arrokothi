@@ -6,7 +6,7 @@ Written on 2026-12-31. The sentences about other products come from their announ
 
 ## What ArrokothI is meant to be
 
-- **Open source, and not a business.** It is meant to be used by other people, and by its owner for applications of their own.
+- **An open-source base.** Anyone may build applications on it, commercial ones included, and its owner wants to build some too. Its value is meant to come from what is built on it.
 - **Thin, general and easy to extend.** It has three layers: the execution layer, the factory on top of it, and applications built with the factory.
 - **Different in the upper two layers.** The owner expects that people will notice ArrokothI for how easily they get the agent they want, and for the applications built on it. The execution layer is what both rest on.
 - **Made by one person with AI coding agents.** The owner makes the decisions. Models write most of the documents and the code, and models from other companies review and test them.
