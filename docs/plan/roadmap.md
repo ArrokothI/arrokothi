@@ -1,6 +1,6 @@
 # Roadmap
 
-The [architecture](../architecture/README.md) describes what ArrokothI is meant to be. This page says which part of it each version builds, what it imports instead of building, and what comes later. Claims the architecture no longer makes are in [withdrawn claims](withdrawn.md).
+The [architecture](../architecture/README.md) describes what ArrokothI is meant to be. This page says which part of it each version builds, what it imports instead of building, and what comes later. Claims the architecture no longer makes are in [withdrawn claims](withdrawn.md). What has to be true for all this to be worth building is in [assumptions](assumptions.md).
 
 ## Version 1
 
