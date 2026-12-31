@@ -87,7 +87,7 @@ async def test_fields_are_saved_whenever_they_change(b: Bench):
     ]
     schema = body["output_config"]["format"]["schema"]
     assert schema["properties"]["Phone number"] == {"type": ["string", "null"]}
-    task = str(body["system"])  # the library writes the schema for Gemini in codes such as \u00fc, and this as it is
+    task = str(body["system"])
     assert "- Name" in task and "- Phone number: Also one from Zürich" in task
     assert body["output_config"]["effort"] == "low" and not body.get("tools") and "Collect a lead." not in str(body)
     assert all("form" not in str(body["system"]) for body in provider.seen)  # the agent itself is told nothing of it
@@ -250,6 +250,35 @@ async def test_a_form_that_makes_no_sense_changes_nothing(b: Bench):
     await b.say(b.db, made, "again", "I am Tom")
     await run(b, provider)
     assert fields(await b.record(made)) == [{"Name": "Zoë"}, {"Name": "Tom"}]
+
+
+@case
+async def test_a_name_is_not_taken_from_an_answer_in_codes(b: Bench):
+    """A small model can write letters as codes, and then it mixes some of them up (agents/calls.py)."""
+    details = [{"name": name, "type": "text", "required": True} for name in ("姓名", "電話")]
+    await blueprint(b, fields=details, cap="5")
+
+    def codes(name: str) -> httpx2.Response:
+        return answer(say(json.dumps({"姓名": name, "電話": None})))
+
+    def letters(name: str) -> httpx2.Response:
+        return answer(say(json.dumps({"姓名": name, "電話": None}, ensure_ascii=False)))
+
+    provider, made = Provider(), None
+    for forms, name in [
+        ([codes("陳韻築"), letters("陳韻筑")], "陳韻筑"),
+        ([codes("林"), codes("陳"), codes("王")], "王"),  # the last one counts, because that is better than none
+        ([answer(say(r'{"姓名": "Zo\u00eb \u2013 陳", "電話": null}'))], "Zoë – 陳"),  # these do no harm
+    ]:
+        provider.answers, provider.forms = [answer(say("您好。"))], forms
+        if made is None:
+            made = await start(b, f"我是{name}")
+        else:
+            await b.say(b.db, made, name, f"我是{name}")
+        await run(b, provider)
+        saved = [each["payload"] for each in (await b.record(made))["emissions"] if each["kind"] == "fields"]
+        assert saved[-1] == [{"name": "姓名", "value": name}, {"name": "電話", "value": None}] and provider.forms == []
+        assert all("姓名" in body["output_config"]["format"]["schema"]["properties"] for body in provider.asked)
 
 
 @case

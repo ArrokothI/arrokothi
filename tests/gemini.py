@@ -91,7 +91,9 @@ def request(path: str, body: dict) -> dict:
     if settings.get("responseMimeType") == "application/json":
         assert "responseJsonSchema" not in settings  # it breaks special letters (gateway/google.py)
         told = body["systemInstruction"]["parts"][-1]["text"]
-        output["format"] = {"type": "json_schema", "schema": json.loads(told[told.index("{") : told.rindex("}") + 1])}
+        assert r"\u" not in told  # or a small model answers in codes, and mixes them up (agents/calls.py)
+        schema, _ = json.JSONDecoder().raw_decode(told[told.index('{"type": "object"') :])
+        output["format"] = {"type": "json_schema", "schema": schema}
     return {
         "model": path.removeprefix("/v1beta/models/").removesuffix(":generateContent"),
         "max_tokens": settings["maxOutputTokens"],

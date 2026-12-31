@@ -4,8 +4,11 @@ goes through this module, and behind it through the gateway."""
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import re
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any, Literal
 
 from pydantic_ai import ModelSettings
@@ -28,6 +31,7 @@ from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, User
 from pydantic_ai.models import Model, ModelRequestParameters
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.output import OutputObjectDefinition
+from pydantic_ai.profiles import DEFAULT_PROMPTED_OUTPUT_TEMPLATE
 
 from ..errors import CallRefused, Refused
 from ..values import misfit, read
@@ -43,6 +47,10 @@ _MAY_WORK_LATER = (
     ModelEmptyResponseError,
 )  # fmt: skip
 
+# A letter as a code, such as \u9673. The first ones, which are those of Western Europe, and marks such as a dash do not
+# count: there, a small model gets the codes right.
+_CODE = re.compile(r"\\u(?!00|20)[0-9a-fA-F]{4}")
+
 
 class NoForm(Exception):
     """The model has not filled in the form. The message says why."""
@@ -55,17 +63,28 @@ async def fill_in[T](
     """Ask a model to fill in a form, whose shape is a JSON Schema of an object. If what it wrote does not have this
     shape, or `take` refuses it, the model is asked again. A small model also makes up parts that the form does not
     have. `forgiving` leaves them out. Otherwise they are wrong, because what stands there may belong in another part.
+
+    Gemini 3.5 Flash-Lite can write letters as codes, and mixes some of them up: a visitor called 陳韻筑 was saved as
+    陳韻築. On 2027-01-01 it wrote codes in 5 of 6 forms that showed it codes, as the library writes a form, and in none
+    of 6 that showed it the letters. So it sees the letters. If its answer still has codes, it is asked again.
     """
     settings = ModelSettings(max_tokens=max_tokens)
     if effort is not None:
         settings |= ModelSettings(thinking=effort, thinking_summary=False)
     form = OutputObjectDefinition(json_schema=shape, name="form")
     wanted = ModelRequestParameters(output_mode="auto", output_object=form)  # the gateway says how to ask
+    if model.profile.get("default_structured_output_mode") == "prompted":  # the model reads in its task what is wanted
+        wanted = replace(wanted, prompted_output_template=False)
+        written = json.dumps(shape | {"title": form.name}, ensure_ascii=False)
+        task = f"{task}\n\n{DEFAULT_PROMPTED_OUTPUT_TEMPLATE.format(schema=written).strip()}"
     ask, wrong = [ModelRequest(parts=[UserPromptPart(question)], instructions=task)], ""
-    for _ in range(TRIES):
+    for left in reversed(range(TRIES)):
         try:
             answer = await model_request(model, ask, model_settings=settings, model_request_parameters=wanted)
-            return take(_filled(shape, answer.text or "", forgiving))
+            text = answer.text or ""
+            if left and _CODE.search(text):  # the last answer counts as it is, because that is better than none
+                continue
+            return take(_filled(shape, text, forgiving))
         except Refused as refusal:
             wrong = refusal.message
         except FAILURES as error:

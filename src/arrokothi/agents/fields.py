@@ -83,8 +83,7 @@ class Form:
         }
 
     def task(self) -> str:
-        """What the model is told. The hints stand here and not in the schema: for some providers, the library writes
-        the schema into the text, and there every letter that is not in ASCII becomes a code."""
+        """What the model is told, with the hints."""
         lines = [f"- {field['name']}" + (f": {field['hint']}" if field.get("hint") else "") for field in self.fields]
         return "\n".join([TASK, "", "The fields, some with what belongs in them:", *lines])
 
