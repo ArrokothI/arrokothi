@@ -93,6 +93,33 @@ def test_the_address_of_a_database_can_have_options(
         asyncio.run(admin(f'drop database if exists "{fresh.rpartition("/")[2]}" with (force)'))
 
 
+def test_a_command_says_when_nobody_has_set_up_the_database(
+    dsn: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """On a computer where nothing has run yet, with a database made by hand, and after an update of the program."""
+    empty = f"{dsn}_empty"
+    name = empty.rpartition("/")[2]
+    monkeypatch.setenv("ARROKOTHI_DATABASE", empty)
+
+    def asked_for_setup(*commands: list[str]) -> bool:
+        assert [lab.main(command) for command in commands] == [2] * len(commands)
+        said = capsys.readouterr()
+        return said.out.count("Run `arrokothi setup` first") == len(commands) and said.err == ""
+
+    commands = (["list"], ["inbox"], ["new", "key", "Hello"], ["work", "--until-idle"])
+    try:
+        assert asked_for_setup(*commands)
+        asyncio.run(admin(f'create database "{name}"'))
+        assert asked_for_setup(*commands)
+        assert (lab.main(["setup"]), lab.main(["list"])) == (0, 0)
+        capsys.readouterr()
+        asyncio.run(until_answered(empty, lambda db: db.execute("alter table execution drop column preview"), 1))
+        assert asked_for_setup(["list"], ["new", "key", "Hello"])
+        assert (lab.main(["setup"]), lab.main(["list"])) == (0, 0)
+    finally:
+        asyncio.run(admin(f'drop database if exists "{name}" with (force)'))
+
+
 def test_postgres_says_why_it_lets_nobody_in(
     dsn: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):

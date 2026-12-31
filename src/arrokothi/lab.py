@@ -303,6 +303,14 @@ class Lab:
 async def _command(lab: Lab, args: argparse.Namespace) -> Any:
     if args.command == "setup":
         return await lab.setup()
+    try:
+        return await _on_database(lab, args)
+    except (asyncpg.InvalidCatalogNameError, asyncpg.UndefinedTableError, asyncpg.UndefinedColumnError):
+        why = "the database is not set up for this program yet. Run `arrokothi setup` first"
+        raise Refused("invalid", why) from None
+
+
+async def _on_database(lab: Lab, args: argparse.Namespace) -> Any:
     if args.command == "work":
         await lab.worker().run(until_idle=args.until_idle)
         return {"idle": True}
