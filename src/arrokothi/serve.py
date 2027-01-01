@@ -14,11 +14,9 @@ import dataclasses
 import importlib.util
 import os
 import secrets
-import signal
 import socket
 import sys
 import threading
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -26,31 +24,13 @@ import asyncpg
 import uvicorn
 from fastapi import APIRouter
 
+from .application import SETTINGS, Server, invite, listen, work
 from .errors import Refused
 from .kernel.consent import POWERS, Policy
 from .kernel.store import pool
 from .lab import HOME, OWNER, SCOPE, VISITORS_PORT, Lab, visitors_address
-from .service import api, building, files, visitors
+from .service import building, files, visitors
 from .service.door import Caller, behind_door, key_in
-
-_SETTINGS: dict[str, Any] = {
-    "log_level": "warning", "access_log": False, "server_header": False, "timeout_graceful_shutdown": 5,
-    "lifespan": "off", "ws": "none",
-}  # fmt: skip
-
-
-class Server(uvicorn.Server):
-    def __init__(self, config: uvicorn.Config, on: api.Deployment) -> None:
-        super().__init__(config)
-        self.on = on
-
-    @contextlib.contextmanager
-    def capture_signals(self) -> Iterator[None]:
-        yield  # `_run` listens to them, because it has more to stop than this server
-
-    async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
-        self.on.stopping.set()  # an open stream would keep the program from stopping
-        await super().shutdown(sockets)
 
 
 class EmailStandIn:
@@ -113,18 +93,6 @@ def _about(router: APIRouter, lab: Lab, emails: EmailStandIn | None) -> None:
         return {"lost": "the next answer"}
 
 
-def listen(port: int, option: str = "--port") -> socket.socket:
-    listener = socket.socket()
-    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    try:
-        listener.bind(("127.0.0.1", port))
-        listener.listen()  # only now it is taken on Linux
-    except (OSError, OverflowError):
-        listener.close()
-        raise Refused("invalid", f"port {port} is not free. Name another one, such as {option} 8010") from None
-    return listener
-
-
 def main(port: int, visitors_port: int | None) -> None:
     listener, for_visitors = listen(port), None
     try:
@@ -163,24 +131,17 @@ def web(
         connections, lab.policy, defaults=lab.defaults, has_key=lab.has_key, visitors=visitors_address(visitors_port)
     )
     app, extra = building.create_app(on), APIRouter()
-    open_paths = [files.add(extra, name) for name in files.FOR_OWNER]  # they hold no secret, so they need no key
+    open_paths = [files.add(extra, files.ours(name)) for name in files.FOR_OWNER]  # no secret in them, so no key
     _about(extra, lab, emails)
     app.include_router(extra)
     door = behind_door(app, key, Caller(OWNER, SCOPE), open_paths=open_paths)
-    return Server(uvicorn.Config(door, **_SETTINGS), on)
+    return Server(uvicorn.Config(door, **SETTINGS), on)
 
 
 def web_for_visitors(lab: Lab, connections: asyncpg.Pool) -> Server:
     """Its connections to the database are its own, so a flood of visitors takes none from the owner or the worker."""
     on = visitors.Entry(connections, lab.policy)
-    return Server(uvicorn.Config(visitors.create_app(on), limit_concurrency=500, **_SETTINGS), on)
-
-
-def tell_systemd() -> None:
-    """On a server, systemd started this program and waits until it is ready. Then `systemctl start` can say so."""
-    if address := os.environ.get("NOTIFY_SOCKET"):
-        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as to:
-            to.sendto(b"READY=1", address)
+    return Server(uvicorn.Config(visitors.create_app(on), limit_concurrency=500, **SETTINGS), on)
 
 
 async def _run(
@@ -190,33 +151,8 @@ async def _run(
     async with pool(lab.dsn) as connections, pool(lab.dsn) as more:
         port = for_visitors.getsockname()[1] if for_visitors else VISITORS_PORT
         servers = {web(lab, connections, key, emails, port): listener}
+        about = ""
         if for_visitors is not None:
             servers[web_for_visitors(lab, more)] = for_visitors
-        worker = lab.worker(every_agent=True)
-        works = asyncio.create_task(worker.run())
-        answers = [asyncio.create_task(server.serve(sockets=[on])) for server, on in servers.items()]
-        link = f"http://127.0.0.1:{listener.getsockname()[1]}/#{key}"
-        print(f"Open this link. It is private: whoever has it can act as you.\n\n  {link}\n")
-        if for_visitors is not None:
-            print(f"The visitors of your websites come to port {for_visitors.getsockname()[1]} of this computer.")
-        print("Press Ctrl-C to stop. What was accepted stays in the database, and the link stays the same.", flush=True)
-        tell_systemd()
-
-        def stop(number: int) -> None:
-            for server in servers:
-                server.handle_exit(number, None)
-
-        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):  # the last one: its terminal was closed
-            if number != signal.SIGHUP or signal.getsignal(number) != signal.SIG_IGN:  # as with `nohup`
-                asyncio.get_running_loop().add_signal_handler(number, stop, number)
-        try:
-            await asyncio.wait({works, *answers}, return_when=asyncio.FIRST_COMPLETED)
-            if works.done():
-                works.result()  # a page without a worker would look alive, so its error ends the program
-        finally:
-            for server in servers:
-                server.should_exit = True
-            works.cancel()
-            await asyncio.wait({works, *answers})
-            if worker.sending:  # an email on its way gets its answer, so that nobody has to find out later
-                await asyncio.wait(worker.sending.values(), timeout=lab.timeout + 1)
+            about = f"The visitors of your websites come to port {port} of this computer."
+        await work(lab.worker(every_agent=True), servers, lambda: invite(listener, key, about))

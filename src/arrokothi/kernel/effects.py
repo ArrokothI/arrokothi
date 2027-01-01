@@ -51,6 +51,7 @@ _OPTIONAL = {
     "reason": dict,  # JSON Schema of what the service says when it refuses. The agent reads a reason that fits it
     "touches": str,  # one of `consent.KINDS`. Without it, the operation counts as one that acts outside
 }
+_CHANGED = "is already declared with different content. Give the changed one a new version"
 
 
 def _check_schema(schema: Any, where: str) -> None:
@@ -84,7 +85,7 @@ async def declare_operation(db: Db, contract: Mapping[str, Any]) -> None:
     names, text = (contract["name"], contract["version"]), canonical(contract)
     await db.execute("insert into operation values ($1, $2, $3) on conflict do nothing", *names, text)
     if await db.fetchval("select contract from operation where name = $1 and version = $2", *names) != text:
-        raise Refused("conflict", f"{'@'.join(names)} is already declared with different content")
+        raise Refused("conflict", f"{'@'.join(names)} {_CHANGED}")
 
 
 def check_use(use: Mapping[str, Any]) -> None:
@@ -120,7 +121,7 @@ async def declare_definition(db: Db, name: str, content: Mapping[str, Any], *, p
     text = canonical(content)
     await db.execute("insert into definition values ($1, $2, $3) on conflict do nothing", name, text, published)
     if await db.fetchval("select content from definition where id = $1", name) != text:
-        raise Refused("conflict", f"{name} is already declared with different content")
+        raise Refused("conflict", f"{name} {_CHANGED}")
     if published:
         await db.execute("update definition set published = true where id = $1 and not published", name)
 

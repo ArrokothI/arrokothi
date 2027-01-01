@@ -14,7 +14,7 @@ from conftest import admin
 from provider import KEY, MODELS, Provider, answer, gateway, say, use
 from test_agent import said
 
-from arrokothi import lab
+from arrokothi import database, lab
 from arrokothi.kernel.store import until_answered
 from arrokothi.lab import Lab
 
@@ -71,7 +71,8 @@ def test_a_command_without_an_answer_says_what_to_do(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
     monkeypatch.setenv("ARROKOTHI_DATABASE", "postgresql://nobody@127.0.0.1:9/none")
-    monkeypatch.setattr(lab, "until_answered", lambda dsn, decision, tries: until_answered(dsn, decision, tries / 6))
+    sooner = lambda dsn, decision, tries: until_answered(dsn, decision, tries / 6)  # noqa: E731
+    monkeypatch.setattr(database, "until_answered", sooner)
     for command in (["list"], ["setup"], ["serve", "--port", "0", "--visitors-port", "0"], ["website", "list"]):
         assert lab.main(command) == 1
         said = capsys.readouterr()

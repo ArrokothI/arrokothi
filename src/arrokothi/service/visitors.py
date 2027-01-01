@@ -257,9 +257,9 @@ _FOR_ALL = {"cross-origin-resource-policy": "cross-origin", "cache-control": "pu
 
 
 def _window() -> APIRouter:
-    router, empty = APIRouter(include_in_schema=False), files.read("chat.html").decode()
+    router, empty = APIRouter(include_in_schema=False), files.ours("chat.html").read_text("utf-8")
     for name in files.FOR_VISITORS:
-        files.add(router, name, _FOR_ALL if name == "widget.js" else None)
+        files.add(router, files.ours(name), _FOR_ALL if name == "widget.js" else None)
 
     @router.get("/chat/{key}")
     async def chat(request: Request, key: str, site: str = "") -> Response:

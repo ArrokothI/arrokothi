@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from importlib.resources import files
+from importlib.resources.abc import Traversable
 
 from fastapi import APIRouter
 from fastapi.responses import Response
@@ -15,13 +17,18 @@ FOR_VISITORS = ("chat.css", "chat.js", "parts.js", "widget.js", "words.js")  # a
 _KINDS = {"html": "text/html", "js": "text/javascript", "css": "text/css"}
 
 
-def read(name: str) -> bytes:
-    return files(__package__).joinpath("page", name).read_bytes()
+def ours(name: str) -> Traversable:
+    return files(__package__).joinpath("page", name)
 
 
-def add(router: APIRouter, name: str, headers: dict[str, str] | None = None) -> str:
+def of(folder: Traversable) -> Iterator[Traversable]:
+    """The files in the folder of an application's page that a page can consist of."""
+    return (file for file in folder.iterdir() if file.name.rpartition(".")[2] in _KINDS)
+
+
+def add(router: APIRouter, file: Traversable, headers: dict[str, str] | None = None) -> str:
     """Serve one file, as it was when the program started, and return its path."""
-    content, kind = read(name), _KINDS[name.rpartition(".")[2]]
-    path = "/" if name == "index.html" else f"/{name}"
+    content, kind = file.read_bytes(), _KINDS[file.name.rpartition(".")[2]]
+    path = "/" if file.name == "index.html" else f"/{file.name}"
     router.add_api_route(path, lambda: Response(content, media_type=kind, headers=headers), include_in_schema=False)
     return path

@@ -18,6 +18,7 @@ from typing import Any
 import asyncpg
 import pytest
 from bench import Bench, case, refused
+from test_application import started
 
 from arrokothi.errors import Refused
 from arrokothi.kernel.store import LOST
@@ -356,6 +357,24 @@ def test_the_program_goes_on_after_its_database_was_killed(folder: Path) -> None
     output, _ = serve.communicate(timeout=20)
     assert serve.returncode == 0 and "Traceback" not in output and "has ended, and is started again" in output, output
     assert len(home.run("list")) == 2 and server_of(home.postgres) == 0
+
+
+def test_an_application_keeps_everything_in_its_folder(folder: Path) -> None:
+    async def body() -> None:
+        async with started(folder.parent) as app:
+            note = await app.write("Buy milk")
+            await app.until(note, "WAITING")
+            async with started(folder.parent / "b") as other:  # at the same time, with a server of its own
+                assert server_of(folder.parent / "b/postgres") not in (0, server_of(folder))
+                assert (await other.ask("execution.list"))["executions"] == []
+                assert await other.stop(signal.SIGHUP) == "" and other.process.returncode == 0
+            await app.decide()
+            await app.until(note, "COMPLETED")
+            assert await app.stop(signal.SIGINT) == "" and server_of(folder) == 0
+        async with started(folder.parent) as again:
+            assert await again.kept() == ["Buy milk"]
+
+    asyncio.run(body())
 
 
 @case

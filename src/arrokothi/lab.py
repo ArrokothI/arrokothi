@@ -55,24 +55,23 @@ from datetime import timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlsplit
 
 import asyncpg
 
-from . import websites
+from . import database, websites
 from .adapters.email import EmailAdapter
 from .agents.scripted import ScriptedLeadAgent
+from .database import IN_DOCKER
 from .errors import CallRefused, NoAnswer, Refused
 from .factory import blueprints, program
 from .gateway import spending
 from .gateway.prices import MODELS, PROVIDERS
 from .kernel import consent, effects, inspection, lifecycle, requests
-from .kernel.store import LOST, Db, check_durable, create_tables, until_answered, upgrade_tables
+from .kernel.store import Db
 from .values import fingerprint
 from .worker import Program, Worker
 
 HOME = Path("~/.config/arrokothi")
-IN_DOCKER = "postgresql://postgres:dev@127.0.0.1:54330"  # what the Docker command in README.md starts
 VISITORS_PORT = 8001
 VISITOR, OWNER, SCOPE = "website", "business-owner", "leads"
 ACCOUNT, RECIPIENT = "leads-mailbox", "owner@example.test"
@@ -226,43 +225,15 @@ class Lab:
             file.write(key.strip() + "\n")
         return {"key_file": str(place)}
 
-    async def ask[T](self, decision: Callable[[Db], Awaitable[T]], dsn: str = "") -> T:
-        """Ask the database, and again for half a minute if it gives no answer. Our own Postgres is back by then.
-
-        What a command asks for has a key, so asking twice does nothing twice.
-        """
-        try:
-            return await until_answered(dsn or self.dsn, decision, tries=12)
-        except LOST as error:
-            raise NoAnswer(
-                f"The database gives no answer ({error}). Nobody knows whether it accepted this command. Once it "
-                "answers, run exactly the same command again. src/arrokothi/README.md says how to start a Postgres."
-            ) from None
-        except (asyncpg.InvalidAuthorizationSpecificationError, asyncpg.InsufficientPrivilegeError) as error:
-            raise Refused("invalid", f"Postgres does not allow it: {error}") from None
+    async def ask[T](self, decision: Callable[[Db], Awaitable[T]]) -> T:
+        return await database.ask(self.dsn, decision)
 
     async def setup(self) -> dict:
         """Make what is missing. Several commands can do this at the same time."""
-        try:
-            await self.ask(self._tables)
-        except asyncpg.InvalidCatalogNameError:  # there is no such database yet
-            await self.ask(self._new_database, urlsplit(self.dsn)._replace(path="/postgres").geturl())
-            await self.ask(self._tables)
+        await database.set_up(self.dsn, self._tables)
         return {"definition": self.definition}
 
-    async def _new_database(self, admin: Db) -> None:
-        name = unquote(urlsplit(self.dsn).path[1:])
-        with contextlib.suppress(asyncpg.DuplicateDatabaseError, asyncpg.UniqueViolationError):  # by another command
-            await admin.execute(f'create database "{name}"')
-
     async def _tables(self, db: Db) -> None:
-        await db.execute("select pg_advisory_lock(hashtext('arrokothi setup'))")  # until this connection ends
-        await check_durable(db)
-        if await db.fetchval("select to_regclass('execution')") is None:
-            await create_tables(db)
-        await upgrade_tables(db)
-        await websites.create_tables(db)
-        await spending.create_tables(db)
         await blueprints.create_tables(db)
         await effects.declare_operation(db, self.operation)
         await effects.declare_definition(db, self.definition, self.blueprint)
@@ -405,17 +376,11 @@ def choose_model(name: str) -> None:
 @contextlib.contextmanager
 def _database(name: str) -> Iterator[None]:
     """While this is open, ARROKOTHI_DATABASE names a database: the one that it named before, or our own."""
-    if "ARROKOTHI_DATABASE" in os.environ or sys.platform != "darwin":
-        os.environ.setdefault("ARROKOTHI_DATABASE", f"{IN_DOCKER}/{name}")
+    if "ARROKOTHI_DATABASE" in os.environ:
         yield
         return
-    from .postgres import Postgres  # for a Mac only
-
-    for number in (signal.SIGTERM, signal.SIGHUP):  # the second one: the terminal's window was closed
-        if signal.getsignal(number) != signal.SIG_IGN:  # as with `nohup`, which wants the program to go on
-            signal.signal(number, lambda *_: sys.exit(1))  # so that the last command stops the server also then
-    with Postgres((HOME / "postgres").expanduser()).running() as server:
-        os.environ["ARROKOTHI_DATABASE"] = f"{server}/{name}"
+    with database.running(name, (HOME / "postgres").expanduser()) as address:
+        os.environ["ARROKOTHI_DATABASE"] = address
         try:
             yield
         finally:
