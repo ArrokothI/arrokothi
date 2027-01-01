@@ -576,7 +576,9 @@ def test_what_cannot_be_done_is_said():
         assert [*form][:3] == ["owner_language", "visitor_language", "cannot"]
         unasked = {"asked": "no", "answer": "It cannot take payments."}
         cannot = {"later": " ", "money": unasked, "hidden": hidden, "other": [other, hidden, ""]}
-        assert comes(asked, cannot=cannot)["cannot"] == [hidden, other]
+        # Nothing is dropped without a word, also when the model writes none.
+        later = f"You asked for something that no agent can do: {agent._LIMITS['later']}."
+        assert comes(asked, cannot=cannot)["cannot"] == [hidden, later, other]
         assert comes(asked)["cannot"] == []
 
 

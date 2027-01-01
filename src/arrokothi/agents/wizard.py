@@ -497,7 +497,11 @@ def _asks(
 def _impossible(form: dict[str, Any]) -> list[str]:
     """What the person asks for and does not get, in sentences for them."""
     parts = form["cannot"]
-    told = [parts[name]["answer"] for name in _LIMITS if parts[name]["asked"] == YES]
+    told = [
+        parts[name]["answer"] or f"You asked for something that no agent can do: {what}."
+        for name, what in _LIMITS.items()
+        if parts[name]["asked"] == YES
+    ]
     return list(dict.fromkeys(filter(None, [*told, *parts["other"]])))
 
 
