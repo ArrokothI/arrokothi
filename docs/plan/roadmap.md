@@ -1,6 +1,6 @@
 # Roadmap
 
-The [architecture](../architecture/README.md) describes what ArrokothI is meant to be. This page says which part of it each version builds, what it imports instead of building, and what comes later. Claims the architecture no longer makes are in [withdrawn claims](withdrawn.md). What has to be true for all this to be worth building is in [assumptions](assumptions.md).
+The [architecture](../architecture/README.md) describes what ArrokothI is meant to be. This page says which part of it each version builds, what it imports instead of building, and what comes later. Claims the architecture no longer makes are in [withdrawn claims](withdrawn.md). What has to be true for all this to be worth building is in [assumptions](assumptions.md). The first application built on ArrokothI has [a plan of its own](first-application.md).
 
 ## Version 1
 
@@ -48,6 +48,10 @@ From the architecture, version 1 builds:
   - **A limit on how often.** A blueprint can say [how many times at most](../architecture/rules/effects.md#terms) the agent may use a tool in one conversation, such as two emails. The Kernel refuses one more before anybody is asked for a yes (owner decision 2026-12-26).
   - **Safe rendering.** The widget shows no remote images from the agent's replies, and links only to allowed domains.
   - **The record beside the agent's words.** A model can say that an email was sent while it still waits for a yes. So the chat page and the widget show the real state of the agent's actions, from the Kernel's record. A visitor sees only the actions that the builder labeled for visitors (owner decision 2026-12-25, [rules](../architecture/rules/runtime-patterns.md#telling-the-systems-words-from-other-peoples)).
+
+### What comes next
+
+The [first application](first-application.md), an agent that applies for jobs (owner decision 2027-01-01). Until the owner has judged its first step, the factory gets repairs and no new features. What is still missing from the goal above, such as the FAQ agent (S3) and the improvement against saved tests (S2), stays in version 1 and comes later.
 
 ### Before real visitors use it
 

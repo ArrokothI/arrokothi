@@ -89,4 +89,4 @@ This table is a guess.
 - **Documents and versions.** A published version never changes. It is open what happens when a builder adds a document after publishing.
 - **A daily spending limit for a builder's own assistant.** Its previews cost model calls, and it can change the cap in a draft.
 - **What to build after the first version of the factory.** There are three candidates: improving an agent from saved conversations, other kinds of agents, or what is [missing for real visitors](roadmap.md#before-real-visitors-use-it).
-- **Which application comes first.** The candidates so far are the agents that hold the knowledge of papers (S4) and the world of agents (S5). Neither has been designed.
+- **Which application comes after the first.** The first one [applies for jobs](first-application.md) (S10). Other candidates are the agents that hold the knowledge of papers (S4) and the world of agents (S5). Neither has been designed.
