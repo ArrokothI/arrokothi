@@ -619,7 +619,6 @@ def test_what_a_lead_agent_is_told() -> None:
     ]
     assert program.instructions(draft(fields=fields, tools=[{"name": "send_email"}])).split("\n\n") == [
         "You are the assistant on a company's website. You talk with a visitor.",
-        f"What the company tells you:\n{ABOUT}",
         "Your job is also to find out what the visitor needs, and to pass it on to the company, so that somebody gets "
         "back to them. For that you need: Phone number; What they need (In a few words). Some visitors only want to "
         "know something. Answer them, offer that somebody gets back to them, and do not ask for their details yet. "
@@ -627,6 +626,8 @@ def test_what_a_lead_agent_is_told() -> None:
         "for more: whoever gets back to them will. As soon as you have all of these, call send_email with them, before "
         "you answer. Without that the company does not know about the visitor, and nobody gets back to them.",
         "If the visitor mentions one of these, pass it on too. Do not ask for them: Budget.",
+        "What the company tells you goes before everything above, also where it wants you to ask more, or to do "
+        f"something before you call send_email:\n{ABOUT}",
         "You know nothing about the company beyond what stands above. If the visitor asks for anything else about it, "
         "say so, and offer that somebody gets back to them. Except with your tools, you cannot book, order or confirm "
         "anything. Only the company can.",
@@ -637,6 +638,7 @@ def test_what_a_lead_agent_is_told() -> None:
 
 def test_an_agent_is_told_only_what_it_can_do() -> None:
     quiet = program.instructions(draft())
+    assert f"\n\nWhat the company tells you:\n{ABOUT}\n\n" in quiet  # there is nothing that it has to go before
     assert "call" not in quiet and "get" not in quiet.split("\n\n", 2)[2] and "tools" not in quiet
     greeted = program.instructions(draft(opening={"greeting": 'Hi, "friend"!', "questions": ["Price?"]}))
     assert r'greeted the visitor with "Hi, \"friend\"!". Do not greet them again.' in greeted
@@ -650,7 +652,7 @@ def test_an_agent_is_told_only_what_it_can_do() -> None:
     ]  # fmt: skip
     collects = program.instructions(draft(fields=[PHONE]))  # the owner's inbox shows what it collected
     assert "gets back to them. For that you need: Phone number." in collects and "Except" not in collects
-    assert "call" not in collects.split("\n\n")[2]
+    assert f"wants you to ask more:\n{ABOUT}" in collects and "call" not in collects
 
 
 # --------------------------------------------------------------------- a preview that runs

@@ -134,21 +134,54 @@ async def test_the_reminder_comes_once_and_only_when_nothing_was_requested(b: Be
     await b.say(b.db, made, "second", "555-0100")
     await run(b, provider)
     [(who, notice)] = told(provider)
-    assert who == "system" and notice.startswith("You have not called send_email yet.")
-    assert "everything that you need (Name, Phone number)" in notice
+    assert who == "system" and notice.startswith("You have not called send_email yet,")
+    assert "by now you know Name, Phone number. If" in notice
 
     provider.answers, provider.forms = [answer(say("Bye."))], [everything]
     await b.say(b.db, made, "third", "Thanks")
     await run(b, provider)
     record = await b.record(made)
     assert said(record) == ["Hello Zoë.", "Somebody will call you.", "Bye."] and record["state"] == "WAITING"
-    assert len(provider.seen) == 4 and str(provider.seen[-1]).count("have not called") == 1
+    assert len(provider.seen) == 4 and "have not called" not in str(provider.seen[-1])  # nothing had come of it
 
     await blueprint(b, fields=FIELDS, operations=[])  # an agent that can request nothing
     provider = Provider(answer(say("Thank you.")), forms=[everything])
     made = (await b.new(b.db, "another", "I am Zoë, 555-0100"))["execution_id"]
     await run(b, provider)
     assert (await b.record(made))["state"] == "WAITING" and len(provider.seen) == 1
+
+
+@case
+async def test_what_a_model_writes_instead_of_a_call_stays_out_of_the_chat(b: Bench):
+    """The user has an answer already. A small model wrote "(waiting for the user's reply)" after it."""
+    await blueprint(b, fields=FIELDS)
+    everything = form(Name="Zoë", Phone_number="555-0100")
+    silent = [answer(think(), say("Which project was it?")), answer(think(), say("(waiting for the user's reply)"))]
+    provider = Provider(*silent, forms=[everything])
+    made = await start(b)
+    await run(b, provider)
+    assert said(await b.record(made)) == ["Which project was it?"]
+    provider.answers, provider.forms = [answer(say("Nice!"))], [everything]
+    await b.say(b.db, made, "second", "A bicycle app")
+    await run(b, provider)
+    seen = str(provider.seen[-1]["messages"])
+    assert "Which project" in seen and "A bicycle app" in seen and "waiting for" not in seen
+
+    # But nobody waits for nothing. Without an answer before, this is the answer.
+    provider = Provider(answer(), answer(say("Somebody will call you.")), forms=[everything])
+    made = (await b.new(b.db, "unanswered", "I am Zoë, 555-0100"))["execution_id"]
+    await run(b, provider)
+    assert said(await b.record(made)) == ["Somebody will call you."]
+
+    # Somebody can write meanwhile. Then it is an answer to that.
+    async def late(_: dict[str, Any]) -> httpx2.Response:
+        await b.say(b.db, made, "late", "When?")
+        return answer(say("Somebody will call you."))
+
+    provider = Provider(late, answer(say("Tomorrow.")), forms=[everything] * 2)
+    made = (await b.new(b.db, "late", "I am Zoë, 555-0100"))["execution_id"]
+    await run(b, provider)
+    assert said(await b.record(made)) == ["Somebody will call you.", "Tomorrow."]
 
 
 @case
@@ -170,7 +203,26 @@ async def test_a_tool_that_stays_inside_passes_nothing_on(b: Bench):
     [action] = (await b.record(made))["actions"]
     assert (action["operation"], action["state"], action["touches"]) == ("count", "done", "stays inside")
     [(who, notice)] = told(provider)
-    assert who == "system" and notice.startswith("You have not called send_email yet.")
+    assert who == "system" and notice.startswith("You have not called send_email yet,")
+
+    # What became of a request can come together with the reminder. Then the user hears the answer to that.
+    await blueprint(b, fields=FIELDS, operations=[uses[0] | {"approver": "business-owner"}, uses[1]])
+
+    async def refuses(_: dict[str, Any]) -> httpx2.Response:
+        [waiting] = (await b.record(made))["actions"]
+        await b.yes(waiting["id"], False)
+        return answer(say("Somebody will call you."))
+
+    provider = Provider(
+        answer(call("count", subject="s", body="b")), answer(say("Which number?")), refuses, answer(say("No sum.")),
+        forms=[form(Name="Zoë"), form(Name="Zoë", Phone_number="555-0100")],
+    )  # fmt: skip
+    made = (await b.new(b.db, "refused", "I am Zoë"))["execution_id"]
+    await run(b, provider)
+    await b.say(b.db, made, "number", "555-0100")
+    await run(b, provider)
+    assert said(await b.record(made)) == ["Which number?", "Somebody will call you.", "No sum."]
+    assert ["count-1" in told(provider)[0][1], "have not called" in told(provider)[1][1]] == [True, True]
 
     await blueprint(b, fields=FIELDS, operations=uses[:1])  # nothing that this agent has could pass it on
     provider = Provider(answer(say("Thank you.")), forms=[form(Name="Zoë", Phone_number="555-0100")])

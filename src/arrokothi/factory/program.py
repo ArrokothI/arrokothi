@@ -54,23 +54,14 @@ def _prepared(answer: Mapping[str, Any]) -> str:
 def instructions(draft: Mapping[str, Any]) -> str:
     """What the model is told. Small models are sensitive to these words, so try every change with a real one.
 
+    Our words are for an agent that takes requests. A builder can want more, such as an interview, or a list that the
+    visitor checks first. So the builder's words come after ours, and say that they go first. When they stood above, a
+    small model followed ours.
     Only a tool that acts outside can pass something on. The others speak for themselves, in their own descriptions.
     """
     tools = " or ".join(tool["name"] for tool in draft["tools"] if "touches" not in tool)
     needed, extra = _told(draft["fields"], True), _told(draft["fields"], False)
-    parts = [
-        "You are the assistant on a company's website. You talk with a visitor.",
-        f"What the company tells you:\n{draft['instructions']}",
-    ]
-    if answers := [question for question in draft["opening"]["questions"] if not isinstance(question, str)]:
-        parts.append(
-            "The company has prepared answers. When the visitor asks one of these questions, in whatever words, give "
-            'its answer. Where it does not say "word for word", make it fit the conversation, but add no fact and '
-            "leave none out.\n" + "\n".join(map(_prepared, answers))
-        )
-    if greeting := draft["opening"]["greeting"]:
-        said = json.dumps(greeting, ensure_ascii=False)
-        parts.append(f"The chat has already greeted the visitor with {said}. Do not greet them again.")
+    parts = ["You are the assistant on a company's website. You talk with a visitor."]
     if needed:
         collect = (
             "Your job is also to find out what the visitor needs, and to pass it on to the company, so that somebody "
@@ -87,6 +78,20 @@ def instructions(draft: Mapping[str, Any]) -> str:
         parts.append(collect)
     if extra and tools:
         parts.append(f"If the visitor mentions one of these, pass it on too. Do not ask for them: {extra}.")
+    theirs = "What the company tells you"
+    if len(parts) > 1:
+        theirs += " goes before everything above, also where it wants you to ask more"
+        theirs += f", or to do something before you call {tools}" if tools else ""
+    parts.append(f"{theirs}:\n{draft['instructions']}")
+    if answers := [question for question in draft["opening"]["questions"] if not isinstance(question, str)]:
+        parts.append(
+            "The company has prepared answers. When the visitor asks one of these questions, in whatever words, give "
+            'its answer. Where it does not say "word for word", make it fit the conversation, but add no fact and '
+            "leave none out.\n" + "\n".join(map(_prepared, answers))
+        )
+    if greeting := draft["opening"]["greeting"]:
+        said = json.dumps(greeting, ensure_ascii=False)
+        parts.append(f"The chat has already greeted the visitor with {said}. Do not greet them again.")
     parts.append(
         "You know nothing about the company beyond what stands above. If the visitor asks for anything else about it, "
         f"say so{', and offer that somebody gets back to them' if needed else ''}. "

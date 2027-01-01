@@ -37,7 +37,7 @@ CANNOT = ["It cannot book a repair."]
 FIRST = {  # what a model writes in a first round
     "name": "Bicycle shop", "about": f" {JOB} ", "greeting": "Hello!",
     "questions": [PRICE, {"question": "What do you repair?"}], "details": [NAME, REACH],
-    "tools": {"send_email": {"needed": True, "to": SHOP}}, "cannot": CANNOT, "say": "Good luck!",
+    "tools": {"send_email": {"needed": True, "to": SHOP}}, "cannot": {"systems": CANNOT[0]}, "say": "Good luck!",
     "gaps": {"times": "When are you open?", "other": ["Do you repair electric bicycles?"]},
 }  # fmt: skip
 SEND = {  # a tool as the recipe describes it, for a draft that does not have it
@@ -50,8 +50,9 @@ SEND = {  # a tool as the recipe describes it, for a draft that does not have it
 def whole(shape: dict[str, Any], given: Any) -> Any:
     """A form of this shape with these parts in it. The others are empty, or as they are if nobody says anything."""
     if shape.get("type") == "object":
-        if isinstance(given, str):  # the assistant does not know something, and this is the question for it
-            given = {"known": "no", "question": given}
+        if isinstance(given, str):  # the question about what it does not know, or the sentence about what it cannot do
+            known = "known" in shape["properties"]
+            given = {"known": "no", "question": given} if known else {"asked": "yes", "answer": given}
         unknown = given.keys() - shape["properties"].keys()
         assert not unknown, f"the form has no {unknown}"
         return {name: whole(each, given.get(name, _empty(each))) for name, each in shape["properties"].items()}
@@ -280,7 +281,7 @@ async def test_a_later_round_changes_only_what_it_names(b: Bench):
         b,
         writes(
             change=[{"number": number, "to": to} for number, to in changes.items()], add=[times, price, "Be kind."],
-            details=[make, make | {"name": "phone NUMBER"}], cannot=CANNOT,
+            details=[make, make | {"name": "phone NUMBER"}], cannot={"other": CANNOT},
             questions=[{"which": "question 1", "answer": "50 euros.", "word_for_word": "yes"}],
             tools={"send_email": {"agrees": "visitor"}},
             gaps={"other": ["where are you?", "Which makes do you repair?"]},
@@ -564,6 +565,36 @@ def test_a_tool_changes_as_the_owner_says():
     assert comes(here, tools={"send_email": {"at_most": 1}})["calls"]["add_tool"]["approver"] == NOBODY
 
 
+def test_what_cannot_be_done_is_said():
+    """In an open list, a small model forgot most of it, and told the assistant to do it."""
+    hidden, other = "The assistant cannot hide a score from the visitor.", "It cannot choose the model."
+    for asked in [now(instructions="", fields=[]), now()]:
+        form, task = agent.shape(asked)["properties"], agent.task(asked)
+        assert [*form["cannot"]["properties"]] == [*agent._LIMITS, "other"]
+        assert all(f'\n  - "{name}": {what}.' in task for name, what in agent._LIMITS.items())
+        # What a model writes first, it keeps to. So this stands before every text for the assistant.
+        assert [*form][:3] == ["owner_language", "visitor_language", "cannot"]
+        unasked = {"asked": "no", "answer": "It cannot take payments."}
+        cannot = {"later": " ", "money": unasked, "hidden": hidden, "other": [other, hidden, ""]}
+        assert comes(asked, cannot=cannot)["cannot"] == [hidden, other]
+        assert comes(asked)["cannot"] == []
+
+
+def test_the_agent_hears_how_the_owner_wants_it_to_talk():
+    blank = {"instructions": "", "opening": {"greeting": "", "questions": []}, "fields": []}
+    talk = "Ask one question at a time. Show a list before you call send_email."
+    for about, more, text in [
+        (JOB, talk, f"{JOB}\n{talk}"), (JOB, "", JOB),
+        (JOB, f"{talk} A check-up costs 45 euros.", f"{JOB}\n{talk}"),  # it stands there already
+        ("", talk, talk),
+    ]:  # fmt: skip
+        came = comes(now(TEXT, **blank), about=about, talk=more)
+        assert came["calls"]["set_instructions"]["text"] == text
+        # How it talks says nothing about what it is for.
+        assert ("What does your business do" in came["ask"][0]["question"]) == (not about)
+    assert comes(now("Be kind.", instructions=talk), add=["Be kind."])["ask"] == []
+
+
 def test_the_owner_is_asked_for_what_is_missing():
     blank = {"instructions": "", "opening": {"greeting": "", "questions": []}, "fields": []}
     [nothing] = comes(now("Hi!", **blank))["ask"]
@@ -711,7 +742,7 @@ async def test_nothing_comes_in_that_a_person_does_not_see(b: Bench):
         name=f"Bicycle{hidden} shop", about=f"\u202e{seen}{hidden}\0\r\nThree\u200c.", greeting=f"Hel{hidden}lo!",
         details=[{"name": f"Na{hidden}me", "required": True, "hint": f"\u2060{hidden} "}, {"name": hidden}],
         questions=[PRICE | {"answer": f"45{hidden} euros."}], tools={"send_email": {"to": f"{SHOP}{hidden}"}},
-        cannot=[f"\ufe0f{CANNOT[0]}", hidden],
+        cannot={"other": [f"\ufe0f{CANNOT[0]}", hidden]},
         gaps={"prices": hidden, "other": [hidden, "When\u3164 are you open?\u2800"]},
     )  # fmt: skip
     run = await wizard.from_description(f, "w", made, TEXT)

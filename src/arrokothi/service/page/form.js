@@ -206,8 +206,9 @@ function about() {
     });
     return {
         title,
-        help: "The agent reads this before each answer. Write it as you would explain the job to a new colleague, with what they "
-            + "have to know, such as prices and opening hours. What does not stand in this form, the agent cannot know.",
+        help: "The agent reads this before each answer. Write it as you would explain the job to a new colleague: what they have "
+            + "to know, such as prices and opening hours, and how they should talk with visitors. What does not stand in this form, "
+            + "the agent cannot know.",
         holds: [text],
         read: () => text.value.trim(),
         stored: (agent) => agent.draft.instructions,

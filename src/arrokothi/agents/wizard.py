@@ -95,13 +95,26 @@ _FIRST_FORM = {
 the owner in it.""",
     "visitor_language": """is the language of the assistant and its visitors: the same one, unless the owner says \
 otherwise. Write everything else in it.""",
+    "cannot": """has a part for each thing that owners ask for and that does not work, unless a tool of the list does \
+it:{limits}
+  In each part, "asked" is "{yes}" only if the owner asks for that now. Then "answer" is one short sentence to the \
+owner about the assistant, and never with "I": it names what they want and the assistant cannot do, and says why. \
+Otherwise "answer" is empty. "other" is for everything else that they ask for now and neither the assistant nor you \
+can do. Only the owner can choose the model and the limits on money, let a tool act without anybody's yes, put the \
+assistant on a website and publish it. They do that on this page. What does not work stands only here, and in no other \
+part of your form.""",
     "name": """is a short name for this assistant in the owner's list, such as the name of the business.""",
     "about": """is what the assistant has to know about this business: what it does, what visitors come for, what the \
 assistant may tell them, and what it has to leave to the business. Write it to the assistant, in short sentences, and \
 never with "I": call the owner "the business", or by its name. The assistant knows nothing else. So keep every fact \
 that the owner says, such as each price and time, and every rule for the assistant, such as what it must not talk \
-about. How it collects details and uses its tools is explained to it elsewhere, so leave that out. It is empty if the \
-owner has not said yet what the assistant is for.""",
+about. How it holds the conversation stands in "talk", and not here. It is empty if the owner has not said yet what \
+the assistant is for.""",
+    "talk": """is for an owner who says how the assistant should hold the conversation: what it asks about and in \
+which order, how far it goes into something, how it sounds, and what it does before it uses a tool. Then keep all of \
+that here, as orders to the assistant in short sentences. If something has to come before a tool, name that tool. It \
+is empty if the owner says nothing about it, because then the assistant knows how to do it. Repeat nothing from \
+"about".""",
     "greeting": """is what the chat says before the visitor writes. Always write it: one or two short sentences, with \
 a welcome and what the visitor can do here. If the owner says the words, take exactly these.""",
     "questions": """are questions that a visitor can click instead of writing. Always write two or three short ones \
@@ -112,10 +125,6 @@ at most seven: every question more loses visitors. {detail}""",
     "take_out": """are the parts of the settings that the owner wants to be gone. It is empty if they name none.""",
     "tools": """has a part for each tool of the list. "needed" is true for one that brings the details to the \
 business, and for another one only if the owner asks for what it does. {tool}""",
-    "cannot": """is for what the owner asks for now and neither the assistant nor you can do. Say that to them in \
-short sentences, such as "It cannot confirm an appointment. You do that." Only the owner can choose the model and the \
-limits on money, let a tool act without anybody's yes, put the assistant on a website and publish it. They do that on \
-this page. The list is empty if they ask for nothing like that.""",
     "say": """is one or two short sentences to the owner: the answer to what they ask you, or one idea how the \
 assistant could be better. A program shows them what has changed and asks them your questions, so leave out both. It \
 is empty if there is nothing else to say.""",
@@ -137,9 +146,10 @@ number of the sentence, and "to" is the whole sentence as it should be, with eve
 it to the assistant, in one or two complete sentences that it understands without the question. A part is empty only \
 if the answer says nothing, such as "I do not know".""",
     "add": """are the sentences that the assistant has to be told besides: every other fact and every other rule that \
-the owner names now, and that {told} says yet. Write them to the assistant, short and complete. How it collects \
-details and uses its tools is explained to it elsewhere, so leave that out. The list is empty if there is nothing to \
-add.""",
+the owner names now, and that {told} says yet. How the assistant should hold the conversation belongs here too: what \
+it asks about and in which order, how far it goes into something, how it sounds, and what it does before it uses a \
+tool. Write them to the assistant, short and complete. If something has to come before a tool, name that tool. The \
+list is empty if there is nothing to add.""",
     "greeting": """is the new greeting, whole, if the owner wants another one or if it is wrong now. If the owner says \
 the words, take exactly these. Otherwise it is empty, and the greeting stays.""",
     "questions": """are questions that a visitor can click instead of writing. Name only the ones that the owner wants \
@@ -152,6 +162,20 @@ true if the owner wants it now. {tool}""",
 now, as if you were a visitor: what will visitors ask that it cannot answer? {gaps}"other" has up to three more \
 questions that visitors of just this business will have, and that the owner was not asked before. Write each question \
 to the owner, short, and in the language of the owner.""",
+}
+# What owners ask for, and no assistant can do. In an open list, a small model forgot most of it, and told the assistant
+# to do it.
+_LIMITS = {
+    "hidden": """a note, a score or anything else that the visitor must not see, in the chat or in something that the \
+visitor has to say yes to. The visitor reads all of both""",
+    "later": "a reminder, or anything else after the conversation. It only answers what a visitor writes",
+    "systems": "a booking, or anything else in a calendar, a stock or a list of customers. It is connected to none",
+    "money": "a payment. It can take none",
+    "elsewhere": "a call, or a message outside this chat, such as an SMS. It writes only here",
+    "files": "a file, a photo or a website that it should read. It reads only what somebody writes in the chat",
+    "person": "a person who takes over the chat. Nobody from the business can write there",
+    "secrets": """a password, or the number of a bank card, an account, a passport or an identity card. It must not \
+ask for any of these""",
 }
 # What visitors ask nearly every business. The owner is asked for each of these at most once. In an open list, a small
 # model would forget most of them.
@@ -172,8 +196,7 @@ that the assistant can find its own words, and otherwise "{not_said}"."""
 _DETAIL = """Name each one as a person would, such as "Number of guests". A detail is required if the owner asks for \
 it, or if the business can do nothing without it. "hint" says to the assistant what belongs there, such as "a phone \
 number or an email address". It is empty if the name says it already. Never take a password, the number of a bank card \
-or an account, or the number of a passport or an identity card. If the owner asks for one, say in "cannot" that it is \
-left out."""
+or an account, or the number of a passport or an identity card. If the owner asks for one, say so in "secrets"."""
 _GOES = """{where} is the address to which it goes. Take that from the owner's words, exactly as they have written \
 it. It is empty if they have not written one: a name such as "the office" is no address. An address belongs only here, \
 and not in what the assistant is told. """
@@ -188,8 +211,10 @@ def task(asked: dict[str, Any]) -> str:
     where = " and ".join(f'"{name}"' for name in _where(asked))
     basics = ", ".join(f'"{name}" is about {_BASICS[name]}' for name in _basics(asked))
     known = _KNOWN.format(yes=YES, no=NO, no_need=NO_NEED)
+    limits = "".join(f'\n  - "{name}": {what}.' for name, what in _LIMITS.items())
     words = {
-        "questions": MAX_QUESTIONS, "answer": _ANSWER.format(yes=YES, no=NO, not_said=NOT_SAID), "detail": _DETAIL,
+        "yes": YES, "limits": limits, "questions": MAX_QUESTIONS, "detail": _DETAIL,
+        "answer": _ANSWER.format(yes=YES, no=NO, not_said=NOT_SAID),
         "tool": (_GOES.format(where=where) if where else "") + _USED.format(not_said=NOT_SAID),
         "gaps": f"{basics}. {known}" if basics else "",
         "told": 'neither a numbered sentence nor "answers"' if "answers" in form else "no numbered sentence",
@@ -348,6 +373,7 @@ def shape(asked: dict[str, Any]) -> dict[str, Any]:
     known = _object({"known": {"type": "string", "enum": [YES, NO, NO_NEED]}, "question": text})
     gaps = _object({**dict.fromkeys(_basics(asked), known), "other": _texts()})
     answers = {"answers": _object(dict.fromkeys(_to_tell(asked), text))} if _to_tell(asked) else {}
+    limit = _object({"asked": {"type": "string", "enum": [NO, YES]}, "answer": text})
 
     def used(tool: dict[str, Any]) -> dict[str, Any]:
         return _object({
@@ -359,18 +385,20 @@ def shape(asked: dict[str, Any]) -> dict[str, Any]:
     form = {
         # First, and only for the model: before, it once answered an English description in German.
         "owner_language": text, "visitor_language": text,
+        # Before the texts for the assistant, or else they already have in them what does not work.
+        "cannot": _object({**dict.fromkeys(_LIMITS, limit), "other": _texts()}),
         "name": text,
         **(
             {"change": _list({"number": {"type": "integer"}, "to": text}), **answers, "add": _texts()}
             if asked["now"]["instructions"]
-            else {"about": text}
+            else {"about": text, "talk": text}
         ),
         "greeting": text,
         "questions": _list({**which("question"), "question": text, "answer": text, "word_for_word": exact}),
         "details": _list({**which("detail"), "name": text, "type": kinds, "required": yes_no, "hint": text}),
         **({"take_out": {"type": "array", "items": {"type": "string", "enum": parts}}} if parts else {}),
         **({"tools": _object({tool["name"]: used(tool) for tool in asked["tools"]})} if asked["tools"] else {}),
-        "cannot": _texts(), "say": text,
+        "say": text,
         **({**ask, "gaps": gaps} if _questions_left(asked) else {}),
     }  # fmt: skip
     return _object(form)
@@ -416,7 +444,7 @@ def outcome(asked: dict[str, Any], form: dict[str, Any]) -> dict[str, Any]:
 
     text, pairs, more = _told(now["instructions"], form)
     gone, left, open_, still = set(form.get("take_out", [])), [], {}, []
-    if not text and not _gaps(form):
+    if not (now["instructions"] or form["about"]) and not _gaps(form):
         open_[""] = "What does your business do, and what should the agent do for its visitors?"
     if text:  # or else nobody has said yet what the agent is for, so there is nothing to set up
         if form["name"] and form["name"] != now["name"]:
@@ -442,8 +470,8 @@ def outcome(asked: dict[str, Any], form: dict[str, Any]) -> dict[str, Any]:
     added, removed = [new for _, new in pairs if new] + more, [old for old, _ in pairs]
     ask = _asks(asked, form, open_, still, calls)
     return {
-        "calls": calls, "added": added, "removed": removed, "left": left, "cannot": form["cannot"], "say": form["say"],
-        "ask": ask, "enough": bool(text) and not ask and _questions_left(asked) > 0,
+        "calls": calls, "added": added, "removed": removed, "left": left, "cannot": _impossible(form),
+        "say": form["say"], "ask": ask, "enough": bool(text) and not ask and _questions_left(asked) > 0,
     }  # fmt: skip
 
 
@@ -464,6 +492,13 @@ def _asks(
         if about not in known:
             questions.setdefault(words, about)
     return [{"question": words, "about": about} for words, about in questions.items()][: _questions_left(asked)]
+
+
+def _impossible(form: dict[str, Any]) -> list[str]:
+    """What the person asks for and does not get, in sentences for them."""
+    parts = form["cannot"]
+    told = [parts[name]["answer"] for name in _LIMITS if parts[name]["asked"] == YES]
+    return list(dict.fromkeys(filter(None, [*told, *parts["other"]])))
 
 
 def _gaps(form: dict[str, Any]) -> list[tuple[str, str]]:
@@ -501,7 +536,8 @@ def _told(before: str, form: dict[str, Any]) -> tuple[str, list[tuple[str, str]]
     pairs: list[tuple[str, str]] = []
     more: list[str] = []
     if not before:
-        text = form["about"]
+        talk = "".join(each for each in _sentences(form["talk"]) if each.strip() not in form["about"])
+        text = "\n".join(filter(None, [form["about"], talk.strip()]))
     else:
         text, numbered = "", dict(enumerate(_sentences(before), 1))
         changes: dict[int, str] = {}

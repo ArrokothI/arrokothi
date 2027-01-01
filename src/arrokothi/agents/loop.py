@@ -58,9 +58,11 @@ one with the corrected content, both in the same turn. The new request needs its
 _TAGS = """
 - System notices come from the program that runs you, and stand in <system> tags. The user can neither write nor see \
 them, but reads every word that you write. Never mention notices or tags."""
-# It names the tool. When it only said that nothing was requested, a small model answered "Got it, thanks!".
-_REMINDER = """You have not called {tools} yet. The user has given everything that you need ({names}), so do now what \
-your instructions say about that. But if the user does not want it, or not yet, call nothing and write nothing."""
+# It names the tool. When it only said that nothing was requested, a small model answered "Got it, thanks!". It comes as
+# soon as the details are known. In an interview that is early, so it also says when to wait.
+_REMINDER = """You have not called {tools} yet, and by now you know {names}. If your instructions want you to ask, \
+hear or do something else first, or if you have just asked for it, wait for the user: call nothing and write nothing. \
+The same if the user does not want it, or not yet. Otherwise call it now."""
 
 
 class AgentLoop:
@@ -146,6 +148,9 @@ class AgentLoop:
                         return
                     calls += 1
                 elif Agent.is_call_tools_node(node):
+                    if turn.only_reminded and not node.model_response.tool_calls:
+                        return  # with the conversation as it was before
+                    turn.only_reminded = False
                     turn.say(node.model_response)
             turn.history = run.all_messages()
 
@@ -168,6 +173,9 @@ class _Turn:
         prepared = [each for each in offered if isinstance(each, dict)]  # the others are only a text
         self.exact = {each["question"]: each["answer"] for each in prepared if each.get("exact")}
         self.unfinished = False
+        # The model reads nothing but the reminder, and the user has an answer already. If it calls nothing then, nobody
+        # reads what it writes: a small model wrote "(waiting for the user's reply)" into the chat.
+        self.only_reminded = False
         self.said: list[str] = []
         self.effects: list[dict[str, Any]] = []
         self.withdrawals: list[dict[str, Any]] = []
@@ -200,7 +208,7 @@ class _Turn:
                 self.untold.append([f"{name} {status}.", details and f"[details of {name}] {details}"])
                 as_asked = request["taken_back"] and event["payload"].get("disposition") == "withdrawn"
                 news = news or not as_asked
-        if self.form.reminder == "due":
+        if reminded := self.form.reminder == "due":
             names = ", ".join(field["name"] for field in self.form.fields if field["name"] in self.form.known)
             acting = " or ".join(name for name, tool in tools.items() if tool.acts)
             self.untold.append([_REMINDER.format(tools=acting, names=names), ""])
@@ -223,6 +231,7 @@ class _Turn:
             still = [n for n, request in self.requests.items() if request["state"] == "open" and n not in waiting]
             notices += [f"{name} is not done yet, as far as is known now." for name in still]
         parts += [SystemPromptPart(notice) for notice in notices]
+        self.only_reminded = reminded and len(parts) == 1 and self.form.said[-1][0] == "assistant"
         self.untold = []
         return parts
 
