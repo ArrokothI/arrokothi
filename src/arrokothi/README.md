@@ -183,6 +183,34 @@ It serves the chat window (`GET /chat/KEY?site=WEBSITE`), which a browser shows 
 
 A request beyond a limit gets 429, with `too_many` and the header `Retry-After`. When the money of the day is spent, a new conversation gets 429 with `full`.
 
+## Building an application
+
+An application is a program of your own that uses the execution layer. It lives in its own repository, with its own page, functions and tables, and names ArrokothI as a dependency. [tests/notebook](../../tests/notebook/app.py) is a small one to start from. It asks before it keeps a note:
+
+```bash
+uv run python tests/notebook/app.py ~/notebook
+```
+
+`run` in [application.py](application.py) starts an application. It sets up the database, starts the worker and the web service, and prints a private link. When somebody stops the program, it waits for what is on its way. `arrokothi serve` is made of the same parts.
+
+You give `run` a name, a folder, and a function that returns an `Application`. The function gets the address of the database, because your own code may need it. An `Application` has these parts:
+
+| Part | What it is |
+| --- | --- |
+| `policy`, `caller` | Who has the private link, and what this person may do |
+| `programs` | What decides the next step, such as an agent. It only computes |
+| `operations`, `adapters` | What the programs can ask for, and the code that carries it out |
+| `definitions` | The names under which Executions start, each with its program and the operations that it may use |
+| `tables` | A function that makes your own tables. It runs at every start, so it must do no harm the second time |
+| `router` | Your own functions over HTTP. Only the person with the link gets to them |
+| `page` | A folder with `index.html` and its `.js` and `.css` files. They open without the key, so put nothing secret in them |
+
+The page can also call the functions of the execution layer, such as `execution.create` and `approval.list`. The [service's rules for a browser](service/door.py) hold for it too: it runs no script inside the HTML, and loads nothing from elsewhere.
+
+Everything that the application keeps is in its folder: the key of the link and, on a Mac, a Postgres of its own. So several applications can run at the same time, each on its own port. On Linux, or with a database elsewhere, `run` takes its address.
+
+When you change an operation or a definition, give it a new version. Conversations that began with the old one go on with it, so a start refuses different content under the same version.
+
 ## Changing the pages
 
 The owner's page and the chat window are written in TypeScript, in [web/](../../web/). The browser gets the built files in [service/page/](service/page/), which are in the repository, so running them needs no Node. To change them, edit `web/` and build:
@@ -207,6 +235,8 @@ After a change of a web service, `npm run types` makes the pages' types again. `
 | [kernel/recovery.py](kernel/recovery.py) | Run an Activation again after its worker is gone |
 | [kernel/inspection.py](kernel/inspection.py) | Read the record: one Execution, the list, and what is new |
 | [worker.py](worker.py) | Runs agents and sends |
+| [application.py](application.py) | Starts an application, and stops it in order |
+| [database.py](database.py) | Finds or starts the database, and makes what is missing in it |
 | [postgres.py](postgres.py) | Our own Postgres on a Mac: start, stop, start again |
 | [service/api.py](service/api.py) | The owner's functions over HTTP |
 | [service/door.py](service/door.py) | Who may come in: the private link |
@@ -216,7 +246,7 @@ After a change of a web service, `npm run types` makes the pages' types again. `
 | [unseen.py](unseen.py) | Characters that a reader does not see. The card writes them out, and the wizard adds none |
 | [service/page/](service/page/) | The owner's page and the chat window as the browser gets them, built from [web/](../../web/) |
 | [service/files.py](service/files.py) | Which of these files each web service has |
-| [serve.py](serve.py) | Worker, web service and test email service in one process |
+| [serve.py](serve.py) | `arrokothi serve`: the owner's page, the visitors' entry and the test email service |
 | [adapters/email.py](adapters/email.py) | The email service |
 | [agents/scripted.py](agents/scripted.py) | The lead agent, with fixed rules instead of a model |
 | [agents/loop.py](agents/loop.py) | The agent with a model, run by Pydantic AI. A tool call sends nothing: it records a request, which leaves in the Outcome |
@@ -289,7 +319,7 @@ With Gemini it takes a few minutes, because the free tier allows few requests a 
 - Whoever can write to the database can change the record, a yes included. Our own Postgres on a Mac lets in every program that runs as your user, and nobody else. The Docker command above opens the database to every program on the computer, with a password that everyone knows. That is for trying things out only.
 - Our own Postgres writes each confirmed change through to the disk (`fsync_writethrough`), so a power cut should not undo it. We tested that by killing the program and the server, and not with a real power cut. A Postgres that you installed on a Mac in another way does not do this unless you set it: there the drive's own memory can hold the newest changes for a moment.
 - Our own Postgres comes from [pixeltable-pgserver](https://github.com/pixeltable/pixeltable-pgserver), which a small project keeps up. On 2026-12-26 it had Postgres 18.6. Version 18.7 was out, and closes about twenty security holes, nearly all of them for somebody who can already use the database. We tried the package on one Mac with Apple silicon, and on none with an Intel processor. A later change to Postgres 19 will need a step that moves the data.
-- Our own Postgres does not start if the path of your home folder has more than 62 bytes: 62 plain letters, or 20 Chinese characters. The path of its socket stands below that folder, and macOS allows it 103 bytes. A usual home folder is far shorter. The command says why it does not start.
+- Our own Postgres does not start if the path of your home folder has more than 62 bytes: 62 plain letters, or 20 Chinese characters. The path of its socket stands below that folder, and macOS allows it 103 bytes. A usual home folder is far shorter. The command says why it does not start. The path of an application's folder may have 80 bytes.
 - An open stream looks for news four times a second. That is enough for a few people, and too much for thousands.
 - The page lists the 30 newest conversations. The inbox shows every request for your yes, however old it is. Of the visitors who left something without an email, it looks at the 100 newest conversations. Of the conversations with an action whose result nobody knows it shows ten at a time, and the same number of those on hold. It says when there are more.
 - Both pages were tried by hand in a Chromium browser, and with a few conversations in Safari's engine on a Mac. The chat was also tried on a real phone, through a public address, once with the script and once with Gemini 3.5 Flash-Lite. The form for agents was tried in both, each time with a wide and a narrow window. Nobody has tried Firefox yet. The automatic tests check words and clicks with a small stand-in for a browser, which knows nothing about layout.

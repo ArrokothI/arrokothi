@@ -34,4 +34,14 @@ These sentences would change:
 
 Until this is decided, the wizard should at least say that it cannot be done: the visitor sees the whole email, also a score. [Rule 13](../../docs/architecture/rules/catalog.md#rules) asks for that already.
 
-The next question gets number 33.
+## 33. An operation that saves something in the application's own table
+
+Every operation [acts outside, reads outside or stays inside](../../docs/architecture/rules/effects.md#what-an-operation-touches). The small application in [tests/notebook](../../tests/notebook/app.py) has an operation that fits none of them: after a person's yes, it writes a note into the application's own table. It sends nothing out, so it does not act at an outside service. But it also does more than "calculates, or reads what the deployment itself holds".
+
+The kind matters in a preview. What stays inside is really carried out there, and everything else is simulated. So with "stays inside", somebody who tries out a draft would change the real notes.
+
+**Recommendation:** an operation that changes something lasting counts as one that acts outside, also when that is the application's own table or file. Then a preview simulates it, and the factory asks for a yes by default. "Stays inside" remains for calculating and reading. The first row of the table could say: "It changes something that lasts: at an outside service, or in what the application itself keeps".
+
+The code does this already without a change: the notebook's operation names no kind, and then it counts as one that acts outside.
+
+The next question gets number 34.

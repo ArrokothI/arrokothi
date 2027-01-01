@@ -3,6 +3,7 @@ if (location.hash) {
   sessionStorage.setItem("key", location.hash.slice(1));
   history.replaceState(null, "", "/");
 }
+window.onhashchange = () => location.reload(); // the link was opened again in this tab
 
 async function ask(path, body) {
   const headers = { authorization: `Bearer ${sessionStorage.getItem("key")}`, "content-type": "application/json" };
