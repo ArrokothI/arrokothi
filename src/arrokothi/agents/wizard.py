@@ -98,11 +98,11 @@ otherwise. Write everything else in it.""",
     "cannot": """has a part for each thing that owners ask for and that does not work, unless a tool of the list does \
 it:{limits}
   In each part, "asked" is "{yes}" only if the owner asks for that now. Then "answer" is one short sentence to the \
-owner about the assistant, and never with "I": it names what they want and the assistant cannot do, and says why. \
-Otherwise "answer" is empty. "other" is for everything else that they ask for now and neither the assistant nor you \
-can do. Only the owner can choose the model and the limits on money, let a tool act without anybody's yes, put the \
-assistant on a website and publish it. They do that on this page. What does not work stands only here, and in no other \
-part of your form.""",
+owner about the assistant, in the language of the owner, and never with "I": it names what they want and the assistant \
+cannot do, and says why. Otherwise "answer" is empty. "other" is for everything else that they ask for now and neither \
+the assistant nor you can do. Only the owner can choose the model and the limits on money, let a tool act without \
+anybody's yes, put the assistant on a website and publish it. They do that on this page. What does not work stands \
+only here, and in no other part of your form.""",
     "name": """is a short name for this assistant in the owner's list, such as the name of the business.""",
     "about": """is what the assistant has to know about this business: what it does, what visitors come for, what the \
 assistant may tell them, and what it has to leave to the business. Write it to the assistant, in short sentences, and \

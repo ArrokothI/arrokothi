@@ -628,6 +628,8 @@ def test_what_a_lead_agent_is_told() -> None:
         "If the visitor mentions one of these, pass it on too. Do not ask for them: Budget.",
         "What the company tells you goes before everything above, also where it wants you to ask more, or to do "
         f"something before you call send_email:\n{ABOUT}",
+        "If the company wants something done before you call send_email, do that first, and wait for the visitor's "
+        "answer.",
         "You know nothing about the company beyond what stands above. If the visitor asks for anything else about it, "
         "say so, and offer that somebody gets back to them. Except with your tools, you cannot book, order or confirm "
         "anything. Only the company can.",
@@ -653,6 +655,8 @@ def test_an_agent_is_told_only_what_it_can_do() -> None:
     collects = program.instructions(draft(fields=[PHONE]))  # the owner's inbox shows what it collected
     assert "gets back to them. For that you need: Phone number." in collects and "Except" not in collects
     assert f"wants you to ask more:\n{ABOUT}" in collects and "call" not in collects
+    # Without details, only the company's own words can say when to use a tool.
+    assert "send_email" not in program.instructions(draft(tools=[{"name": "send_email"}]))
 
 
 # --------------------------------------------------------------------- a preview that runs

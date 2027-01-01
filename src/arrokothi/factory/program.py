@@ -92,6 +92,12 @@ def instructions(draft: Mapping[str, Any]) -> str:
     if greeting := draft["opening"]["greeting"]:
         said = json.dumps(greeting, ensure_ascii=False)
         parts.append(f"The chat has already greeted the visitor with {said}. Do not greet them again.")
+    if needed and tools:
+        # It stands above already. But told only once, a small model called the tool as soon as it could.
+        parts.append(
+            f"If the company wants something done before you call {tools}, do that first, and wait for the visitor's "
+            "answer."
+        )
     parts.append(
         "You know nothing about the company beyond what stands above. If the visitor asks for anything else about it, "
         f"say so{', and offer that somebody gets back to them' if needed else ''}. "
