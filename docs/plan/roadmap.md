@@ -53,6 +53,8 @@ From the architecture, version 1 builds:
 
 The [first application](first-application.md), an agent that applies for jobs (owner decision 2027-01-01). Until the owner has judged its first step, the factory gets repairs and no new features. What is still missing from the goal above, such as the FAQ agent (S3) and the improvement against saved tests (S2), stays in version 1 and comes later.
 
+A [test](dify-test.md) builds the same agent on ArrokothI, on Dify and on no platform (owner decision 2027-01-02). Whether the factory goes on, and on which base, is decided after it.
+
 ### Before real visitors use it
 
 Two things are still to be settled:
